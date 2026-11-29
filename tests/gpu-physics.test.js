@@ -65,7 +65,7 @@ test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then sync
   const physics = WebGL2ParticlePhysics.create(gl);
   const a = makeEntity('a', 'proton', 0, 1);
   const b = makeEntity('b', 'electron', 4, -1);
-  const entities = [a, b];
+  a.properties.heatCapacity = 1;\n  b.properties.heatCapacity = 2;\n  const entities = [a, b];
   const spatial = {
     rebuild(values) { this.values = values; },
     query(x, y, radius) {
@@ -74,12 +74,12 @@ test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then sync
   };
 
   const result = physics.apply(entities, {
-    dt: 1, electrostaticRadius: 20, nuclearRadius: 8, strength: 1,
+    dt: 1, electrostaticRadius: 20, nuclearRadius: 8, candidateRadius: 10, strength: 1,
     softening: 2, maxAcceleration: 0.08, nuclearStrength: 0.08,
     nuclearRange: 4, nuclearMaxForce: 0.04
   }, spatial);
 
-  assert.equal(result, 2);
+  assert.equal(result, 2);\n  assert.deepEqual(physics.lastThermalPairs, [[0, 1]]);\n  assert.equal(physics.lastEntities.length, 2);
   assert.equal(gl.calls.draws, 1);
   assert.equal(a.properties.x, 10);
   assert.equal(a.properties.y, 11);
