@@ -65,6 +65,10 @@ export function enhanceSimulationSliderDrawer({ root, params, onChange = () => {
   for (const input of controls) {
     const output = root.querySelector('#' + CSS.escape(input.id + 'Value'));
     const defaultValue = Number(input.dataset.default ?? input.defaultValue ?? input.value);
+    input.dataset.default = String(defaultValue);
+    input.dataset.min = input.getAttribute('min') ?? '0';
+    input.dataset.max = input.getAttribute('max') ?? '100';
+    input.dataset.step = input.getAttribute('step') ?? '1';
     defaults.set(input.id, defaultValue);
     const range = saved.ranges?.[input.id];
     if (range && Number.isFinite(range.min) && Number.isFinite(range.max) && range.min < range.max) {
