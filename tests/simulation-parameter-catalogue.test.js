@@ -24,6 +24,7 @@ test('all catalogue controls have unique ids and output readouts', () => {
 test('all catalogue parameters are initialised and wired into live simulation calls', () => {
   const paramsMatch = html.match(/const params=\{([^}]+)\}/);
   assert.ok(paramsMatch, 'parameter object missing');
+  assert.doesNotMatch(paramsMatch[1], /params\\./, 'defaults must not reference the params object during its own initialization');
   for (const id of ids) {
     assert.match(paramsMatch[1], new RegExp('(?:^|[,])' + id + ':'), id + ' default missing');
     assert.ok(html.includes('params.' + id), id + ' is not consumed by simulation code');
