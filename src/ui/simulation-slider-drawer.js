@@ -17,7 +17,7 @@ export function enhanceSimulationSliderDrawer({ root, params, onChange = () => {
   const groups = [...root.querySelectorAll('.setting-group')];
 
   root.classList.add('simulation-slider-drawer');
-  root.insertAdjacentHTML('afterbegin', '<div class="slider-drawer-toolbar"><span>LIVE PARAMETERS</span><button type="button" data-slider-reset>RESET ALL</button></div>');
+  root.insertAdjacentHTML('afterbegin', '<div class="slider-drawer-toolbar"><span>LIVE PARAMETERS</span><div class="slider-drawer-actions"><button type="button" data-slider-reset-ranges>RESET RANGES</button><button type="button" data-slider-reset>RESET ALL</button></div></div>');
   root.insertAdjacentHTML('beforeend', '<p class="slider-drawer-help">Drag to adjust · Hold a slider to edit its range · Changes save automatically</p>');
 
   const persist = () => {
@@ -130,6 +130,16 @@ export function enhanceSimulationSliderDrawer({ root, params, onChange = () => {
     }
   });
 
+  root.querySelector('[data-slider-reset-ranges]')?.addEventListener('click', () => {
+    for (const input of controls) {
+      input.min = input.dataset.min;
+      input.max = input.dataset.max;
+      input.step = input.dataset.step;
+      input.value = String(Math.max(Number(input.min), Math.min(Number(input.max), Number(input.value))));
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    persist();
+  });
   root.querySelector('[data-slider-reset]')?.addEventListener('click', () => {
     for (const input of controls) {
       input.min = input.dataset.min || input.getAttribute('min');
