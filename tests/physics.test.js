@@ -65,6 +65,14 @@ test("thermal exchange accepts GPU-generated candidate pairs while preserving ex
   assert.equal(runtime.energy.audit(runtime.store,before).balanced,true);
 });
 
+test("thermal candidate pairs avoid a redundant spatial-index rebuild",()=>{
+  const runtime=createRuntime({width:100,height:100,cols:10,rows:10}),biology=new EmergenceProgression(runtime);
+  const hot=biology.create("particle",{x:40,y:50,heatCapacity:1},10);
+  const cold=biology.create("particle",{x:45,y:50,heatCapacity:2},0);
+  runtime.spatial.rebuild=()=>{throw Error("unexpected redundant spatial rebuild")};
+  assert.equal(biology.exchangeThermalEnergy({radius:20,conductance:.5,dt:1,candidatePairs:[[0,1]],candidateEntities:[hot,cold]}),1);
+});
+
 test("thermal GPU candidate list can suppress false broadphase pairs",()=>{
   const runtime=createRuntime({width:100,height:100,cols:10,rows:10}),biology=new EmergenceProgression(runtime);
   const hot=biology.create("particle",{x:40,y:50,heatCapacity:1},10);
