@@ -9,8 +9,8 @@ test('simulation slider drawer exports its reusable enhancement entry point', ()
 
 test('accretion runtime mounts the drawer against live simulation parameters', () => {
   const html = readFileSync(new URL('../accretion.html', import.meta.url), 'utf8');
-  assert.match(html, /import \{ enhanceSimulationSliderDrawer \} from ["']\.\/src\/ui\/simulation-slider-drawer\.js["']/);
-  assert.match(html, /enhanceSimulationSliderDrawer\(\{root:settings,params/);
+  assert.match(html, /<script type="module" src="\.\/src\/ui\/simulation-slider-drawer\.js"><\/script>/);
+  assert.match(html, /globalThis\.enhanceSimulationSliderDrawer\(\{root:settings,params/);
   for (const id of ['electrostaticStrength','thermalConductance','bondRadius','bondRate','reactionEnergy','moleculeRadius','nuclearRadius']) {
     assert.match(html, new RegExp('id="' + id + '"'));
   }
