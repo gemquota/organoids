@@ -49,7 +49,7 @@ void main() {
     }
   }
   velocity += acceleration * uDt;
-  position += velocity * uDt;
+  // runtime.step already advanced the old velocity; apply only the force delta.\n  position += acceleration * (uDt * uDt);
   vState = vec4(position, velocity);
   gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
   gl_PointSize = 1.0;
