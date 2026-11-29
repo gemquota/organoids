@@ -193,14 +193,17 @@ export class WebGL2ParticlePhysics {
   apply(entities, options, spatial, isActive = entity => entity.state === 'active' || entity.state === 'bound') {
     const gl = this.gl;
     const started = performance.now();
+    const electrostaticsEnabled = Number(options.strength) !== 0 && Number(options.maxAcceleration) > 0;
+    const nuclearEnabled = Number(options.nuclearStrength) > 0 && Number(options.nuclearMaxForce) > 0;
+    const isNucleon = entity => entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope';
     const particles = [];
 
     for (const entity of entities) {
       if (entity.parent || !isActive(entity)) continue;
       const p = entity.properties;
-      const nucleon = entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope';
+      const charged = Math.abs(Number(p.charge) || 0) > 1e-9;
       if (Number.isFinite(p.x) && Number.isFinite(p.y) &&
-          (Math.abs(Number(p.charge) || 0) > 1e-9 || nucleon)) {
+          ((electrostaticsEnabled && charged) || (nuclearEnabled && isNucleon(entity)))) {
         particles.push(entity);
       }
     }
@@ -232,6 +235,8 @@ export class WebGL2ParticlePhysics {
       meta[k + 1] = Math.max(0.001, Number(p.mass) || 1);
       meta[k + 2] = entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope' ? 1 : 0;
 
+      const charged = electrostaticsEnabled && Math.abs(Number(p.charge) || 0) > 1e-9;
+      const nucleon = nuclearEnabled && isNucleon(entity);
       const candidates = spatial.query(p.x, p.y, searchRadius, []);
       let neighbourCount = 0;
       for (const candidate of candidates) {
@@ -240,7 +245,10 @@ export class WebGL2ParticlePhysics {
         const q = candidate.properties;
         const dx = q.x - p.x;
         const dy = q.y - p.y;
-        if (dx * dx + dy * dy > searchRadius * searchRadius) continue;
+        const d2 = dx * dx + dy * dy;
+        const chargedPair = charged && Math.abs(Number(q.charge) || 0) > 1e-9 && d2 <= electrostaticRadius * electrostaticRadius;
+        const nuclearPair = nucleon && isNucleon(candidate) && d2 <= nuclearRadius * nuclearRadius;
+        if (!chargedPair && !nuclearPair) continue;
         if (neighbourCount === 32) {
           this.lastNeighbourOverflow = true;
           return null;
