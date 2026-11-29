@@ -169,7 +169,8 @@ test('WebGL2 backend uses transform feedback and GLSL ES 3.00', () => {
 test('simulation passes independent electrostatic and nuclear radii to WebGL2', () => {
   const html = readFileSync(new URL('../accretion.html', import.meta.url), 'utf8');
   assert.match(html, /WebGL2ParticlePhysics\.create\(gl\)/);
-  assert.match(html, /WebGL2 transform-feedback forces and collisions/);\n  assert.match(html, /applyCpuCollisions/);
+  assert.match(html, /WebGL2 transform-feedback forces and collisions/);
+  assert.match(html, /applyCpuCollisions/);
   assert.match(html, /electrostaticRadius:distance\(params\.electrostaticRadius\)/);
   assert.match(html, /nuclearRadius:distance\(params\.nuclearAttractionRadius\)/);
   assert.doesNotMatch(html, /WebGpuElectrostatics|TypeGPU\/WebGPU/);
