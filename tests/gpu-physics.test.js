@@ -111,6 +111,26 @@ test('WebGL2 solver declines dense neighbourhoods before dispatch so CPU can pre
   physics.destroy();
 });
 
+test('WebGL2 neighbour lists exclude pairs with no shared force interaction', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const electron = makeEntity('a', 'electron', 0, -1);
+  const neutron = makeEntity('b', 'neutron', 1, 0);
+  const spatial = {
+    rebuild(values) { this.values = values; },
+    query() { return this.values; }
+  };
+  physics.apply([electron, neutron], {
+    dt: 1, electrostaticRadius: 20, nuclearRadius: 8, strength: 1,
+    softening: 2, maxAcceleration: 0.08, nuclearStrength: 0.08,
+    nuclearRange: 4, nuclearMaxForce: 0.04
+  }, spatial);
+  const metadata = gl.calls.textureUploads[1].at(-1);
+  assert.equal(metadata[3], 0);
+  assert.equal(metadata[7], 0);
+  physics.destroy();
+});
+
 test('WebGL2 backend uses transform feedback and GLSL ES 3.00', () => {
   const source = readFileSync(new URL('../src/emergence/webgl2-physics.js', import.meta.url), 'utf8');
   assert.match(source, /#version 300 es/);
