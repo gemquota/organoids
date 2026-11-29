@@ -9,7 +9,9 @@ const ids = [
   'polymerEnergyCost','micelleRadius','membraneRadius','membranePermeability','protocellRadius',
   'uptakeRadius','uptakeAmount','metabolismAmount','metabolicEfficiency','growthAmount','reproductionInterval','reproductionCost',
   'minimumMetabolicEvents','symbiosisRadius','symbiosisRate','adhesionRadius','minimumCells','morphogenesisRadius',
-  'neuralRadius','neuralConnections','learningRate','neuralEnergyCost'
+  'neuralRadius','neuralConnections','learningRate','neuralEnergyCost',
+  'initialUpQuarks','initialDownQuarks','initialGluons','initialElectrons','initialMatterSpread','initialVelocity','initialQuarkEnergy','initialGluonEnergy','initialElectronEnergy','randomSeed',
+  'spatialGridCols','spatialGridRows','physicsInterval','cellularInterval','evolutionInterval','developmentInterval','neuralInterval','assemblyInterval','statisticsInterval','maxFrameDelta'
 ];
 
 test('all catalogue controls have unique ids and output readouts', () => {
