@@ -19,10 +19,10 @@ The Organoids simulation settings drawer is backed by the reusable module at `sr
 |---|---|---|
 | Particle interactions | Cohesion/condensation/exclusion radii and strengths, electrostatic radius/strength/softening, acceleration cap, nuclear attraction strength/range/cap, collision radius/restitution/correction cap, thermal radius/conductance | Live interaction fields, electrostatics, nuclear attraction, collision handling and thermal exchange |
 | Molecular chemistry | Bond radius, bond rate, bond energy cost, molecule radius | Live molecular assembly |
-| Atomic and nuclear assembly | Hadron radius, nuclear radius, atom radius, fusion radius, fusion probability, maximum fusion speed, maximum atomic number, atomization delay | Live atomic assembly |
-| Compartments and protocells | Polymer energy cost, micelle radius, membrane radius, membrane permeability, protocell radius | Live self-assembly |
-| Cellular physiology | Uptake radius and amount, metabolism, efficiency, growth, reproduction interval and cost | Live cellular processing |
-| Evolution and symbiosis | Metabolic event threshold, symbiosis radius and rate | Live evolutionary transitions |
+| Atomic and nuclear assembly | Hadron radius, nuclear radius, atom radius, fusion radius, fusion probability, maximum fusion speed, maximum/minimum fusion atomic number, small-nucleus fraction, atomization delay | Live atomic assembly |
+| Compartments and protocells | Polymer energy cost, micelle radius and lipid bounds, membrane radius and minimum lipid count, membrane permeability, protocell radius | Live self-assembly |
+| Cellular physiology | Uptake radius and amount, metabolism, efficiency, growth amount/cost, maturity threshold, reproduction interval/cost/share | Live cellular processing |
+| Evolution and symbiosis | Metabolic event and energy thresholds, symbiosis radius and rate | Live evolutionary transitions |
 | Multicellular development | Adhesion radius, minimum colony size, morphogenesis radius | Live developmental processing |
 | Neural networks | Connection radius, connections per neuron, learning rate, neural energy cost | Live neural processing |
 | World and initial conditions | Initial particle counts, matter spread, initial velocity, particle energy, random seed | Applied when the world is reset |
