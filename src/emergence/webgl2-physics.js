@@ -163,7 +163,8 @@ export class WebGL2ParticlePhysics {
     for (const entity of entities) {
       if (entity.parent || !isActive(entity)) continue;
       const p = entity.properties;
-      if (Number.isFinite(p.x) && Number.isFinite(p.y)) particles.push(entity);
+      const nucleon = entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope';
+      if (Number.isFinite(p.x) && Number.isFinite(p.y) && (Math.abs(Number(p.charge) || 0) > 1e-9 || nucleon)) particles.push(entity);
     }
     const count = particles.length;
     this.lastEntities = particles;
