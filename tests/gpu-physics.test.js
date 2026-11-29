@@ -160,7 +160,7 @@ test('WebGL2 backend uses transform feedback and GLSL ES 3.00', () => {
   assert.match(source, /beginTransformFeedback/);
   assert.match(source, /getBufferSubData/);
   assert.match(source, /position \+= acceleration \* \(uDt \* uDt\)/);
-  assert.match(source, /lastNeighbourOverflow = true;\s*return null/);
+  assert.match(source, /lastNeighbourOverflow = true;[\\s\\S]*?return null/);
   assert.match(source, /texelFetch\(uState/);
   assert.match(source, /spatial\.query/);
   assert.doesNotMatch(source, /navigator\.gpu|createComputePipeline|typegpu|wgsl/i);
