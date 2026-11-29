@@ -26,6 +26,7 @@ The Organoids simulation settings drawer is backed by the reusable module at `sr
 | Multicellular development | Adhesion radius, minimum colony size, morphogenesis radius | Live developmental processing |
 | Neural networks | Connection radius, connections per neuron, learning rate, neural energy cost | Live neural processing |
 | World and initial conditions | Initial particle counts, matter spread, initial velocity, particle energy, random seed | Applied when the world is reset |
+| Energy, fields and environment | Velocity damping, boundary bounce, ambient energy source/drain, heat/morphogen/stimulus diffusion and decay, initial stimulus, constraint iterations, spatial cell size, fusion throughput | Construction/field settings apply on world reset; damping and energy maintenance apply live |
 | Simulation performance | Spatial grid dimensions, physics/cellular/evolution/development/neural/assembly intervals, statistics interval, maximum frame delta | Grid dimensions apply on world reset; update cadence and frame cap apply live |
 
 ## Persistence and scope
