@@ -57,9 +57,18 @@ export const methods={
     const nucleons=[...this.store.entities.values()].filter(e=>(e.type==='proton'||e.type==='neutron')&&active(e)&&!e.parent),radius=Math.max(.01,finite(options.radius,18));
     const maxNucleons=Math.max(1,Math.floor(finite(options.maxNucleons,4))),maxProtons=Math.max(1,Math.min(maxNucleons,Math.floor(finite(options.maxProtons,2)))),maxNeutrons=Math.max(0,maxNucleons-maxProtons),smallNucleusFraction=Math.max(0,Math.min(1,finite(options.smallNucleusFraction,0)));
     const remaining=new Map(nucleons.map(e=>[e.id,e])),index=this.runtime.spatial.rebuild(nucleons);let formed=0;
-    const nearest=(type,anchor,count)=>count>0?index.query(anchor.properties.x,anchor.properties.y,radius,[])
-      .filter(e=>e.id!==anchor.id&&e.type===type&&remaining.has(e.id))
-      .sort((a,b)=>Math.hypot(finite(a.properties.x)-finite(anchor.properties.x),finite(a.properties.y)-finite(anchor.properties.y))-Math.hypot(finite(b.properties.x)-finite(anchor.properties.x),finite(b.properties.y)-finite(anchor.properties.y))).slice(0,count):[];
+    const nearest=(type,anchor,count)=>{
+      if(count<=0)return[];
+      const ax=finite(anchor.properties.x),ay=finite(anchor.properties.y),candidates=index.query(ax,ay,radius,[]),best=[];
+      for(const entity of candidates){
+        if(entity.id===anchor.id||entity.type!==type||!remaining.has(entity.id))continue;
+        const dx=finite(entity.properties.x)-ax,dy=finite(entity.properties.y)-ay,distanceSq=dx*dx+dy*dy;
+        let at=best.findIndex(item=>distanceSq<item.distanceSq);
+        if(at<0)at=best.length;
+        if(at<count){best.splice(at,0,{entity,distanceSq});if(best.length>count)best.pop()}
+      }
+      return best.map(item=>item.entity);
+    };
     while(true) {
       const seed=nucleons.find(e=>remaining.has(e.id)&&e.type==='proton');if(!seed)break;
       const group=[seed];remaining.delete(seed.id);
