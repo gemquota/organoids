@@ -52,8 +52,7 @@ void main() {
     if (d <= uElectrostaticRadius && abs(meta.x) > 1e-8 && abs(otherMeta.x) > 1e-8) {
       float product = meta.x * otherMeta.x;
       float magnitude = uStrength * product / (d2 + uSoftening * uSoftening);
-      float ownerMass = i < j ? meta.y : otherMeta.y;
-      float force = sign(magnitude) * min(uMaxAcceleration * ownerMass, abs(magnitude));
+      float force = sign(magnitude) * min(uMaxAcceleration * min(meta.y, otherMeta.y), abs(magnitude));
       acceleration -= direction * (force / max(0.001, meta.y));
     }
 
