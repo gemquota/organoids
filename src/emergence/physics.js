@@ -63,10 +63,10 @@ export const methods = {
     const dt=Math.max(0,finite(options.dt,1));
     if(!conductance||!dt)return 0;
     const entities=[...this.store.entities.values()].filter(e=>active(e)&&!e.parent&&Number.isFinite(e.properties.x)&&Number.isFinite(e.properties.y)&&finite(e.properties.heatCapacity)>0);
-    const index=this.runtime.spatial.rebuild(entities);
-    let transfers=0;
     const entitySet=new Set(entities);
     const candidatePairs=Array.isArray(options.candidatePairs)&&Array.isArray(options.candidateEntities)?options.candidatePairs.map(([i,j])=>[options.candidateEntities[i],options.candidateEntities[j]]).filter(([a,b])=>a&&b):null;
+    const index=candidatePairs?null:this.runtime.spatial.rebuild(entities);
+    let transfers=0;
     const pairs=candidatePairs||entities.flatMap(a=>index.query(a.properties.x,a.properties.y,radius,[]).filter(b=>b.id>a.id).map(b=>[a,b]));
     for(const[a,b]of pairs) {
       if(!a||!b||a===b||!active(a)||!active(b)||a.parent||b.parent||!entitySet.has(a)||!entitySet.has(b))continue;
