@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../accretion.html', import.meta.url), 'utf8');
 const ids = [
-  'electrostaticStrength','thermalConductance','bondRadius','bondRate','reactionEnergy','moleculeRadius','nuclearRadius',
+  'electrostaticStrength','thermalConductance','cohesionRadius','cohesionStrength','atomicCondensationRadius','atomicCondensationStrength','exclusionRadius','exclusionStrength','electrostaticRadius','electrostaticSoftening','maxAcceleration','nuclearAttractionRadius','nuclearForceStrength','nuclearForceRange','nuclearMaxForce','collisionRadius','collisionRestitution','collisionMaxCorrection','thermalRadius','bondRadius','bondRate','reactionEnergy','moleculeRadius','nuclearRadius',
   'hadronRadius','atomRadius','fusionRadius','fusionProbability','maxFusionSpeed','maxAtomicNumber','atomizationDelay',
   'polymerEnergyCost','micelleRadius','membraneRadius','membranePermeability','protocellRadius',
   'uptakeRadius','uptakeAmount','metabolismAmount','metabolicEfficiency','growthAmount','reproductionInterval','reproductionCost',
