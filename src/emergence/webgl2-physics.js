@@ -249,18 +249,26 @@ export class WebGL2ParticlePhysics {
       meta[k + 3] = neighbourCount;
     }
 
+    const previousActiveTexture = gl.getParameter(gl.ACTIVE_TEXTURE);
+    const uploadTextureBinding = gl.getParameter(gl.TEXTURE_BINDING_2D);
     gl.bindTexture(gl.TEXTURE_2D, this.stateTexture);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, this.stateHeight, gl.RGBA, gl.FLOAT, state);
     gl.bindTexture(gl.TEXTURE_2D, this.metaTexture);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, this.stateHeight, gl.RGBA, gl.FLOAT, meta);
     gl.bindTexture(gl.TEXTURE_2D, this.neighbourTexture);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, this.capacity, gl.RED, gl.FLOAT, neighbours);
+    gl.bindTexture(gl.TEXTURE_2D, uploadTextureBinding);
 
     const previousProgram = gl.getParameter(gl.CURRENT_PROGRAM);
     const previousVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
     const previousArrayBuffer = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
     const previousTransformFeedback = gl.getParameter(gl.TRANSFORM_FEEDBACK_BINDING);
-    const previousActiveTexture = gl.getParameter(gl.ACTIVE_TEXTURE);
+    const previousTextureBindings = [];
+    for (let unit = 0; unit < 3; unit++) {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      previousTextureBindings.push(gl.getParameter(gl.TEXTURE_BINDING_2D));
+    }
+    const previousRasterizerDiscard = gl.isEnabled(gl.RASTERIZER_DISCARD);
 
     try {
       gl.useProgram(this.program);
@@ -296,7 +304,7 @@ export class WebGL2ParticlePhysics {
       gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
 
       gl.bindBuffer(gl.ARRAY_BUFFER, this.outputBuffer);
-      gl.getBufferSubData(gl.ARRAY_BUFFER, 0, this.outputData.subarray(0, count * 4));
+      gl.getBufferSubData(gl.ARRAY_BUFFER, 0, this.outputData, 0, count * 4);
       for (let i = 0; i < count; i++) {
         const p = particles[i].properties;
         const k = i * 4;
@@ -306,7 +314,12 @@ export class WebGL2ParticlePhysics {
         p.vy = this.outputData[k + 3];
       }
     } finally {
-      if (gl.isEnabled(gl.RASTERIZER_DISCARD)) gl.disable(gl.RASTERIZER_DISCARD);
+      if (previousRasterizerDiscard) gl.enable(gl.RASTERIZER_DISCARD);
+      else gl.disable(gl.RASTERIZER_DISCARD);
+      for (let unit = 0; unit < 3; unit++) {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, previousTextureBindings[unit]);
+      }
       gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, previousTransformFeedback);
       gl.bindVertexArray(previousVao);
       gl.bindBuffer(gl.ARRAY_BUFFER, previousArrayBuffer);
