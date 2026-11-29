@@ -47,7 +47,8 @@ void main() {
     if (d <= uElectrostaticRadius && abs(meta.x) > 1e-8 && abs(otherMeta.x) > 1e-8) {
       float product = meta.x * otherMeta.x;
       float magnitude = uStrength * product / (d2 + uSoftening * uSoftening);
-      float force = sign(magnitude) * min(uMaxAcceleration * meta.y, abs(magnitude));
+      float ownerMass = i < j ? meta.y : otherMeta.y;
+      float force = sign(magnitude) * min(uMaxAcceleration * ownerMass, abs(magnitude));
       acceleration -= direction * (force / max(0.001, meta.y));
     }
 
@@ -204,6 +205,7 @@ export class WebGL2ParticlePhysics {
       }
     }
 
+    particles.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     const count = particles.length;
     this.lastNeighbourOverflow = false;
     if (count < 2) return 0;
