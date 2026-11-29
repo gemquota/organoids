@@ -6,9 +6,9 @@ uniform sampler2D uState;
 uniform sampler2D uMeta;
 uniform sampler2D uNeighbours;
 uniform int uStateWidth;
-uniform int uNeighbourWidth;
 uniform float uDt;
-uniform float uForceRadius;
+uniform float uElectrostaticRadius;
+uniform float uNuclearRadius;
 uniform float uStrength;
 uniform float uSoftening;
 uniform float uMaxAcceleration;
@@ -16,7 +16,11 @@ uniform float uNuclearStrength;
 uniform float uNuclearRange;
 uniform float uNuclearMaxForce;
 out vec4 vState;
-ivec2 stateCoord(int i) { return ivec2(i % uStateWidth, i / uStateWidth); }
+
+ivec2 stateCoord(int i) {
+  return ivec2(i % uStateWidth, i / uStateWidth);
+}
+
 void main() {
   int i = int(aIndex + 0.5);
   ivec2 coord = stateCoord(i);
@@ -26,36 +30,45 @@ void main() {
   vec2 velocity = state.zw;
   vec2 acceleration = vec2(0.0);
   int neighbourCount = int(meta.w + 0.5);
+
   for (int n = 0; n < 32; n++) {
     if (n >= neighbourCount) break;
-    float rawIndex = texelFetch(uNeighbours, ivec2(n % uNeighbourWidth, i * 32 / uNeighbourWidth + n / uNeighbourWidth), 0).r;
-    int j = int(rawIndex + 0.5);
+    int j = int(texelFetch(uNeighbours, ivec2(n, i), 0).r + 0.5);
     if (j < 0 || j == i) continue;
+
     vec4 otherState = texelFetch(uState, stateCoord(j), 0);
     vec4 otherMeta = texelFetch(uMeta, stateCoord(j), 0);
     vec2 offset = otherState.xy - position;
     float d2 = dot(offset, offset);
-    if (d2 < 1e-8 || d2 > uForceRadius * uForceRadius) continue;
+    if (d2 < 1e-8) continue;
     float d = sqrt(d2);
-    if (abs(meta.x) > 1e-8 && abs(otherMeta.x) > 1e-8) {
+    vec2 direction = offset / d;
+
+    if (d <= uElectrostaticRadius && abs(meta.x) > 1e-8 && abs(otherMeta.x) > 1e-8) {
       float product = meta.x * otherMeta.x;
       float magnitude = uStrength * product / (d2 + uSoftening * uSoftening);
-      float force = sign(magnitude) * min(uMaxAcceleration * min(meta.y, otherMeta.y), abs(magnitude));
-      acceleration -= (offset / d) * (force / max(0.001, meta.y));
+      float force = sign(magnitude) * min(uMaxAcceleration * meta.y, abs(magnitude));
+      acceleration -= direction * (force / max(0.001, meta.y));
     }
-    if (meta.z > 0.5 && otherMeta.z > 0.5 && uNuclearStrength > 0.0 && d <= uNuclearRange) {
-      float force = min(uNuclearMaxForce * min(meta.y, otherMeta.y), uNuclearStrength * exp(-d / max(0.001, uNuclearRange)));
-      acceleration += (offset / d) * (force / max(0.001, meta.y));
+
+    if (d <= uNuclearRadius && meta.z > 0.5 && otherMeta.z > 0.5 && uNuclearStrength > 0.0) {
+      float force = min(
+        uNuclearMaxForce * min(meta.y, otherMeta.y),
+        uNuclearStrength * exp(-d / max(0.001, uNuclearRange))
+      );
+      acceleration += direction * (force / max(0.001, meta.y));
     }
   }
+
   velocity += acceleration * uDt;
-  // runtime.step already advanced the old velocity; apply only the force delta.\n  position += acceleration * (uDt * uDt);
+  // runtime.step already advanced the old velocity; apply only the force delta.
+  position += acceleration * (uDt * uDt);
   vState = vec4(position, velocity);
   gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
   gl_PointSize = 1.0;
 }`;
 
-function compile(gl, type, source) {
+function compileShader(gl, type, source) {
   const shader = gl.createShader(type);
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
@@ -67,28 +80,29 @@ function compile(gl, type, source) {
   return shader;
 }
 
-function texture(gl, width, height, data) {
+function createTexture(gl, width, height, internalFormat, format, data) {
   const value = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, value);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, height, 0, gl.RGBA, gl.FLOAT, data);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, format, gl.FLOAT, data);
   return value;
 }
 
 /**
  * WebGL2 transform-feedback force solver.
- * Neighbour discovery remains on the CPU initially; force evaluation and
- * integration execute in a vertex shader. State is synchronised back because
- * the current chemistry/lifecycle engine consumes mutable JS entity objects.
+ * The CPU builds bounded neighbour lists; GLSL evaluates electrostatic and
+ * nuclear forces and integrates the force delta. State is read back because
+ * chemistry and lifecycle currently operate on mutable JavaScript entities.
  */
 export class WebGL2ParticlePhysics {
   static create(gl) {
     if (!gl || typeof gl.createTransformFeedback !== 'function') return null;
-    try { return new WebGL2ParticlePhysics(gl); }
-    catch (error) {
+    try {
+      return new WebGL2ParticlePhysics(gl);
+    } catch (error) {
       console.warn('[Organoids] WebGL2 particle physics unavailable; using CPU', error);
       return null;
     }
@@ -98,151 +112,224 @@ export class WebGL2ParticlePhysics {
     this.gl = gl;
     this.capacity = 0;
     this.program = gl.createProgram();
-    const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
-    const fragment = compile(gl, gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float; out vec4 colour; void main(){ colour=vec4(0.0); }');
+    const vertex = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
+    const fragment = compileShader(
+      gl,
+      gl.FRAGMENT_SHADER,
+      '#version 300 es\nprecision highp float; out vec4 colour; void main(){ colour=vec4(0.0); }'
+    );
     gl.attachShader(this.program, vertex);
     gl.attachShader(this.program, fragment);
     gl.transformFeedbackVaryings(this.program, ['vState'], gl.INTERLEAVED_ATTRIBS);
     gl.linkProgram(this.program);
     gl.deleteShader(vertex);
     gl.deleteShader(fragment);
-    if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(this.program) || 'WebGL2 program link failed');
-    this.locations = Object.fromEntries(['uState','uMeta','uNeighbours','uStateWidth','uNeighbourWidth','uDt','uForceRadius','uStrength','uSoftening','uMaxAcceleration','uNuclearStrength','uNuclearRange','uNuclearMaxForce'].map(name => [name, gl.getUniformLocation(this.program, name)]));
+    if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(this.program) || 'WebGL2 program link failed');
+    }
+
+    this.locations = Object.fromEntries([
+      'uState', 'uMeta', 'uNeighbours', 'uStateWidth', 'uDt',
+      'uElectrostaticRadius', 'uNuclearRadius', 'uStrength', 'uSoftening',
+      'uMaxAcceleration', 'uNuclearStrength', 'uNuclearRange', 'uNuclearMaxForce'
+    ].map(name => [name, gl.getUniformLocation(this.program, name)]));
+
     this.vao = gl.createVertexArray();
     this.indexBuffer = gl.createBuffer();
     this.outputBuffer = gl.createBuffer();
     this.feedback = gl.createTransformFeedback();
-    this.stateTexture = gl.createTexture();
-    this.metaTexture = gl.createTexture();
-    this.neighbourTexture = gl.createTexture();
+    this.stateTexture = null;
+    this.metaTexture = null;
+    this.neighbourTexture = null;
     this.stateData = new Float32Array(0);
     this.metaData = new Float32Array(0);
     this.neighbourData = new Float32Array(0);
     this.indices = new Float32Array(0);
+    this.outputData = new Float32Array(0);
     this.dispatchCount = 0;
     this.lastDispatchMs = 0;
-    this.maxNeighbours = 32;
-    this.neighbourTextureWidth = 32;
+    this.lastNeighbourOverflow = false;
   }
 
   ensureCapacity(count) {
-    const gl = this.gl;
     if (count <= this.capacity) return;
+    const gl = this.gl;
     this.capacity = Math.max(256, 2 ** Math.ceil(Math.log2(count)));
     this.stateWidth = Math.min(1024, this.capacity);
     this.stateHeight = Math.ceil(this.capacity / this.stateWidth);
-    this.neighbourTextureWidth = 32;
+
     this.stateData = new Float32Array(this.capacity * 4);
     this.metaData = new Float32Array(this.capacity * 4);
     this.neighbourData = new Float32Array(this.capacity * 32);
     this.indices = new Float32Array(this.capacity);
+    this.outputData = new Float32Array(this.capacity * 4);
     for (let i = 0; i < this.capacity; i++) this.indices[i] = i;
+
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.indexBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, this.indices, gl.STATIC_DRAW);
     const location = gl.getAttribLocation(this.program, 'aIndex');
     gl.enableVertexAttribArray(location);
     gl.vertexAttribPointer(location, 1, gl.FLOAT, false, 0, 0);
+
     gl.bindBuffer(gl.ARRAY_BUFFER, this.outputBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, this.capacity * 16, gl.DYNAMIC_COPY);
     gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, this.feedback);
     gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, this.outputBuffer);
     gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
     gl.bindVertexArray(null);
-    const empty = new Float32Array(this.stateWidth * this.stateHeight * 4);
-    for (const [name, old] of [['stateTexture',this.stateTexture],['metaTexture',this.metaTexture],['neighbourTexture',this.neighbourTexture]]) if (old) gl.deleteTexture(old);
-    this.stateTexture = texture(gl, this.stateWidth, this.stateHeight, empty);
-    this.metaTexture = texture(gl, this.stateWidth, this.stateHeight, empty);
-    this.neighbourTexture = texture(gl, 32, this.capacity, this.neighbourData);
+
+    for (const old of [this.stateTexture, this.metaTexture, this.neighbourTexture]) {
+      if (old) gl.deleteTexture(old);
+    }
+    const emptyState = new Float32Array(this.stateWidth * this.stateHeight * 4);
+    const emptyNeighbours = new Float32Array(this.capacity * 32);
+    this.stateTexture = createTexture(gl, this.stateWidth, this.stateHeight, gl.RGBA32F, gl.RGBA, emptyState);
+    this.metaTexture = createTexture(gl, this.stateWidth, this.stateHeight, gl.RGBA32F, gl.RGBA, emptyState);
+    this.neighbourTexture = createTexture(gl, 32, this.capacity, gl.R32F, gl.RED, emptyNeighbours);
   }
 
   apply(entities, options, spatial, isActive = entity => entity.state === 'active' || entity.state === 'bound') {
     const gl = this.gl;
     const started = performance.now();
     const particles = [];
+
     for (const entity of entities) {
       if (entity.parent || !isActive(entity)) continue;
       const p = entity.properties;
       const nucleon = entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope';
-      if (Number.isFinite(p.x) && Number.isFinite(p.y) && (Math.abs(Number(p.charge) || 0) > 1e-9 || nucleon)) particles.push(entity);
+      if (Number.isFinite(p.x) && Number.isFinite(p.y) &&
+          (Math.abs(Number(p.charge) || 0) > 1e-9 || nucleon)) {
+        particles.push(entity);
+      }
     }
+
     const count = particles.length;
-    this.lastEntities = particles;
-    this.lastThermalPairs = null;
     this.lastNeighbourOverflow = false;
     if (count < 2) return 0;
     this.ensureCapacity(count);
-    const state = this.stateData, meta = this.metaData, neighbours = this.neighbourData;
+
+    const state = this.stateData;
+    const meta = this.metaData;
+    const neighbours = this.neighbourData;
     spatial.rebuild(particles);
     const indexByEntity = new Map(particles.map((entity, index) => [entity, index]));
-    const radius = Math.max(1, Number(options.forceRadius ?? options.radius) || 1);
+    const electrostaticRadius = Math.max(0.001, Number(options.electrostaticRadius ?? options.forceRadius ?? options.radius) || 1);
+    const nuclearRadius = Math.max(0.001, Number(options.nuclearRadius) || 0.001);
+    const searchRadius = Math.max(electrostaticRadius, nuclearRadius);
+
     for (let i = 0; i < count; i++) {
-      const entity = particles[i], p = entity.properties, k = i * 4;
-      state[k] = p.x; state[k+1] = p.y; state[k+2] = Number(p.vx)||0; state[k+3] = Number(p.vy)||0;
-      meta[k] = Number(p.charge)||0; meta[k+1] = Math.max(.001, Number(p.mass)||1);
-      meta[k+2] = ['proton','neutron','isotope'].includes(entity.type) ? 1 : 0;
-      const candidates = spatial.query(p.x, p.y, radius, []);
-      const nearest = [];
+      const entity = particles[i];
+      const p = entity.properties;
+      const k = i * 4;
+      state[k] = p.x;
+      state[k + 1] = p.y;
+      state[k + 2] = Number(p.vx) || 0;
+      state[k + 3] = Number(p.vy) || 0;
+      meta[k] = Number(p.charge) || 0;
+      meta[k + 1] = Math.max(0.001, Number(p.mass) || 1);
+      meta[k + 2] = entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope' ? 1 : 0;
+
+      const candidates = spatial.query(p.x, p.y, searchRadius, []);
+      let neighbourCount = 0;
       for (const candidate of candidates) {
         const j = indexByEntity.get(candidate);
         if (j === undefined || j === i) continue;
-        const q = candidate.properties, dx = q.x-p.x, dy = q.y-p.y, d2 = dx*dx+dy*dy;
-        if (d2 > radius*radius) continue;
-        if (nearest.length < 32) nearest.push([d2,j]);
-        else { this.lastNeighbourOverflow = true; return null; }
+        const q = candidate.properties;
+        const dx = q.x - p.x;
+        const dy = q.y - p.y;
+        if (dx * dx + dy * dy > searchRadius * searchRadius) continue;
+        if (neighbourCount === 32) {
+          this.lastNeighbourOverflow = true;
+          return null;
+        }
+        neighbours[i * 32 + neighbourCount] = j;
+        neighbourCount++;
       }
-      nearest.sort((a,b)=>a[0]-b[0]);
-      meta[k+3] = nearest.length;
-      for (let n=0;n<nearest.length;n++) neighbours[i*32+n] = nearest[n][1];
-      for (let n=nearest.length;n<32;n++) neighbours[i*32+n] = -1;
+      meta[k + 3] = neighbourCount;
     }
-    gl.bindTexture(gl.TEXTURE_2D,this.stateTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.stateWidth,this.stateHeight,gl.RGBA,gl.FLOAT,stateUpload);
-    gl.bindTexture(gl.TEXTURE_2D,this.metaTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.stateWidth,this.stateHeight,gl.RGBA,gl.FLOAT,metaUpload);
-    gl.bindTexture(gl.TEXTURE_2D,this.neighbourTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,32,this.capacity,gl.RGBA,gl.FLOAT,this.packNeighbours());
-    gl.useProgram(this.program);
-    const set1i=(name,value)=>gl.uniform1i(this.locations[name],value);
-    const set1f=(name,value)=>gl.uniform1f(this.locations[name],Number(value)||0);
-    for (const [unit,tex,name] of [[0,this.stateTexture,'uState'],[1,this.metaTexture,'uMeta'],[2,this.neighbourTexture,'uNeighbours']]) {
-      gl.activeTexture(gl.TEXTURE0+unit); gl.bindTexture(gl.TEXTURE_2D,tex); set1i(name,unit);
+
+    gl.bindTexture(gl.TEXTURE_2D, this.stateTexture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, this.stateHeight, gl.RGBA, gl.FLOAT, state);
+    gl.bindTexture(gl.TEXTURE_2D, this.metaTexture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, this.stateHeight, gl.RGBA, gl.FLOAT, meta);
+    gl.bindTexture(gl.TEXTURE_2D, this.neighbourTexture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, this.capacity, gl.RED, gl.FLOAT, neighbours);
+
+    const previousProgram = gl.getParameter(gl.CURRENT_PROGRAM);
+    const previousVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+    const previousArrayBuffer = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+    const previousTransformFeedback = gl.getParameter(gl.TRANSFORM_FEEDBACK_BINDING);
+    const previousActiveTexture = gl.getParameter(gl.ACTIVE_TEXTURE);
+
+    try {
+      gl.useProgram(this.program);
+      const set1i = (name, value) => gl.uniform1i(this.locations[name], value);
+      const set1f = (name, value) => gl.uniform1f(this.locations[name], Number(value) || 0);
+      for (const [unit, texture, name] of [
+        [0, this.stateTexture, 'uState'],
+        [1, this.metaTexture, 'uMeta'],
+        [2, this.neighbourTexture, 'uNeighbours']
+      ]) {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        set1i(name, unit);
+      }
+      set1i('uStateWidth', this.stateWidth);
+      set1f('uDt', options.dt);
+      set1f('uElectrostaticRadius', electrostaticRadius);
+      set1f('uNuclearRadius', nuclearRadius);
+      set1f('uStrength', options.strength);
+      set1f('uSoftening', options.softening);
+      set1f('uMaxAcceleration', options.maxAcceleration);
+      set1f('uNuclearStrength', options.nuclearStrength);
+      set1f('uNuclearRange', options.nuclearRange);
+      set1f('uNuclearMaxForce', options.nuclearMaxForce);
+
+      gl.bindVertexArray(this.vao);
+      gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, this.feedback);
+      gl.enable(gl.RASTERIZER_DISCARD);
+      gl.beginTransformFeedback(gl.POINTS);
+      gl.drawArrays(gl.POINTS, 0, count);
+      gl.endTransformFeedback();
+      gl.disable(gl.RASTERIZER_DISCARD);
+      gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.outputBuffer);
+      gl.getBufferSubData(gl.ARRAY_BUFFER, 0, this.outputData.subarray(0, count * 4));
+      for (let i = 0; i < count; i++) {
+        const p = particles[i].properties;
+        const k = i * 4;
+        p.x = this.outputData[k];
+        p.y = this.outputData[k + 1];
+        p.vx = this.outputData[k + 2];
+        p.vy = this.outputData[k + 3];
+      }
+    } finally {
+      if (gl.isEnabled(gl.RASTERIZER_DISCARD)) gl.disable(gl.RASTERIZER_DISCARD);
+      gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, previousTransformFeedback);
+      gl.bindVertexArray(previousVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, previousArrayBuffer);
+      gl.useProgram(previousProgram);
+      gl.activeTexture(previousActiveTexture);
     }
-    set1i('uStateWidth',this.stateWidth); set1i('uNeighbourWidth',32);
-    set1f('uDt',options.dt); set1f('uForceRadius',radius); set1f('uStrength',options.strength);
-    set1f('uSoftening',options.softening); set1f('uMaxAcceleration',options.maxAcceleration);
-    set1f('uNuclearStrength',options.nuclearStrength); set1f('uNuclearRange',options.nuclearRange);
-    set1f('uNuclearMaxForce',options.nuclearMaxForce);
-    gl.bindVertexArray(this.vao);
-    gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,this.feedback);
-    gl.enable(gl.RASTERIZER_DISCARD);
-    gl.beginTransformFeedback(gl.POINTS);
-    gl.drawArrays(gl.POINTS,0,count);
-    gl.endTransformFeedback();
-    gl.disable(gl.RASTERIZER_DISCARD);
-    gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,null);
-    gl.bindBuffer(gl.ARRAY_BUFFER,this.outputBuffer);
-    const output = new Float32Array(count*4);
-    gl.getBufferSubData(gl.ARRAY_BUFFER,0,output);
-    for(let i=0;i<count;i++){
-      const p=particles[i].properties,k=i*4;
-      p.x=output[k];p.y=output[k+1];p.vx=output[k+2];p.vy=output[k+3];
-    }
-    gl.bindVertexArray(null);
+
     this.dispatchCount++;
-    this.lastDispatchMs=performance.now()-started;
+    this.lastDispatchMs = performance.now() - started;
     return count;
   }
 
   destroy() {
-    const gl=this.gl;
-    if(!gl)return;
-    for(const value of [this.stateTexture,this.metaTexture,this.neighbourTexture]) if(value)gl.deleteTexture(value);
-    for(const value of [this.program,this.vao,this.indexBuffer,this.outputBuffer,this.feedback]) if(value) {
-      if(value===this.program)gl.deleteProgram(value);
-      else if(value===this.vao)gl.deleteVertexArray(value);
-      else if(value===this.feedback)gl.deleteTransformFeedback(value);
-      else gl.deleteBuffer(value);
+    const gl = this.gl;
+    if (!gl) return;
+    for (const value of [this.stateTexture, this.metaTexture, this.neighbourTexture]) {
+      if (value) gl.deleteTexture(value);
     }
+    if (this.program) gl.deleteProgram(this.program);
+    if (this.vao) gl.deleteVertexArray(this.vao);
+    if (this.indexBuffer) gl.deleteBuffer(this.indexBuffer);
+    if (this.outputBuffer) gl.deleteBuffer(this.outputBuffer);
+    if (this.feedback) gl.deleteTransformFeedback(this.feedback);
+    this.capacity = 0;
   }
 }
