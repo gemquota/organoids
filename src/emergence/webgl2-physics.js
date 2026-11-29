@@ -188,12 +188,7 @@ export class WebGL2ParticlePhysics {
         const q = candidate.properties, dx = q.x-p.x, dy = q.y-p.y, d2 = dx*dx+dy*dy;
         if (d2 > radius*radius) continue;
         if (nearest.length < 32) nearest.push([d2,j]);
-        else {
-          let farthest = 0;
-          for (let n=1;n<nearest.length;n++) if (nearest[n][0]>nearest[farthest][0]) farthest=n;
-          if (d2 < nearest[farthest][0]) nearest[farthest]=[d2,j];
-          else if (d2 <= radius*radius) { this.lastNeighbourOverflow = true; return null; }
-        }
+        else { this.lastNeighbourOverflow = true; return null; }
       }
       nearest.sort((a,b)=>a[0]-b[0]);
       meta[k+3] = nearest.length;
