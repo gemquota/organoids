@@ -45,6 +45,7 @@ export function enhanceSimulationSliderDrawer({ root, params, onChange = () => {
     };
     heading.addEventListener('click', toggle);
     heading.addEventListener('keydown', event => {
+      if (event.target !== heading) return;
       if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); }
     });
     const reset = document.createElement('button');
