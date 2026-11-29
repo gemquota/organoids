@@ -310,6 +310,9 @@ export class WebGL2ParticlePhysics {
 
     particles.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     const count = particles.length;
+    this.lastEntities = particles;
+    this.lastThermalPairs = [];
+    this.lastThermalPairOverflow = false;
     this.lastNeighbourOverflow = false;
     if (count < 2) return 0;
     this.ensureCapacity(count);
@@ -324,7 +327,10 @@ export class WebGL2ParticlePhysics {
     let maxMass = 0.01;
     for (const entity of particles) maxMass = Math.max(maxMass, Number(entity.properties.mass) || 1);
     const collisionSearchRadius = collisionRadius * 2 * Math.sqrt(maxMass);
-    const searchRadius = Math.max(electrostaticRadius, nuclearRadius, collisionSearchRadius);
+    const candidateRadius = Math.max(0, Number(options.candidateRadius) || 0);
+    const searchRadius = Math.max(electrostaticRadius, nuclearRadius, collisionSearchRadius, candidateRadius);
+    const candidateRadiusSquared = candidateRadius * candidateRadius;
+    const thermalPairLimit = count * 8;
 
     for (let i = 0; i < count; i++) {
       const entity = particles[i];
@@ -349,6 +355,15 @@ export class WebGL2ParticlePhysics {
         const dx = q.x - p.x;
         const dy = q.y - p.y;
         const d2 = dx * dx + dy * dy;
+        if (j > i && candidateRadius > 0 &&
+            Number(p.heatCapacity) > 0 && Number(q.heatCapacity) > 0 &&
+            d2 <= candidateRadiusSquared && !this.lastThermalPairOverflow) {
+          if (this.lastThermalPairs.length < thermalPairLimit) this.lastThermalPairs.push([i, j]);
+          else {
+            this.lastThermalPairs = null;
+            this.lastThermalPairOverflow = true;
+          }
+        }
         const chargedPair = charged && Math.abs(Number(q.charge) || 0) > 1e-9 && d2 <= electrostaticRadius * electrostaticRadius;
         const nuclearPair = nucleon && isNucleon(candidate) && d2 <= nuclearRadius * nuclearRadius;
         const collisionTarget = collisionRadius * (Math.sqrt(Math.max(0.01, Number(p.mass) || 1)) + Math.sqrt(Math.max(0.01, Number(q.mass) || 1)));
@@ -356,6 +371,7 @@ export class WebGL2ParticlePhysics {
         if (!chargedPair && !nuclearPair && !collisionPair) continue;
         if (neighbourCount === 32) {
           this.lastNeighbourOverflow = true;
+          this.lastThermalPairs = null;
           applyCpuCollisions(particles, options, spatial, () => true);
           return null;
         }
