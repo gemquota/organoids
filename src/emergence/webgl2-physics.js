@@ -168,9 +168,11 @@ export class WebGL2ParticlePhysics {
     const count = particles.length;
     this.lastEntities = particles;
     this.lastThermalPairs = null;
+    this.lastNeighbourOverflow = false;
     if (count < 2) return 0;
     this.ensureCapacity(count);
     const state = this.stateData, meta = this.metaData, neighbours = this.neighbourData;
+    spatial.rebuild(particles);
     const indexByEntity = new Map(particles.map((entity, index) => [entity, index]));
     const radius = Math.max(1, Number(options.forceRadius ?? options.radius) || 1);
     for (let i = 0; i < count; i++) {
@@ -190,6 +192,7 @@ export class WebGL2ParticlePhysics {
           let farthest = 0;
           for (let n=1;n<nearest.length;n++) if (nearest[n][0]>nearest[farthest][0]) farthest=n;
           if (d2 < nearest[farthest][0]) nearest[farthest]=[d2,j];
+          else if (d2 <= radius*radius) { this.lastNeighbourOverflow = true; return null; }
         }
       }
       nearest.sort((a,b)=>a[0]-b[0]);
