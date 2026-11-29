@@ -174,6 +174,11 @@ test('simulation passes independent electrostatic and nuclear radii to WebGL2', 
   const html = readFileSync(new URL('../accretion.html', import.meta.url), 'utf8');
   assert.match(html, /WebGL2ParticlePhysics\.create\(gl\)/);
   assert.match(html, /WebGL2 transform-feedback forces and collisions/);
+  assert.match(html, /metrics\\.spatialMs/);
+  assert.match(html, /metrics\\.interactionsMs/);
+  assert.match(html, /metrics\\.constraintsMs/);
+  assert.match(html, /metrics\\.integrationMs/);
+  assert.match(html, /Runtime step breakdown/);
   assert.match(html, /applyCpuCollisions/);
   assert.match(html, /electrostaticRadius:distance\(params\.electrostaticRadius\)/);
   assert.match(html, /nuclearRadius:distance\(params\.nuclearAttractionRadius\)/);
