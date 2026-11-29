@@ -177,7 +177,7 @@ test('simulation passes independent electrostatic and nuclear radii to WebGL2', 
   assert.match(html, /applyCpuCollisions/);
   assert.match(html, /electrostaticRadius:distance\(params\.electrostaticRadius\)/);
   assert.match(html, /nuclearRadius:distance\(params\.nuclearAttractionRadius\)/);
-  assert.match(html, /candidateRadius:distance\\(params\\.thermalRadius\\)/);
+  assert.match(html, /candidateRadius:distance\(params\.thermalRadius\)/);
   assert.doesNotMatch(html, /WebGpuElectrostatics|TypeGPU\/WebGPU/);
 });
 
