@@ -15,6 +15,9 @@ uniform float uMaxAcceleration;
 uniform float uNuclearStrength;
 uniform float uNuclearRange;
 uniform float uNuclearMaxForce;
+uniform float uCollisionRadius;
+uniform float uRestitution;
+uniform float uMaxCorrection;
 out vec4 vState;
 
 ivec2 stateCoord(int i) {
@@ -29,6 +32,8 @@ void main() {
   vec2 position = state.xy;
   vec2 velocity = state.zw;
   vec2 acceleration = vec2(0.0);
+  vec2 collisionPositionDelta = vec2(0.0);
+  vec2 collisionVelocityDelta = vec2(0.0);
   int neighbourCount = int(meta.w + 0.5);
 
   for (int n = 0; n < 32; n++) {
@@ -59,11 +64,33 @@ void main() {
       );
       acceleration += direction * (force / max(0.001, meta.y));
     }
+
+    float radiusA = uCollisionRadius * sqrt(max(0.01, meta.y));
+    float radiusB = uCollisionRadius * sqrt(max(0.01, otherMeta.y));
+    float targetDistance = radiusA + radiusB;
+    if (uCollisionRadius > 0.0 && d2 < targetDistance * targetDistance) {
+      float overlap = targetDistance - d;
+      float inverseMassA = 1.0 / max(0.001, meta.y);
+      float inverseMassB = 1.0 / max(0.001, otherMeta.y);
+      float inverseMassSum = inverseMassA + inverseMassB;
+      float shareA = inverseMassA / inverseMassSum;
+      collisionPositionDelta -= direction * min(uMaxCorrection, overlap * shareA);
+      vec2 relativeVelocity = otherState.zw - velocity;
+      float normalVelocity = dot(relativeVelocity, direction);
+      if (normalVelocity < 0.0) {
+        float impulse = (1.0 + uRestitution) * normalVelocity / inverseMassSum;
+        collisionVelocityDelta += direction * impulse * inverseMassA;
+      }
+    }
   }
 
-  velocity += acceleration * uDt;
+  float correctionLength = length(collisionPositionDelta);
+  if (correctionLength > uMaxCorrection) {
+    collisionPositionDelta *= uMaxCorrection / correctionLength;
+  }
+  velocity += acceleration * uDt + collisionVelocityDelta;
   // runtime.step already advanced the old velocity; apply only the force delta.
-  position += acceleration * (uDt * uDt);
+  position += acceleration * (uDt * uDt) + collisionPositionDelta;
   vState = vec4(position, velocity);
   gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
   gl_PointSize = 1.0;
@@ -90,6 +117,82 @@ function createTexture(gl, width, height, internalFormat, format, data) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, format, gl.FLOAT, data);
   return value;
+}
+
+export function applyCpuCollisions(entities, options = {}, spatial, isActive = entity => entity.state === 'active' || entity.state === 'bound') {
+  const radius = Math.max(0, Number(options.collisionRadius) || 0);
+  if (!radius || !spatial) return 0;
+  const particles = [];
+  for (const entity of entities) {
+    if (entity.parent || !isActive(entity)) continue;
+    const p = entity.properties;
+    if (Number.isFinite(p.x) && Number.isFinite(p.y)) particles.push(entity);
+  }
+  particles.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  if (particles.length < 2) return 0;
+
+  let maxMass = 0.01;
+  const snapshots = particles.map(entity => {
+    const p = entity.properties;
+    const mass = Math.max(0.001, Number(p.mass) || 1);
+    maxMass = Math.max(maxMass, mass);
+    return {x: p.x, y: p.y, vx: Number(p.vx) || 0, vy: Number(p.vy) || 0, mass};
+  });
+  spatial.rebuild(particles);
+  const indexByEntity = new Map(particles.map((entity, index) => [entity, index]));
+  const searchRadius = radius * 2 * Math.sqrt(maxMass);
+  const positionDelta = new Float64Array(particles.length * 2);
+  const velocityDelta = new Float64Array(particles.length * 2);
+  const maxCorrection = Math.max(0.01, Number(options.maxCorrection) || 1.25);
+  const restitution = Math.max(0, Math.min(1, Number(options.restitution) || 0));
+  let pairs = 0;
+
+  for (let i = 0; i < particles.length; i++) {
+    const a = snapshots[i];
+    for (const candidate of spatial.query(a.x, a.y, searchRadius, [])) {
+      const j = indexByEntity.get(candidate);
+      if (j === undefined || j <= i) continue;
+      const b = snapshots[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const distanceSquared = dx * dx + dy * dy;
+      const target = radius * (Math.sqrt(Math.max(0.01, a.mass)) + Math.sqrt(Math.max(0.01, b.mass)));
+      if (distanceSquared >= target * target) continue;
+      const distance = Math.max(1e-6, Math.sqrt(distanceSquared));
+      const nx = dx / distance, ny = dy / distance;
+      const overlap = target - distance;
+      const inverseA = 1 / a.mass, inverseB = 1 / b.mass, inverseSum = inverseA + inverseB;
+      const shareA = inverseA / inverseSum, shareB = inverseB / inverseSum;
+      const correctionA = Math.min(maxCorrection, overlap * shareA);
+      const correctionB = Math.min(maxCorrection, overlap * shareB);
+      positionDelta[i * 2] -= nx * correctionA;
+      positionDelta[i * 2 + 1] -= ny * correctionA;
+      positionDelta[j * 2] += nx * correctionB;
+      positionDelta[j * 2 + 1] += ny * correctionB;
+
+      const relativeX = b.vx - a.vx, relativeY = b.vy - a.vy;
+      const normalVelocity = relativeX * nx + relativeY * ny;
+      if (normalVelocity < 0) {
+        const impulse = (1 + restitution) * normalVelocity / inverseSum;
+        velocityDelta[i * 2] += nx * impulse * inverseA;
+        velocityDelta[i * 2 + 1] += ny * impulse * inverseA;
+        velocityDelta[j * 2] -= nx * impulse * inverseB;
+        velocityDelta[j * 2 + 1] -= ny * impulse * inverseB;
+      }
+      pairs++;
+    }
+  }
+
+  for (let i = 0; i < particles.length; i++) {
+    const dx = positionDelta[i * 2], dy = positionDelta[i * 2 + 1];
+    const length = Math.hypot(dx, dy);
+    const scale = length > maxCorrection ? maxCorrection / length : 1;
+    const p = particles[i].properties;
+    p.x = snapshots[i].x + dx * scale;
+    p.y = snapshots[i].y + dy * scale;
+    p.vx = snapshots[i].vx + velocityDelta[i * 2];
+    p.vy = snapshots[i].vy + velocityDelta[i * 2 + 1];
+  }
+  return pairs;
 }
 
 /**
@@ -132,7 +235,8 @@ export class WebGL2ParticlePhysics {
     this.locations = Object.fromEntries([
       'uState', 'uMeta', 'uNeighbours', 'uStateWidth', 'uDt',
       'uElectrostaticRadius', 'uNuclearRadius', 'uStrength', 'uSoftening',
-      'uMaxAcceleration', 'uNuclearStrength', 'uNuclearRange', 'uNuclearMaxForce'
+      'uMaxAcceleration', 'uNuclearStrength', 'uNuclearRange', 'uNuclearMaxForce',
+      'uCollisionRadius', 'uRestitution', 'uMaxCorrection'
     ].map(name => [name, gl.getUniformLocation(this.program, name)]));
 
     this.vao = gl.createVertexArray();
@@ -195,17 +299,14 @@ export class WebGL2ParticlePhysics {
     const started = performance.now();
     const electrostaticsEnabled = Number(options.strength) !== 0 && Number(options.maxAcceleration) > 0;
     const nuclearEnabled = Number(options.nuclearStrength) > 0 && Number(options.nuclearMaxForce) > 0;
+    const collisionRadius = Math.max(0, Number(options.collisionRadius) || 0);
     const isNucleon = entity => entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope';
     const particles = [];
 
     for (const entity of entities) {
       if (entity.parent || !isActive(entity)) continue;
       const p = entity.properties;
-      const charged = Math.abs(Number(p.charge) || 0) > 1e-9;
-      if (Number.isFinite(p.x) && Number.isFinite(p.y) &&
-          ((electrostaticsEnabled && charged) || (nuclearEnabled && isNucleon(entity)))) {
-        particles.push(entity);
-      }
+      if (Number.isFinite(p.x) && Number.isFinite(p.y)) particles.push(entity);
     }
 
     particles.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -221,7 +322,10 @@ export class WebGL2ParticlePhysics {
     const indexByEntity = new Map(particles.map((entity, index) => [entity, index]));
     const electrostaticRadius = Math.max(0.001, Number(options.electrostaticRadius ?? options.forceRadius ?? options.radius) || 1);
     const nuclearRadius = Math.max(0.001, Number(options.nuclearRadius) || 0.001);
-    const searchRadius = Math.max(electrostaticRadius, nuclearRadius);
+    let maxMass = 0.01;
+    for (const entity of particles) maxMass = Math.max(maxMass, Number(entity.properties.mass) || 1);
+    const collisionSearchRadius = collisionRadius * 2 * Math.sqrt(maxMass);
+    const searchRadius = Math.max(electrostaticRadius, nuclearRadius, collisionSearchRadius);
 
     for (let i = 0; i < count; i++) {
       const entity = particles[i];
@@ -248,9 +352,12 @@ export class WebGL2ParticlePhysics {
         const d2 = dx * dx + dy * dy;
         const chargedPair = charged && Math.abs(Number(q.charge) || 0) > 1e-9 && d2 <= electrostaticRadius * electrostaticRadius;
         const nuclearPair = nucleon && isNucleon(candidate) && d2 <= nuclearRadius * nuclearRadius;
-        if (!chargedPair && !nuclearPair) continue;
+        const collisionTarget = collisionRadius * (Math.sqrt(Math.max(0.01, Number(p.mass) || 1)) + Math.sqrt(Math.max(0.01, Number(q.mass) || 1)));
+        const collisionPair = collisionRadius > 0 && d2 < collisionTarget * collisionTarget;
+        if (!chargedPair && !nuclearPair && !collisionPair) continue;
         if (neighbourCount === 32) {
           this.lastNeighbourOverflow = true;
+          applyCpuCollisions(particles, options, spatial, () => true);
           return null;
         }
         neighbours[i * 32 + neighbourCount] = j;
@@ -303,6 +410,9 @@ export class WebGL2ParticlePhysics {
       set1f('uNuclearStrength', options.nuclearStrength);
       set1f('uNuclearRange', options.nuclearRange);
       set1f('uNuclearMaxForce', options.nuclearMaxForce);
+      set1f('uCollisionRadius', collisionRadius);
+      set1f('uRestitution', options.restitution);
+      set1f('uMaxCorrection', options.maxCorrection);
 
       gl.bindVertexArray(this.vao);
       gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, this.feedback);
