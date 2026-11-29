@@ -154,3 +154,6 @@ export function enhanceSimulationSliderDrawer({ root, params, onChange = () => {
   persist();
   return { persist, defaults };
 }
+
+// Expose the browser entry point for the inline simulation module.
+if (typeof globalThis !== 'undefined') globalThis.enhanceSimulationSliderDrawer = enhanceSimulationSliderDrawer;
