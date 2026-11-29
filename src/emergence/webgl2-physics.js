@@ -197,9 +197,6 @@ export class WebGL2ParticlePhysics {
       for (let n=0;n<nearest.length;n++) neighbours[i*32+n] = nearest[n][1];
       for (let n=nearest.length;n<32;n++) neighbours[i*32+n] = -1;
     }
-    const stateUpload = new Float32Array(this.stateWidth*this.stateHeight*4);
-    const metaUpload = new Float32Array(this.stateWidth*this.stateHeight*4);
-    stateUpload.set(state.subarray(0,count*4)); metaUpload.set(meta.subarray(0,count*4));
     gl.bindTexture(gl.TEXTURE_2D,this.stateTexture);
     gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.stateWidth,this.stateHeight,gl.RGBA,gl.FLOAT,stateUpload);
     gl.bindTexture(gl.TEXTURE_2D,this.metaTexture);
@@ -236,12 +233,6 @@ export class WebGL2ParticlePhysics {
     this.dispatchCount++;
     this.lastDispatchMs=performance.now()-started;
     return count;
-  }
-
-  packNeighbours() {
-    const packed = new Float32Array(this.capacity * 32);
-    packed.set(this.neighbourData);
-    return packed;
   }
 
   destroy() {
