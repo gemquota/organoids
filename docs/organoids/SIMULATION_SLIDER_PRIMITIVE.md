@@ -17,7 +17,7 @@ The Organoids simulation settings drawer is backed by the reusable module at `sr
 
 | Group | Parameters | Application |
 |---|---|---|
-| Particle interactions | Electrostatic strength, thermal conductance | Live physics and thermal exchange |
+| Particle interactions | Cohesion/condensation/exclusion radii and strengths, electrostatic radius/strength/softening, acceleration cap, nuclear attraction strength/range/cap, collision radius/restitution/correction cap, thermal radius/conductance | Live interaction fields, electrostatics, nuclear attraction, collision handling and thermal exchange |
 | Molecular chemistry | Bond radius, bond rate, bond energy cost, molecule radius | Live molecular assembly |
 | Atomic and nuclear assembly | Hadron radius, nuclear radius, atom radius, fusion radius, fusion probability, maximum fusion speed, maximum atomic number, atomization delay | Live atomic assembly |
 | Compartments and protocells | Polymer energy cost, micelle radius, membrane radius, membrane permeability, protocell radius | Live self-assembly |
