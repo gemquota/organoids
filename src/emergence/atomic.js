@@ -200,30 +200,44 @@ export const methods={
   },
 
   formAtoms(options={}) {
-    const radius=Math.max(.01,finite(options.radius,24));
-    const electrons=()=>[...this.store.entities.values()].filter(e=>e.type==='lepton'&&e.properties.leptonKind==='electron'&&active(e)&&!e.parent);
+    const radius=Math.max(.01,finite(options.radius,24)),radiusSq=radius*radius;
+    // Build the free-electron set and spatial index once. The previous code
+    // rescanned and sorted the entire entity store for every atom/isotope,
+    // turning atomisation into O(atoms × entities) work.
+    const freeElectrons=[...this.store.entities.values()].filter(e=>e.type==='lepton'&&e.properties.leptonKind==='electron'&&active(e)&&!e.parent);
+    const electronIndex=this.runtime.spatial.rebuild(freeElectrons);
+    const nearestElectrons=(x,y,count)=>{
+      if(count<=0)return[];
+      const candidates=electronIndex.query(x,y,radius,[]),nearest=[];
+      for(const e of candidates){
+        if(e.parent||!active(e))continue;
+        const dx=finite(e.properties.x)-x,dy=finite(e.properties.y)-y,distanceSq=dx*dx+dy*dy;
+        if(distanceSq>radiusSq)continue;
+        let at=nearest.findIndex(item=>distanceSq<item.distanceSq);
+        if(at<0)at=nearest.length;
+        if(at<count){nearest.splice(at,0,{entity:e,distanceSq});if(nearest.length>count)nearest.pop()}
+      }
+      return nearest.map(item=>item.entity);
+    };
     let formed=0;
     // Existing positive ions continue capturing electrons instead of becoming
     // permanently frozen at their first, incomplete electron shell.
-    for(const atom of [...this.store.entities.values()].filter(e=>e.type==='atom'&&active(e)&&!e.parent&&finite(e.properties.charge)>0)) {
+    const ions=[...this.store.entities.values()].filter(e=>e.type==='atom'&&active(e)&&!e.parent&&finite(e.properties.charge)>0);
+    for(const atom of ions) {
       const need=Math.max(0,Math.floor(finite(atom.properties.charge)));
       if(!need)continue;
-      const near=electrons().filter(e=>Math.hypot(e.properties.x-atom.properties.x,e.properties.y-atom.properties.y)<=radius)
-        .sort((a,b)=>Math.hypot(a.properties.x-atom.properties.x,a.properties.y-atom.properties.y)-Math.hypot(b.properties.x-atom.properties.x,b.properties.y-atom.properties.y)).slice(0,need);
+      const near=nearestElectrons(finite(atom.properties.x),finite(atom.properties.y),need);
       if(!near.length)continue;
       const count=finite(atom.properties.electronCount)+near.length,charge=finite(atom.properties.atomicNumber)-count;
       const actions=[...near.map(e=>({op:'compose',parent:atom.id,child:e.id})),{op:'set',id:atom.id,key:'electronCount',value:count},{op:'set',id:atom.id,key:'charge',value:charge},{op:'set',id:atom.id,key:'mass',value:finite(atom.properties.mass)+near.reduce((sum,e)=>sum+finite(e.properties.mass),0)},{op:'set',id:atom.id,key:'name',value:atom.properties.elementName+(charge>0?' ion':' atom')}];
       for(const e of near)if(e.energy>0)actions.push({op:'transfer',from:e.id,to:atom.id,amount:e.energy});
       const result=this.store.transact(actions,{energy:this.energy,fields:this.energy.fields});if(!result.ok)throw result.error;
     }
-    const atomizationDelay=Math.max(0,finite(options.atomizationDelay,0));
-    const isotopes=[...this.store.entities.values()].filter(e=>e.type==='isotope'&&active(e)&&!e.parent&&this.runtime.scheduler.time-finite(e.properties.formedAt,this.runtime.scheduler.time)>=atomizationDelay);
+    const atomizationDelay=Math.max(0,finite(options.atomizationDelay,0)),now=this.runtime.scheduler.time;
+    const isotopes=[...this.store.entities.values()].filter(e=>e.type==='isotope'&&active(e)&&!e.parent&&now-finite(e.properties.formedAt,now)>=atomizationDelay);
     for(const isotope of isotopes) {
       const atomicNumber=Math.max(1,Math.floor(finite(isotope.properties.atomicNumber,1)));
-      const near=electrons().filter(e=>Math.hypot(e.properties.x-isotope.properties.x,e.properties.y-isotope.properties.y)<=radius)
-        .sort((a,b)=>Math.hypot(a.properties.x-isotope.properties.x,a.properties.y-isotope.properties.y)-Math.hypot(b.properties.x-isotope.properties.x,b.properties.y-isotope.properties.y)).slice(0,atomicNumber);
-      // Ionisation is allowed: a nucleus can become a positive ion with one
-      // captured electron, then neutralise incrementally as electrons arrive.
+      const near=nearestElectrons(finite(isotope.properties.x),finite(isotope.properties.y),atomicNumber);
       if(!near.length)continue;
       const nucleus=this.store.descendants(isotope.id).map(id=>this.store.get(id)).find(e=>e?.type==='atomic-nucleus');if(!nucleus)continue;
       const element=ELEMENTS[atomicNumber]||['X','Unknown'],x=finite(isotope.properties.x),y=finite(isotope.properties.y),mass=finite(isotope.properties.mass,finite(nucleus.properties.mass,1))+near.reduce((sum,e)=>sum+finite(e.properties.mass),0);
