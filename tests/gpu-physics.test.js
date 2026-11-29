@@ -65,7 +65,8 @@ test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then sync
   const physics = WebGL2ParticlePhysics.create(gl);
   const a = makeEntity('a', 'proton', 0, 1);
   const b = makeEntity('b', 'electron', 4, -1);
-  a.properties.heatCapacity = 1;\n  b.properties.heatCapacity = 2;\n  const entities = [a, b];
+  a.properties.heatCapacity = 1;
+  b.properties.heatCapacity = 2;\n  const entities = [a, b];
   const spatial = {
     rebuild(values) { this.values = values; },
     query(x, y, radius) {
