@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {EmergenceProgression} from "../src/emergence.js";
 const html=readFileSync(new URL("../accretion.html",import.meta.url),"utf8");
-const source=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^import \{ enhanceSimulationSliderDrawer \} from "\.\/src\/ui\/simulation-slider-drawer\.js";\s*/, "").split("import('./src/emergence.js')")[0];
+const source=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1].split("import('./src/emergence.js')")[0];
 const {createRuntime}=await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
 
 test("a membrane, polymer and catalytic network become one protocell",()=>{
