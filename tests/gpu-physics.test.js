@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {WebGL2ParticlePhysics} from '../src/emergence/webgl2-physics.js';
+import {WebGL2ParticlePhysics, applyCpuCollisions} from '../src/emergence/webgl2-physics.js';
 
 function createMockGL() {
   let nextId = 1;
@@ -131,6 +131,27 @@ test('WebGL2 neighbour lists exclude pairs with no shared force interaction', ()
   physics.destroy();
 });
 
+test('CPU collision fallback resolves overlap with mass-weighted correction and restitution', () => {
+  const a = makeEntity('a', 'electron', 0, -1);
+  const b = makeEntity('b', 'neutron', 1, 0);
+  a.properties.vx = 1;
+  b.properties.vx = -1;
+  const spatial = {
+    rebuild(values) { this.values = values; },
+    query(x, y, radius) {
+      return this.values.filter(e => Math.hypot(e.properties.x - x, e.properties.y - y) <= radius);
+    }
+  };
+  const pairs = applyCpuCollisions([a, b], {
+    collisionRadius: 1, restitution: 0, maxCorrection: 1.25
+  }, spatial);
+  assert.equal(pairs, 1);
+  assert.equal(a.properties.x, -0.5);
+  assert.equal(b.properties.x, 1.5);
+  assert.equal(a.properties.vx, 0);
+  assert.equal(b.properties.vx, 0);
+});
+
 test('WebGL2 backend uses transform feedback and GLSL ES 3.00', () => {
   const source = readFileSync(new URL('../src/emergence/webgl2-physics.js', import.meta.url), 'utf8');
   assert.match(source, /#version 300 es/);
@@ -148,7 +169,7 @@ test('WebGL2 backend uses transform feedback and GLSL ES 3.00', () => {
 test('simulation passes independent electrostatic and nuclear radii to WebGL2', () => {
   const html = readFileSync(new URL('../accretion.html', import.meta.url), 'utf8');
   assert.match(html, /WebGL2ParticlePhysics\.create\(gl\)/);
-  assert.match(html, /WebGL2 transform-feedback particle physics/);
+  assert.match(html, /WebGL2 transform-feedback forces and collisions/);\n  assert.match(html, /applyCpuCollisions/);
   assert.match(html, /electrostaticRadius:distance\(params\.electrostaticRadius\)/);
   assert.match(html, /nuclearRadius:distance\(params\.nuclearAttractionRadius\)/);
   assert.doesNotMatch(html, /WebGpuElectrostatics|TypeGPU\/WebGPU/);
