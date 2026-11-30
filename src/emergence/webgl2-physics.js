@@ -356,6 +356,9 @@ export class WebGL2ParticlePhysics {
     const searchRadius = Math.max(electrostaticRadius, nuclearRadius, collisionSearchRadius, candidateRadius);
     const candidateRadiusSquared = candidateRadius * candidateRadius;
     const thermalPairLimit = count * 8;
+    // SpatialIndex.query accepts a caller-owned output array. Reuse one scratch
+    // buffer across particles instead of allocating one candidate array per entity.
+    const candidateScratch = [];
 
     for (let i = 0; i < count; i++) {
       const entity = particles[i];
@@ -371,7 +374,7 @@ export class WebGL2ParticlePhysics {
 
       const charged = electrostaticsEnabled && Math.abs(Number(p.charge) || 0) > 1e-9;
       const nucleon = nuclearEnabled && isNucleon(entity);
-      const candidates = spatial.query(p.x, p.y, searchRadius, []);
+      const candidates = spatial.query(p.x, p.y, searchRadius, candidateScratch);
       let neighbourCount = 0;
       for (const candidate of candidates) {
         const j = indexByEntity.get(candidate);
