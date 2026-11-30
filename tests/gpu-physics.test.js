@@ -154,16 +154,24 @@ test('CPU collision fallback resolves overlap with mass-weighted correction and 
   const b = makeEntity('b', 'neutron', 1, 0);
   a.properties.vx = 1;
   b.properties.vx = -1;
+  const queryBuffers = [];
   const spatial = {
     rebuild(values) { this.values = values; },
-    query(x, y, radius) {
-      return this.values.filter(e => Math.hypot(e.properties.x - x, e.properties.y - y) <= radius);
+    query(x, y, radius, out = []) {
+      queryBuffers.push(out);
+      out.length = 0;
+      for (const entity of this.values) {
+        if (Math.hypot(entity.properties.x - x, entity.properties.y - y) <= radius) out.push(entity);
+      }
+      return out;
     }
   };
   const pairs = applyCpuCollisions([a, b], {
     collisionRadius: 1, restitution: 0, maxCorrection: 1.25
   }, spatial);
   assert.equal(pairs, 1);
+  assert.equal(queryBuffers.length, 2);
+  assert.equal(queryBuffers[0], queryBuffers[1], 'CPU collision broadphase should reuse its candidate scratch array');
   assert.equal(a.properties.x, -0.5);
   assert.equal(b.properties.x, 1.5);
   assert.equal(a.properties.vx, 0);
