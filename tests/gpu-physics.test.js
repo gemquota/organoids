@@ -68,10 +68,16 @@ test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then sync
   a.properties.heatCapacity = 1;
   b.properties.heatCapacity = 2;
   const entities = [a, b];
+  const queryBuffers = [];
   const spatial = {
     rebuild(values) { this.values = values; },
-    query(x, y, radius) {
-      return this.values.filter(e => Math.hypot(e.properties.x - x, e.properties.y - y) <= radius);
+    query(x, y, radius, out = []) {
+      queryBuffers.push(out);
+      out.length = 0;
+      for (const entity of this.values) {
+        if (Math.hypot(entity.properties.x - x, entity.properties.y - y) <= radius) out.push(entity);
+      }
+      return out;
     }
   };
 
@@ -86,6 +92,8 @@ test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then sync
   assert.equal(physics.syncToEntities(2), 2);
   assert.deepEqual(physics.lastThermalPairs, [[0, 1]]);
   assert.equal(physics.lastEntities.length, 2);
+  assert.equal(queryBuffers.length, 2);
+  assert.equal(queryBuffers[0], queryBuffers[1], 'broadphase should reuse its candidate scratch array');
   assert.equal(gl.calls.draws, 1);
   assert.ok(physics.lastBroadphaseMs >= 0);
   assert.ok(physics.lastUploadMs >= 0);
