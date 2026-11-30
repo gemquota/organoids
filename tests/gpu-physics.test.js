@@ -82,6 +82,8 @@ test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then sync
   }, spatial);
 
   assert.equal(result, 2);
+  assert.equal(physics.lastReadbackMs >= 0, true);
+  assert.equal(physics.syncToEntities(2), 2);
   assert.deepEqual(physics.lastThermalPairs, [[0, 1]]);
   assert.equal(physics.lastEntities.length, 2);
   assert.equal(gl.calls.draws, 1);
