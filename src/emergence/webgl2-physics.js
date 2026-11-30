@@ -252,6 +252,10 @@ export class WebGL2ParticlePhysics {
     this.outputData = new Float32Array(0);
     this.dispatchCount = 0;
     this.lastDispatchMs = 0;
+    this.lastBroadphaseMs = 0;
+    this.lastUploadMs = 0;
+    this.lastGpuSubmitMs = 0;
+    this.lastReadbackMs = 0;
     this.lastNeighbourOverflow = false;
   }
 
@@ -317,6 +321,7 @@ export class WebGL2ParticlePhysics {
     if (count < 2) return 0;
     this.ensureCapacity(count);
 
+    const broadphaseStarted = performance.now();
     const state = this.stateData;
     const meta = this.metaData;
     const neighbours = this.neighbourData;
@@ -380,7 +385,9 @@ export class WebGL2ParticlePhysics {
       }
       meta[k + 3] = neighbourCount;
     }
+    this.lastBroadphaseMs = performance.now() - broadphaseStarted;
 
+    const uploadStarted = performance.now();
     const previousActiveTexture = gl.getParameter(gl.ACTIVE_TEXTURE);
     const uploadTextureBinding = gl.getParameter(gl.TEXTURE_BINDING_2D);
     gl.bindTexture(gl.TEXTURE_2D, this.stateTexture);
@@ -390,6 +397,7 @@ export class WebGL2ParticlePhysics {
     gl.bindTexture(gl.TEXTURE_2D, this.neighbourTexture);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, this.capacity, gl.RED, gl.FLOAT, neighbours);
     gl.bindTexture(gl.TEXTURE_2D, uploadTextureBinding);
+    this.lastUploadMs = performance.now() - uploadStarted;
 
     const previousProgram = gl.getParameter(gl.CURRENT_PROGRAM);
     const previousVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
@@ -433,13 +441,17 @@ export class WebGL2ParticlePhysics {
       gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, this.feedback);
       gl.enable(gl.RASTERIZER_DISCARD);
       gl.beginTransformFeedback(gl.POINTS);
+      const submitStarted = performance.now();
       gl.drawArrays(gl.POINTS, 0, count);
       gl.endTransformFeedback();
+      this.lastGpuSubmitMs = performance.now() - submitStarted;
       gl.disable(gl.RASTERIZER_DISCARD);
       gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
 
+      const readbackStarted = performance.now();
       gl.bindBuffer(gl.ARRAY_BUFFER, this.outputBuffer);
       gl.getBufferSubData(gl.ARRAY_BUFFER, 0, this.outputData, 0, count * 4);
+      this.lastReadbackMs = performance.now() - readbackStarted;
       for (let i = 0; i < count; i++) {
         const p = particles[i].properties;
         const k = i * 4;
