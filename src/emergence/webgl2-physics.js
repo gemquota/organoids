@@ -297,6 +297,26 @@ export class WebGL2ParticlePhysics {
     this.neighbourTexture = createTexture(gl, 32, this.capacity, gl.R32F, gl.RED, emptyNeighbours);
   }
 
+  // Explicit CPU synchronisation boundary. Keeping this separate allows a future
+  // fence/PBO-backed readback without changing the physics dispatch contract.
+  syncToEntities(count = this.lastEntities.length, entities = this.lastEntities) {
+    const gl = this.gl;
+    const started = performance.now();
+    const length = Math.min(count, entities.length);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.outputBuffer);
+    gl.getBufferSubData(gl.ARRAY_BUFFER, 0, this.outputData, 0, length * 4);
+    for (let i = 0; i < length; i++) {
+      const p = entities[i].properties;
+      const k = i * 4;
+      p.x = this.outputData[k];
+      p.y = this.outputData[k + 1];
+      p.vx = this.outputData[k + 2];
+      p.vy = this.outputData[k + 3];
+    }
+    this.lastReadbackMs = performance.now() - started;
+    return length;
+  }
+
   apply(entities, options, spatial, isActive = entity => entity.state === 'active' || entity.state === 'bound') {
     const gl = this.gl;
     const started = performance.now();
@@ -448,18 +468,7 @@ export class WebGL2ParticlePhysics {
       gl.disable(gl.RASTERIZER_DISCARD);
       gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
 
-      const readbackStarted = performance.now();
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.outputBuffer);
-      gl.getBufferSubData(gl.ARRAY_BUFFER, 0, this.outputData, 0, count * 4);
-      this.lastReadbackMs = performance.now() - readbackStarted;
-      for (let i = 0; i < count; i++) {
-        const p = particles[i].properties;
-        const k = i * 4;
-        p.x = this.outputData[k];
-        p.y = this.outputData[k + 1];
-        p.vx = this.outputData[k + 2];
-        p.vy = this.outputData[k + 3];
-      }
+      this.syncToEntities(count, particles);
     } finally {
       if (previousRasterizerDiscard) gl.enable(gl.RASTERIZER_DISCARD);
       else gl.disable(gl.RASTERIZER_DISCARD);
