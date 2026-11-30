@@ -144,11 +144,12 @@ export function applyCpuCollisions(entities, options = {}, spatial, isActive = e
   const velocityDelta = new Float64Array(particles.length * 2);
   const maxCorrection = Math.max(0.01, Number(options.maxCorrection) || 1.25);
   const restitution = Math.max(0, Math.min(1, Number(options.restitution) || 0));
+  const candidateScratch = [];
   let pairs = 0;
 
   for (let i = 0; i < particles.length; i++) {
     const a = snapshots[i];
-    for (const candidate of spatial.query(a.x, a.y, searchRadius, [])) {
+    for (const candidate of spatial.query(a.x, a.y, searchRadius, candidateScratch)) {
       const j = indexByEntity.get(candidate);
       if (j === undefined || j <= i) continue;
       const b = snapshots[j];
