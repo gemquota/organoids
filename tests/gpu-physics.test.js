@@ -110,6 +110,43 @@ test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then sync
   physics.destroy();
 });
 
+test('WebGL2 solver reuses stable entity slots until active membership changes', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const a = makeEntity('a', 'proton', 0, 1);
+  const b = makeEntity('b', 'electron', 4, -1);
+  const c = makeEntity('c', 'neutron', 8, 0);
+  const spatial = {
+    rebuild(values) { this.values = values; },
+    query() { return this.values; }
+  };
+  const options = {
+    dt: 1, electrostaticRadius: 20, nuclearRadius: 8, strength: 1,
+    softening: 2, maxAcceleration: 0.08, nuclearStrength: 0.08,
+    nuclearRange: 4, nuclearMaxForce: 0.04
+  };
+
+  physics.apply([b, a], options, spatial);
+  const particleScratch = physics.particleScratch;
+  const indexByEntity = physics.indexByEntity;
+  const firstVersion = physics.membershipVersion;
+  assert.equal(physics.lastMembershipChanged, true);
+  assert.equal(indexByEntity.get(a), 0);
+  assert.equal(indexByEntity.get(b), 1);
+
+  physics.apply([a, b], options, spatial);
+  assert.equal(physics.particleScratch, particleScratch);
+  assert.equal(physics.indexByEntity, indexByEntity);
+  assert.equal(physics.membershipVersion, firstVersion);
+  assert.equal(physics.lastMembershipChanged, false);
+
+  physics.apply([a, b, c], options, spatial);
+  assert.equal(physics.membershipVersion, firstVersion + 1);
+  assert.equal(physics.lastMembershipChanged, true);
+  assert.equal(indexByEntity.get(c), 2);
+  physics.destroy();
+});
+
 test('WebGL2 solver declines dense neighbourhoods before dispatch so CPU can preserve all forces', () => {
   const gl = createMockGL();
   const physics = WebGL2ParticlePhysics.create(gl);
