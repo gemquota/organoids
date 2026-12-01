@@ -258,6 +258,13 @@ export class WebGL2ParticlePhysics {
     this.lastGpuSubmitMs = 0;
     this.lastReadbackMs = 0;
     this.lastNeighbourOverflow = false;
+    // Reuse entity/index storage across frames. Stable membership keeps each
+    // entity in the same dense GPU slot until the active set changes.
+    this.particleScratch = [];
+    this.indexByEntity = new Map();
+    this.slotEntities = [];
+    this.membershipVersion = 0;
+    this.lastMembershipChanged = false;
   }
 
   ensureCapacity(count) {
@@ -325,7 +332,8 @@ export class WebGL2ParticlePhysics {
     const nuclearEnabled = Number(options.nuclearStrength) > 0 && Number(options.nuclearMaxForce) > 0;
     const collisionRadius = Math.max(0, Number(options.collisionRadius) || 0);
     const isNucleon = entity => entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope';
-    const particles = [];
+    const particles = this.particleScratch;
+    particles.length = 0;
 
     for (const entity of entities) {
       if (entity.parent || !isActive(entity)) continue;
@@ -335,6 +343,18 @@ export class WebGL2ParticlePhysics {
 
     particles.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     const count = particles.length;
+    let membershipChanged = particles.length !== this.slotEntities.length;
+    if (!membershipChanged) {
+      for (let i = 0; i < count; i++) {
+        if (particles[i] !== this.slotEntities[i]) { membershipChanged = true; break; }
+      }
+    }
+    if (membershipChanged) {
+      this.slotEntities.length = count;
+      for (let i = 0; i < count; i++) this.slotEntities[i] = particles[i];
+      this.membershipVersion++;
+    }
+    this.lastMembershipChanged = membershipChanged;
     this.lastEntities = particles;
     this.lastThermalPairs = [];
     this.lastThermalPairOverflow = false;
@@ -347,7 +367,9 @@ export class WebGL2ParticlePhysics {
     const meta = this.metaData;
     const neighbours = this.neighbourData;
     spatial.rebuild(particles);
-    const indexByEntity = new Map(particles.map((entity, index) => [entity, index]));
+    const indexByEntity = this.indexByEntity;
+    indexByEntity.clear();
+    for (let i = 0; i < count; i++) indexByEntity.set(particles[i], i);
     const electrostaticRadius = Math.max(0.001, Number(options.electrostaticRadius ?? options.forceRadius ?? options.radius) || 1);
     const nuclearRadius = Math.max(0.001, Number(options.nuclearRadius) || 0.001);
     let maxMass = 0.01;
