@@ -238,7 +238,16 @@ export class WebGL2ParticlePhysics {
     // float texture sampling, but implementations may expose zero vertex units.
     if (typeof gl.getParameter === 'function' && gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS !== undefined) {
       const vertexTextureUnits = gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS);
-      if (Number.isFinite(vertexTextureUnits) && vertexTextureUnits < 1) return null;
+      if (Number.isFinite(vertexTextureUnits) && vertexTextureUnits < 3) return null;
+    }
+    if (typeof gl.getParameter === 'function' && gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS !== undefined) {
+      const components = gl.getParameter(gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS);
+      if (Number.isFinite(components) && components < 4) return null;
+    }
+    if (typeof gl.getParameter === 'function' && gl.MAX_TEXTURE_SIZE !== undefined) {
+      const textureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+      // Neighbour texture is 32 columns wide; smaller limits cannot represent it.
+      if (Number.isFinite(textureSize) && textureSize < 32) return null;
     }
     try {
       return new WebGL2ParticlePhysics(gl);
@@ -302,8 +311,14 @@ export class WebGL2ParticlePhysics {
   ensureCapacity(count) {
     if (count <= this.capacity) return;
     const gl = this.gl;
-    this.capacity = Math.max(256, 2 ** Math.ceil(Math.log2(count)));
-    this.stateWidth = Math.min(1024, this.capacity);
+    const nextCapacity = Math.max(256, 2 ** Math.ceil(Math.log2(count)));
+    const maxTextureSize = this.capabilities.maxTextureSize;
+    if (Number.isFinite(maxTextureSize) &&
+        (nextCapacity > maxTextureSize || Math.ceil(nextCapacity / Math.min(1024, maxTextureSize)) > maxTextureSize)) {
+      return false;
+    }
+    this.capacity = nextCapacity;
+    this.stateWidth = Math.min(1024, this.capabilities.maxTextureSize || 1024, this.capacity);
     this.stateHeight = Math.ceil(this.capacity / this.stateWidth);
 
     this.stateData = new Float32Array(this.capacity * 4);
@@ -337,6 +352,7 @@ export class WebGL2ParticlePhysics {
     this.stateTexture = createTexture(gl, this.stateWidth, this.stateHeight, gl.RGBA32F, gl.RGBA, emptyState);
     this.metaTexture = createTexture(gl, this.stateWidth, this.stateHeight, gl.RGBA32F, gl.RGBA, emptyState);
     this.neighbourTexture = createTexture(gl, 32, this.capacity, gl.R32F, gl.RED, emptyNeighbours);
+    return true;
   }
 
   // Explicit CPU synchronisation boundary. Keeping this separate allows a future
@@ -398,7 +414,11 @@ export class WebGL2ParticlePhysics {
     this.lastThermalPairOverflow = false;
     this.lastNeighbourOverflow = false;
     if (count < 2) return 0;
-    this.ensureCapacity(count);
+    if (!this.ensureCapacity(count)) {
+      this.lastCapacityUnsupported = true;
+      return null;
+    }
+    this.lastCapacityUnsupported = false;
 
     const broadphaseStarted = performance.now();
     const state = this.stateData;
