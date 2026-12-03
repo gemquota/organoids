@@ -152,6 +152,27 @@ test('WebGL2 solver reuses stable entity slots until active membership changes',
   physics.destroy();
 });
 
+test('WebGL2 resource accounting matches allocated CPU and GPU arrays', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const a = makeEntity('a', 'proton', 0, 1);
+  const b = makeEntity('b', 'electron', 4, -1);
+  const spatial = {rebuild(values) { this.values = values; }, query() { return this.values; }};
+  physics.apply([a, b], {
+    dt: 1, electrostaticRadius: 20, nuclearRadius: 8, strength: 1,
+    softening: 2, maxAcceleration: 0.08, nuclearStrength: 0.08,
+    nuclearRange: 4, nuclearMaxForce: 0.04
+  }, spatial);
+  assert.equal(physics.capacity, 256);
+  assert.equal(physics.cpuArrayBytes, 256 * 180);
+  assert.equal(physics.gpuResourceBytes, 256 * 180);
+  assert.equal(physics.syncToEntities(999, [a, b]), 2);
+  assert.equal(physics.syncToEntities(0, [a, b]), 0);
+  physics.destroy();
+  assert.equal(physics.cpuArrayBytes, 0);
+  assert.equal(physics.gpuResourceBytes, 0);
+});
+
 test('WebGL2 solver declines dense neighbourhoods before dispatch so CPU can preserve all forces', () => {
   const gl = createMockGL();
   const physics = WebGL2ParticlePhysics.create(gl);
