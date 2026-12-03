@@ -259,6 +259,8 @@ export class WebGL2ParticlePhysics {
     this.lastUploadMs = 0;
     this.lastGpuSubmitMs = 0;
     this.lastReadbackMs = 0;
+    this.lastUploadBytes = 0;
+    this.lastUploadRows = 0;
     this.lastNeighbourOverflow = false;
     // Reuse entity/index storage across frames. Stable membership keeps each
     // entity in the same dense GPU slot until the active set changes.
@@ -444,6 +446,7 @@ export class WebGL2ParticlePhysics {
     const uploadStarted = performance.now();
     const activeRows = Math.ceil(count / this.stateWidth);
     this.lastUploadRows = activeRows;
+    this.lastUploadBytes = (activeRows * this.stateWidth * 8 + count * 32) * Float32Array.BYTES_PER_ELEMENT;
     const previousActiveTexture = gl.getParameter(gl.ACTIVE_TEXTURE);
     const uploadTextureBinding = gl.getParameter(gl.TEXTURE_BINDING_2D);
     gl.bindTexture(gl.TEXTURE_2D, this.stateTexture);
