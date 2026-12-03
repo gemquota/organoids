@@ -1,144 +1,299 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {WebGpuElectrostatics} from '../src/emergence/gpu-physics.js';
+import {readFileSync} from 'node:fs';
+import {WebGL2ParticlePhysics, applyCpuCollisions} from '../src/emergence/webgl2-physics.js';
 
-test('WebGPU electrostatics degrades cleanly when compute is unavailable', async () => {
-  const original = globalThis.navigator;
-  try {
-    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
-    assert.equal(await WebGpuElectrostatics.create(), null);
-  } finally {
-    if (original === undefined) delete globalThis.navigator;
-    else Object.defineProperty(globalThis, 'navigator', { configurable: true, value: original });
-  }
+function createMockGL() {
+  let nextId = 1;
+  const calls = {textureImages: [], textureUploads: [], draws: 0};
+  const gl = {
+    calls,
+    VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, COMPILE_STATUS: 3, LINK_STATUS: 4,
+    TEXTURE_2D: 5, TEXTURE_MIN_FILTER: 6, TEXTURE_MAG_FILTER: 7,
+    TEXTURE_WRAP_S: 8, TEXTURE_WRAP_T: 9, NEAREST: 10, CLAMP_TO_EDGE: 11,
+    RGBA32F: 12, RGBA: 13, R32F: 14, RED: 15, FLOAT: 16,
+    ARRAY_BUFFER: 17, STATIC_DRAW: 18, DYNAMIC_COPY: 19,
+    TRANSFORM_FEEDBACK: 20, TRANSFORM_FEEDBACK_BUFFER: 21,
+    POINTS: 22, RASTERIZER_DISCARD: 23, TEXTURE0: 100,
+    CURRENT_PROGRAM: 24, VERTEX_ARRAY_BINDING: 25, ARRAY_BUFFER_BINDING: 26,
+    TRANSFORM_FEEDBACK_BINDING: 27, ACTIVE_TEXTURE: 28, TEXTURE_BINDING_2D: 29,
+    createShader: () => ({id: nextId++}),
+    shaderSource() {}, compileShader() {}, getShaderParameter: () => true,
+    getShaderInfoLog: () => '', deleteShader() {},
+    createProgram: () => ({id: nextId++}), attachShader() {}, transformFeedbackVaryings() {},
+    linkProgram() {}, getProgramParameter: () => true, getProgramInfoLog: () => '',
+    getUniformLocation: (_program, name) => name,
+    createVertexArray: () => ({id: nextId++}), createBuffer: () => ({id: nextId++}),
+    createTransformFeedback: () => ({id: nextId++}), createTexture: () => ({id: nextId++}),
+    bindTexture() {}, texParameteri() {},
+    texImage2D(...args) { calls.textureImages.push(args); },
+    texSubImage2D(...args) { calls.textureUploads.push(args); },
+    bindVertexArray() {}, bindBuffer() {}, bufferData() {}, getAttribLocation: () => 0,
+    enableVertexAttribArray() {}, vertexAttribPointer() {}, bindTransformFeedback() {},
+    bindBufferBase() {}, deleteTexture() {}, deleteProgram() {}, deleteVertexArray() {},
+    deleteBuffer() {}, deleteTransformFeedback() {},
+    getParameter(key) {
+      if (key === this.ACTIVE_TEXTURE) return this.TEXTURE0;
+      return null;
+    },
+    useProgram() {}, uniform1i() {}, uniform1f() {}, activeTexture() {},
+    enable() {}, disable() {}, isEnabled: () => false,
+    beginTransformFeedback() {}, endTransformFeedback() {},
+    drawArrays() { calls.draws++; },
+    getBufferSubData(_target, _offset, target, targetOffset = 0, length = target.length) {
+      const values = [10, 11, 12, 13, 20, 21, 22, 23];
+      target.set(values.slice(0, length), targetOffset);
+    }
+  };
+  return gl;
+}
+
+function makeEntity(id, type, x, charge) {
+  return {
+    id, type, state: 'active', parent: null,
+    properties: {x, y: 0, vx: 0, vy: 0, charge, mass: 1}
+  };
+}
+
+test('WebGL2 physics declines cleanly when transform feedback is unavailable', () => {
+  assert.equal(WebGL2ParticlePhysics.create(null), null);
+  assert.equal(WebGL2ParticlePhysics.create({}), null);
 });
 
+test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then synchronises results', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const a = makeEntity('a', 'proton', 0, 1);
+  const b = makeEntity('b', 'electron', 4, -1);
+  a.properties.heatCapacity = 1;
+  b.properties.heatCapacity = 2;
+  const entities = [a, b];
+  const queryBuffers = [];
+  const spatial = {
+    rebuild(values) { this.values = values; },
+    query(x, y, radius, out = []) {
+      queryBuffers.push(out);
+      out.length = 0;
+      for (const entity of this.values) {
+        if (Math.hypot(entity.properties.x - x, entity.properties.y - y) <= radius) out.push(entity);
+      }
+      return out;
+    }
+  };
 
-test('WebGPU force pass builds and traverses a GPU-resident atomic spatial grid', async () => {
-  const {readFileSync} = await import('node:fs');
-  const source = readFileSync(new URL('../src/emergence/gpu-physics.js', import.meta.url), 'utf8');
-  assert.match(source, /fn clear_heads/);
-  assert.match(source, /fn build_grid/);
-  assert.match(source, /atomicExchange\(&heads\[index\], i\)/);
-  assert.match(source, /fn solve/);
-  assert.match(source, /atomicLoad\(&heads\[bucket\]\)/);
-  assert.doesNotMatch(source, /spatial\.query/);
+  const result = physics.apply(entities, {
+    dt: 1, electrostaticRadius: 20, nuclearRadius: 8, candidateRadius: 10, strength: 1,
+    softening: 2, maxAcceleration: 0.08, nuclearStrength: 0.08,
+    nuclearRange: 4, nuclearMaxForce: 0.04
+  }, spatial);
+
+  assert.equal(result, 2);
+  assert.equal(physics.lastReadbackMs >= 0, true);
+  assert.equal(physics.syncToEntities(2), 2);
+  assert.deepEqual(physics.lastThermalPairs, [[0, 1]]);
+  assert.equal(physics.lastEntities.length, 2);
+  assert.equal(queryBuffers.length, 2);
+  assert.equal(queryBuffers[0], queryBuffers[1], 'broadphase should reuse its candidate scratch array');
+  assert.equal(gl.calls.draws, 1);
+  assert.ok(physics.lastBroadphaseMs >= 0);
+  assert.ok(physics.lastUploadMs >= 0);
+  assert.ok(physics.lastGpuSubmitMs >= 0);
+  assert.ok(physics.lastReadbackMs >= 0);
+  assert.equal(a.properties.x, 10);
+  assert.equal(a.properties.y, 11);
+  assert.equal(a.properties.vx, 12);
+  assert.equal(a.properties.vy, 13);
+  assert.equal(b.properties.x, 20);
+  assert.equal(gl.calls.textureImages.some(args => args[2] === gl.R32F && args[6] === gl.RED), true);
+  assert.equal(gl.calls.textureUploads.length, 3);
+  assert.deepEqual(gl.calls.textureUploads.map(args => args[5]), [1, 1, 2], 'uploads should cover active rows only');
+  assert.equal(physics.lastUploadRows, 1);
+  assert.equal(physics.lastUploadBytes, (1 * 256 * 8 + 2 * 32) * Float32Array.BYTES_PER_ELEMENT);
+  assert.ok(gl.calls.textureUploads.every(args => args[args.length - 1] instanceof Float32Array));
+  physics.destroy();
 });
 
-test('TypeGPU schemas match the raw WebGPU particle and uniform memory layouts', async () => {
-  const {d} = await import('typegpu');
-  const {createTypeGPUSchemas} = await import('../src/emergence/gpu-physics.js');
-  const schemas = createTypeGPUSchemas(d);
-  assert.equal(d.sizeOf(schemas.particle), 32);
-  assert.equal(d.sizeOf(schemas.params), 96);
-  assert.equal(d.sizeOf(d.arrayOf(schemas.particle, 256)), 8192);
-  assert.equal(d.sizeOf(d.arrayOf(schemas.vec2, 256)), 2048);
-  assert.equal(d.sizeOf(d.arrayOf(schemas.atomicU32, 256)), 1024);
+test('WebGL2 solver reuses stable entity slots until active membership changes', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const a = makeEntity('a', 'proton', 0, 1);
+  const b = makeEntity('b', 'electron', 4, -1);
+  const c = makeEntity('c', 'neutron', 8, 0);
+  const queryBuffers = [];
+  const spatial = {
+    rebuild(values) { this.values = values; },
+    query(_x, _y, _radius, out = []) { queryBuffers.push(out); out.length = 0; out.push(...this.values); return out; }
+  };
+  const options = {
+    dt: 1, electrostaticRadius: 20, nuclearRadius: 8, strength: 1,
+    softening: 2, maxAcceleration: 0.08, nuclearStrength: 0.08,
+    nuclearRange: 4, nuclearMaxForce: 0.04
+  };
+
+  physics.apply([b, a], options, spatial);
+  const particleScratch = physics.particleScratch;
+  const indexByEntity = physics.indexByEntity;
+  const firstVersion = physics.membershipVersion;
+  const candidateScratch = queryBuffers[0];
+  assert.equal(physics.lastMembershipChanged, true);
+  assert.equal(indexByEntity.get(a), 0);
+  assert.equal(indexByEntity.get(b), 1);
+
+  physics.apply([a, b], options, spatial);
+  assert.equal(physics.particleScratch, particleScratch);
+  assert.equal(physics.indexByEntity, indexByEntity);
+  assert.equal(queryBuffers[queryBuffers.length - 1], candidateScratch, 'candidate scratch survives across dispatches');
+  assert.equal(physics.membershipVersion, firstVersion);
+  assert.equal(physics.lastMembershipChanged, false);
+
+  physics.apply([a, b, c], options, spatial);
+  assert.equal(physics.membershipVersion, firstVersion + 1);
+  assert.equal(physics.lastMembershipChanged, true);
+  assert.equal(indexByEntity.get(c), 2);
+  physics.destroy();
 });
 
-test('GPU physics uses TypeGPU typed layouts and named resource schemas', async () => {
-  const {readFileSync} = await import('node:fs');
-  const source = readFileSync(new URL('../src/emergence/gpu-physics.js', import.meta.url), 'utf8');
-  assert.match(source, /typegpu@0\.12\.11/);
-  assert.match(source, /tgpu\.initFromDevice\(\{ device \}\)/);
-  assert.match(source, /tgpu\.bindGroupLayout\(/);
-  assert.match(source, /typedParticles/);
-  assert.match(source, /particles: \{ storage: d\.arrayOf\(schemas\.particle\), access: 'mutable' \}/);
-  assert.match(source, /typedVelocities/);
-  assert.match(source, /typedHeads/);
-  assert.match(source, /createPipelineLayout\(\{ bindGroupLayouts: \[rawLayout\] \}\)/);
+test('WebGL2 resource accounting matches allocated CPU and GPU arrays', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const a = makeEntity('a', 'proton', 0, 1);
+  const b = makeEntity('b', 'electron', 4, -1);
+  const spatial = {rebuild(values) { this.values = values; }, query() { return this.values; }};
+  physics.apply([a, b], {
+    dt: 1, electrostaticRadius: 20, nuclearRadius: 8, strength: 1,
+    softening: 2, maxAcceleration: 0.08, nuclearStrength: 0.08,
+    nuclearRange: 4, nuclearMaxForce: 0.04
+  }, spatial);
+  assert.equal(physics.capacity, 256);
+  assert.equal(physics.cpuArrayBytes, 256 * 180);
+  assert.equal(physics.gpuResourceBytes, 256 * 180);
+  assert.equal(physics.syncToEntities(999, [a, b]), 2);
+  assert.equal(physics.syncToEntities(0, [a, b]), 0);
+  physics.destroy();
+  assert.equal(physics.cpuArrayBytes, 0);
+  assert.equal(physics.gpuResourceBytes, 0);
 });
 
-test('GPU dispatch reuses bind groups and readback storage between capacity changes', async () => {
-  const {readFileSync} = await import('node:fs');
-  const source = readFileSync(new URL('../src/emergence/gpu-physics.js', import.meta.url), 'utf8');
-  assert.match(source, /this\.readbackBuffer = null/);
-  assert.match(source, /this\.readbackBuffer = this\.device\.createBuffer/);
-  assert.match(source, /if \(!this\.bindGroup\) this\.bindGroup = this\.device\.createBindGroup/);
-  assert.doesNotMatch(source, /const readback = this\.device\.createBuffer/);
-  assert.doesNotMatch(source, /createBindGroup\(\{ layout: this\.rawLayout, entries \}\)/);
+test('WebGL2 solver declines dense neighbourhoods before dispatch so CPU can preserve all forces', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const entities = Array.from({length: 34}, (_, i) => makeEntity(String(i), 'proton', i * 0.01, 1));
+  const spatial = {
+    rebuild(values) { this.values = values; },
+    query() { return this.values; }
+  };
+  const result = physics.apply(entities, {
+    dt: 1, electrostaticRadius: 20, nuclearRadius: 8, strength: 1,
+    softening: 2, maxAcceleration: 0.08, nuclearStrength: 0.08,
+    nuclearRange: 4, nuclearMaxForce: 0.04
+  }, spatial);
+  assert.equal(result, null);
+  assert.equal(physics.lastNeighbourOverflow, true);
+  assert.equal(gl.calls.draws, 0);
+  physics.destroy();
 });
 
-test('GPU force signs match physical repulsion and nuclear attraction conventions', async () => {
-  const {readFileSync} = await import('node:fs');
-  const source = readFileSync(new URL('../src/emergence/gpu-physics.js', import.meta.url), 'utf8');
-  assert.match(source, /delta -= offset \/ d \* \(force \/ a\.mass\)/);
-  assert.match(source, /delta \+= offset \/ d \* \(force \/ a\.mass\)/);
-  assert.doesNotMatch(source, /select\(offset, -offset, i < j\)/);
+test('WebGL2 capacity growth reallocates bounded scratch and GPU resources', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const entities = Array.from({length: 300}, (_, i) => makeEntity(String(i).padStart(3, '0'), 'electron', i * 100, -1));
+  const spatial = {rebuild(values) { this.values = values; }, query() { return this.values.slice(0, 1); }};
+  physics.apply(entities, {
+    dt: 1, electrostaticRadius: 1, nuclearRadius: 1, strength: 1,
+    softening: 2, maxAcceleration: 0.08, nuclearStrength: 0,
+    nuclearRange: 4, nuclearMaxForce: 0
+  }, spatial);
+  assert.equal(physics.capacity, 512);
+  assert.equal(physics.stateWidth, 512);
+  assert.equal(physics.stateHeight, 1);
+  assert.equal(physics.cpuArrayBytes, 512 * 180);
+  assert.equal(physics.gpuResourceBytes, 512 * 180);
+  physics.destroy();
 });
 
+test('WebGL2 neighbour lists exclude pairs with no shared force interaction', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const electron = makeEntity('a', 'electron', 0, -1);
+  const neutron = makeEntity('b', 'neutron', 1, 0);
+  const spatial = {
+    rebuild(values) { this.values = values; },
+    query() { return this.values; }
+  };
+  physics.apply([electron, neutron], {
+    dt: 1, electrostaticRadius: 20, nuclearRadius: 8, strength: 1,
+    softening: 2, maxAcceleration: 0.08, nuclearStrength: 0.08,
+    nuclearRange: 4, nuclearMaxForce: 0.04
+  }, spatial);
+  const metadata = gl.calls.textureUploads[1].at(-1);
+  assert.equal(metadata[3], 0);
+  assert.equal(metadata[7], 0);
+  physics.destroy();
+});
 
-test('GPU compute now includes position integration and returns full particle state', async () => {
-  const {readFileSync} = await import('node:fs');
-  const source = readFileSync(new URL('../src/emergence/gpu-physics.js', import.meta.url), 'utf8');
-  assert.match(source, /fn integrate_gpu/);
-  assert.match(source, /particles\[i\]\.position \+= \(newVelocity - oldVelocity\) \* params\.dt/);
-  assert.match(source, /dispatch\('integrate_gpu'/);
-  assert.match(source, /copyBufferToBuffer\(this\.particleBuffer/);
-  assert.match(source, /const k = i \* 4, p = charged\[i\]\.properties/);
-  assert.match(source, /p\.x = output\[k\]; p\.y = output\[k \+ 1\]/);
+test('CPU collision fallback resolves overlap with mass-weighted correction and restitution', () => {
+  const a = makeEntity('a', 'electron', 0, -1);
+  const b = makeEntity('b', 'neutron', 1, 0);
+  a.properties.vx = 1;
+  b.properties.vx = -1;
+  const queryBuffers = [];
+  const spatial = {
+    rebuild(values) { this.values = values; },
+    query(x, y, radius, out = []) {
+      queryBuffers.push(out);
+      out.length = 0;
+      for (const entity of this.values) {
+        if (Math.hypot(entity.properties.x - x, entity.properties.y - y) <= radius) out.push(entity);
+      }
+      return out;
+    }
+  };
+  const pairs = applyCpuCollisions([a, b], {
+    collisionRadius: 1, restitution: 0, maxCorrection: 1.25
+  }, spatial);
+  assert.equal(pairs, 1);
+  assert.equal(queryBuffers.length, 2);
+  assert.equal(queryBuffers[0], queryBuffers[1], 'CPU collision broadphase should reuse its candidate scratch array');
+  assert.equal(a.properties.x, -0.5);
+  assert.equal(b.properties.x, 1.5);
+  assert.equal(a.properties.vx, 0);
+  assert.equal(b.properties.vx, 0);
+});
+
+test('WebGL2 backend uses transform feedback and GLSL ES 3.00', () => {
+  const source = readFileSync(new URL('../src/emergence/webgl2-physics.js', import.meta.url), 'utf8');
+  assert.match(source, /#version 300 es/);
+  assert.match(source, /createTransformFeedback/);
+  assert.match(source, /transformFeedbackVaryings/);
+  assert.match(source, /beginTransformFeedback/);
+  assert.match(source, /getBufferSubData/);
+  assert.match(source, /position \+= acceleration \* \(uDt \* uDt\)/);
+  assert.match(source, /lastNeighbourOverflow = true;[\s\S]*?return null/);
+  assert.match(source, /texelFetch\(uState/);
+  assert.match(source, /spatial\.query/);
+  assert.doesNotMatch(source, /navigator\.gpu|createComputePipeline|typegpu|wgsl/i);
+});
+
+test('simulation passes independent electrostatic and nuclear radii to WebGL2', () => {
   const html = readFileSync(new URL('../accretion.html', import.meta.url), 'utf8');
-  assert.match(html, /gpuForceInterval\+=dt\*60/);
+  assert.match(html, /WebGL2ParticlePhysics\.create\(gl\)/);
+  assert.match(html, /WebGL2 transform-feedback forces and collisions/);
+  assert.match(html, /metrics[.]spatialMs/);
+  assert.match(html, /metrics[.]interactionsMs/);
+  assert.match(html, /metrics[.]constraintsMs/);
+  assert.match(html, /metrics[.]integrationMs/);
+  assert.match(html, /Runtime step breakdown/);
+  assert.match(html, /applyCpuCollisions/);
+  assert.match(html, /electrostaticRadius:distance\(params\.electrostaticRadius\)/);
+  assert.match(html, /nuclearRadius:distance\(params\.nuclearAttractionRadius\)/);
+  assert.match(html, /candidateRadius:distance\(params\.thermalRadius\)/);
+  assert.doesNotMatch(html, /WebGpuElectrostatics|TypeGPU\/WebGPU/);
 });
 
-
-test('GPU collision stage computes mass-weighted overlap correction and inelastic impulse', async () => {
-  const {readFileSync} = await import('node:fs');
-  const source = readFileSync(new URL('../src/emergence/gpu-physics.js', import.meta.url), 'utf8');
-  assert.match(source, /fn collide_gpu/);
-  assert.match(source, /invMassA \/ \(invMassA \+ invMassB\)/);
-  assert.match(source, /let impulse = \(1\.0 \+ params\.restitution\) \* normalVelocity/);
-  assert.match(source, /positionDelta \*= params\.maxCorrection \/ correctionLength/);
-  assert.match(source, /dispatch\('collide_gpu'/);
-  assert.match(source, /collisionRadius: f32, restitution: f32, maxCorrection: f32/);
-});
-
-test('GPU dispatch reuses host staging arrays and its uniform memory', async () => {
-  const {readFileSync} = await import('node:fs');
-  const source = readFileSync(new URL('../src/emergence/gpu-physics.js', import.meta.url), 'utf8');
-  assert.match(source, /this\.inputData = new Float32Array\(this\.capacity \* 8\)/);
-  assert.match(source, /this\.outputData = new Float32Array\(this\.capacity \* 4\)/);
-  assert.match(source, /this\.uniformData = new ArrayBuffer\(96\)/);
-  assert.match(source, /this\.device\.queue\.writeBuffer\(this\.particleBuffer, 0, input, 0, count \* 32\)/);
-  assert.doesNotMatch(source, /const input = new Float32Array\(count \* 8\)/);
-  assert.doesNotMatch(source, /const uniform = new ArrayBuffer\(80\)/);
-});
-
-
-test('GPU broadphase produces bounded thermal candidate pairs for CPU energy-ledger transfers', async()=>{
-  const {readFileSync}=await import('node:fs');
-  const source=readFileSync(new URL('../src/emergence/gpu-physics.js',import.meta.url),'utf8');
-  assert.match(source,/fn generate_thermal_pairs/);
-  assert.match(source,/atomicAdd\(&thermalPairCount, 1u\)/);
-  assert.match(source,/slot < params\.count \* 8u/);
-  assert.match(source,/lastThermalPairs = rawPairCount > this\.thermalPairsCapacity \? null/);
-  const physics=readFileSync(new URL('../src/emergence/physics.js',import.meta.url),'utf8');
-  assert.match(physics,/candidatePairs.*candidateEntities/);
-});
-
-test('GPU TypeGPU layouts use aligned particle thermal fields and expanded parameters', async () => {
-  const {d}=await import('typegpu');
-  const {createTypeGPUSchemas}=await import('../src/emergence/gpu-physics.js');
-  const s=createTypeGPUSchemas(d);
-  assert.equal(d.sizeOf(s.particle),32);
-  assert.equal(d.sizeOf(s.params),96);
-});
-
-test('GPU collision pass reads a stable snapshot and thermal broadphase is included', async()=>{
-  const {readFileSync}=await import('node:fs');
-  const s=readFileSync(new URL('../src/emergence/gpu-physics.js',import.meta.url),'utf8');
-  assert.ok(s.includes("collisionSnapshot[i]"));
-  assert.ok(s.includes("collisionSnapshot[j]"));
-  assert.ok(s.includes("encoder.copyBufferToBuffer(this.particleBuffer, 0, this.collisionSnapshotBuffer"));
-  assert.match(s,/fn generate_thermal_pairs/);
-  assert.ok(s.includes("lastThermalPairs = rawPairCount > this.thermalPairsCapacity ? null"));
-  assert.ok(s.includes("thermalPairReadback.mapAsync"));
-});
-
-
-test('GPU readback packs only position and velocity, reducing synchronization bytes',async()=>{
- const {readFileSync}=await import('node:fs');const s=readFileSync(new URL('../src/emergence/gpu-physics.js',import.meta.url),'utf8');
- assert.match(s,/fn pack_state/);assert.match(s,/packedState\[i\] = vec4f\(particles\[i\]\.position, particles\[i\]\.velocity\)/);
- assert.ok(s.includes('copyBufferToBuffer(this.packedStateBuffer, 0, this.readbackBuffer, 0, count * 16)'));
- assert.ok(s.includes('new Float32Array(this.capacity * 4)'));
+test('TypeGPU is no longer a runtime dependency', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
+  assert.equal(pkg.dependencies?.typegpu, undefined);
+  assert.equal(lock.packages[''].dependencies?.typegpu, undefined);
+  assert.equal(lock.packages['node_modules/typegpu'], undefined);
 });
