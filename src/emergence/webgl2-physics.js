@@ -7,6 +7,7 @@ in float aIndex;
 uniform sampler2D uState;
 uniform sampler2D uMeta;
 uniform sampler2D uNeighbours;
+uniform sampler2D uNeighbourCounts;
 uniform int uStateWidth;
 uniform float uDt;
 uniform float uElectrostaticRadius;
@@ -36,7 +37,7 @@ void main() {
   vec2 acceleration = vec2(0.0);
   vec2 collisionPositionDelta = vec2(0.0);
   vec2 collisionVelocityDelta = vec2(0.0);
-  int neighbourCount = int(meta.w + 0.5);
+  int neighbourCount = int(texelFetch(uNeighbourCounts, coord, 0).r + 0.5);
 
   for (int n = 0; n < 32; n++) {
     if (n >= neighbourCount) break;
@@ -238,7 +239,7 @@ export class WebGL2ParticlePhysics {
     // float texture sampling, but implementations may expose zero vertex units.
     if (typeof gl.getParameter === 'function' && gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS !== undefined) {
       const vertexTextureUnits = gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS);
-      if (Number.isFinite(vertexTextureUnits) && vertexTextureUnits < 3) return null;
+      if (Number.isFinite(vertexTextureUnits) && vertexTextureUnits < 4) return null;
     }
     if (typeof gl.getParameter === 'function' && gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS !== undefined) {
       const components = gl.getParameter(gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS);
@@ -271,7 +272,7 @@ export class WebGL2ParticlePhysics {
     this.program = createTransformFeedbackProgram(gl);
 
     this.locations = Object.fromEntries([
-      'uState', 'uMeta', 'uNeighbours', 'uStateWidth', 'uDt',
+      'uState', 'uMeta', 'uNeighbours', 'uNeighbourCounts', 'uStateWidth', 'uDt',
       'uElectrostaticRadius', 'uNuclearRadius', 'uStrength', 'uSoftening',
       'uMaxAcceleration', 'uNuclearStrength', 'uNuclearRange', 'uNuclearMaxForce',
       'uCollisionRadius', 'uRestitution', 'uMaxCorrection'
@@ -284,9 +285,12 @@ export class WebGL2ParticlePhysics {
     this.stateTexture = null;
     this.metaTexture = null;
     this.neighbourTexture = null;
+    this.neighbourCountTexture = null;
     this.stateData = new Float32Array(0);
     this.metaData = new Float32Array(0);
     this.neighbourData = new Float32Array(0);
+    this.neighbourCountData = new Float32Array(0);
+    this.metadataSignatureData = new Float32Array(0);
     this.indices = new Float32Array(0);
     this.outputData = new Float32Array(0);
     this.dispatchCount = 0;
@@ -324,10 +328,12 @@ export class WebGL2ParticlePhysics {
     this.stateData = new Float32Array(this.capacity * 4);
     this.metaData = new Float32Array(this.capacity * 4);
     this.neighbourData = new Float32Array(this.capacity * 32);
+    this.neighbourCountData = new Float32Array(this.capacity);
+    this.metadataSignatureData = new Float32Array(this.capacity * 3);
     this.indices = new Float32Array(this.capacity);
     this.outputData = new Float32Array(this.capacity * 4);
-    this.cpuArrayBytes = this.capacity * (4 + 4 + 32 + 1 + 4) * Float32Array.BYTES_PER_ELEMENT;
-    this.gpuResourceBytes = this.capacity * (4 + 4 + 32 + 4 + 1) * Float32Array.BYTES_PER_ELEMENT;
+    this.cpuArrayBytes = this.capacity * (4 + 4 + 32 + 1 + 3 + 1 + 4) * Float32Array.BYTES_PER_ELEMENT;
+    this.gpuResourceBytes = this.capacity * (4 + 4 + 32 + 1 + 4 + 1) * Float32Array.BYTES_PER_ELEMENT;
     for (let i = 0; i < this.capacity; i++) this.indices[i] = i;
 
     gl.bindVertexArray(this.vao);
@@ -344,7 +350,7 @@ export class WebGL2ParticlePhysics {
     gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
     gl.bindVertexArray(null);
 
-    for (const old of [this.stateTexture, this.metaTexture, this.neighbourTexture]) {
+    for (const old of [this.stateTexture, this.metaTexture, this.neighbourTexture, this.neighbourCountTexture]) {
       if (old) gl.deleteTexture(old);
     }
     const emptyState = new Float32Array(this.stateWidth * this.stateHeight * 4);
@@ -352,6 +358,7 @@ export class WebGL2ParticlePhysics {
     this.stateTexture = createTexture(gl, this.stateWidth, this.stateHeight, gl.RGBA32F, gl.RGBA, emptyState);
     this.metaTexture = createTexture(gl, this.stateWidth, this.stateHeight, gl.RGBA32F, gl.RGBA, emptyState);
     this.neighbourTexture = createTexture(gl, 32, this.capacity, gl.R32F, gl.RED, emptyNeighbours);
+    this.neighbourCountTexture = createTexture(gl, this.stateWidth, this.stateHeight, gl.R32F, gl.RED, new Float32Array(this.stateWidth * this.stateHeight));
     return true;
   }
 
@@ -424,6 +431,8 @@ export class WebGL2ParticlePhysics {
     const state = this.stateData;
     const meta = this.metaData;
     const neighbours = this.neighbourData;
+    const neighbourCounts = this.neighbourCountData;
+    let metadataChanged = membershipChanged;
     spatial.rebuild(particles);
     const indexByEntity = this.indexByEntity;
     if (membershipChanged) {
@@ -451,9 +460,21 @@ export class WebGL2ParticlePhysics {
       state[k + 1] = p.y;
       state[k + 2] = Number(p.vx) || 0;
       state[k + 3] = Number(p.vy) || 0;
-      meta[k] = Number(p.charge) || 0;
-      meta[k + 1] = Math.max(0.001, Number(p.mass) || 1);
-      meta[k + 2] = entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope' ? 1 : 0;
+      const charge = Number(p.charge) || 0;
+      const mass = Math.max(0.001, Number(p.mass) || 1);
+      const nucleon = entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope' ? 1 : 0;
+      const signature = i * 3;
+      if (membershipChanged || this.metadataSignatureData[signature] !== charge ||
+          this.metadataSignatureData[signature + 1] !== mass || this.metadataSignatureData[signature + 2] !== nucleon) {
+        this.metadataSignatureData[signature] = charge;
+        this.metadataSignatureData[signature + 1] = mass;
+        this.metadataSignatureData[signature + 2] = nucleon;
+        meta[k] = charge;
+        meta[k + 1] = mass;
+        meta[k + 2] = nucleon;
+        meta[k + 3] = 0;
+        metadataChanged = true;
+      }
 
       const charged = electrostaticsEnabled && Math.abs(Number(p.charge) || 0) > 1e-9;
       const nucleon = nuclearEnabled && isNucleon(entity);
@@ -489,22 +510,26 @@ export class WebGL2ParticlePhysics {
         neighbours[i * 32 + neighbourCount] = j;
         neighbourCount++;
       }
-      meta[k + 3] = neighbourCount;
+      neighbourCounts[i] = neighbourCount;
     }
     this.lastBroadphaseMs = performance.now() - broadphaseStarted;
 
     const uploadStarted = performance.now();
     const activeRows = Math.ceil(count / this.stateWidth);
     this.lastUploadRows = activeRows;
-    this.lastUploadBytes = (activeRows * this.stateWidth * 8 + count * 32) * Float32Array.BYTES_PER_ELEMENT;
+    this.lastUploadBytes = (activeRows * this.stateWidth * (4 + 1) + count * 32 + (metadataChanged ? activeRows * this.stateWidth * 4 : 0)) * Float32Array.BYTES_PER_ELEMENT;
     const previousActiveTexture = gl.getParameter(gl.ACTIVE_TEXTURE);
     const uploadTextureBinding = gl.getParameter(gl.TEXTURE_BINDING_2D);
     gl.bindTexture(gl.TEXTURE_2D, this.stateTexture);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, activeRows, gl.RGBA, gl.FLOAT, state);
-    gl.bindTexture(gl.TEXTURE_2D, this.metaTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, activeRows, gl.RGBA, gl.FLOAT, meta);
+    if (metadataChanged) {
+      gl.bindTexture(gl.TEXTURE_2D, this.metaTexture);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, activeRows, gl.RGBA, gl.FLOAT, meta);
+    }
     gl.bindTexture(gl.TEXTURE_2D, this.neighbourTexture);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, count, gl.RED, gl.FLOAT, neighbours);
+    gl.bindTexture(gl.TEXTURE_2D, this.neighbourCountTexture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, activeRows, gl.RED, gl.FLOAT, neighbourCounts);
     gl.bindTexture(gl.TEXTURE_2D, uploadTextureBinding);
     this.lastUploadMs = performance.now() - uploadStarted;
 
@@ -513,7 +538,7 @@ export class WebGL2ParticlePhysics {
     const previousArrayBuffer = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
     const previousTransformFeedback = gl.getParameter(gl.TRANSFORM_FEEDBACK_BINDING);
     const previousTextureBindings = [];
-    for (let unit = 0; unit < 3; unit++) {
+    for (let unit = 0; unit < 4; unit++) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       previousTextureBindings.push(gl.getParameter(gl.TEXTURE_BINDING_2D));
     }
@@ -526,7 +551,8 @@ export class WebGL2ParticlePhysics {
       for (const [unit, texture, name] of [
         [0, this.stateTexture, 'uState'],
         [1, this.metaTexture, 'uMeta'],
-        [2, this.neighbourTexture, 'uNeighbours']
+        [2, this.neighbourTexture, 'uNeighbours'],
+        [3, this.neighbourCountTexture, 'uNeighbourCounts']
       ]) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -561,7 +587,7 @@ export class WebGL2ParticlePhysics {
     } finally {
       if (previousRasterizerDiscard) gl.enable(gl.RASTERIZER_DISCARD);
       else gl.disable(gl.RASTERIZER_DISCARD);
-      for (let unit = 0; unit < 3; unit++) {
+      for (let unit = 0; unit < 4; unit++) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, previousTextureBindings[unit]);
       }
@@ -595,7 +621,7 @@ export class WebGL2ParticlePhysics {
     const gl = this.gl;
     if (!gl || this.destroyed) return;
     this.destroyed = true;
-    for (const value of [this.stateTexture, this.metaTexture, this.neighbourTexture]) {
+    for (const value of [this.stateTexture, this.metaTexture, this.neighbourTexture, this.neighbourCountTexture]) {
       if (value) gl.deleteTexture(value);
     }
     if (this.program) gl.deleteProgram(this.program);
@@ -606,6 +632,7 @@ export class WebGL2ParticlePhysics {
     this.stateTexture = null;
     this.metaTexture = null;
     this.neighbourTexture = null;
+    this.neighbourCountTexture = null;
     this.program = null;
     this.vao = null;
     this.indexBuffer = null;
