@@ -76,6 +76,37 @@ test('WebGL2 shader construction releases every partial resource on compile fail
   assert.equal(deletedPrograms.length, 1, 'the incomplete program must be released');
 });
 
+test('WebGL2 backend rejects devices without vertex texture fetch support', () => {
+  const gl = createMockGL();
+  gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS = 30;
+  gl.getParameter = key => key === gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS ? 0 : null;
+  assert.equal(WebGL2ParticlePhysics.create(gl), null);
+});
+
+test('WebGL2 context loss declines dispatch so the CPU backend can take over', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  gl.isContextLost = () => true;
+  assert.equal(physics.apply([], {}, null), null);
+  assert.equal(gl.calls.draws, 0);
+  physics.destroy();
+});
+
+test('WebGL2 resource destruction is idempotent and clears owned handles', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  let deletedPrograms = 0;
+  const deleteProgram = gl.deleteProgram;
+  gl.deleteProgram = program => { deletedPrograms++; deleteProgram(program); };
+  physics.destroy();
+  physics.destroy();
+  assert.equal(deletedPrograms, 1);
+  assert.equal(physics.destroyed, true);
+  assert.equal(physics.program, null);
+  assert.equal(physics.stateTexture, null);
+  assert.equal(physics.outputBuffer, null);
+});
+
 test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then synchronises results', () => {
   const gl = createMockGL();
   const physics = WebGL2ParticlePhysics.create(gl);
