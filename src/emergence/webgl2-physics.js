@@ -462,16 +462,16 @@ export class WebGL2ParticlePhysics {
       state[k + 3] = Number(p.vy) || 0;
       const charge = Number(p.charge) || 0;
       const mass = Math.max(0.001, Number(p.mass) || 1);
-      const nucleon = entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope' ? 1 : 0;
+      const nucleonFlag = entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope' ? 1 : 0;
       const signature = i * 3;
       if (membershipChanged || this.metadataSignatureData[signature] !== charge ||
-          this.metadataSignatureData[signature + 1] !== mass || this.metadataSignatureData[signature + 2] !== nucleon) {
+          this.metadataSignatureData[signature + 1] !== mass || this.metadataSignatureData[signature + 2] !== nucleonFlag) {
         this.metadataSignatureData[signature] = charge;
         this.metadataSignatureData[signature + 1] = mass;
-        this.metadataSignatureData[signature + 2] = nucleon;
+        this.metadataSignatureData[signature + 2] = nucleonFlag;
         meta[k] = charge;
         meta[k + 1] = mass;
-        meta[k + 2] = nucleon;
+        meta[k + 2] = nucleonFlag;
         meta[k + 3] = 0;
         metadataChanged = true;
       }
