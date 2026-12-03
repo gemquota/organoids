@@ -60,6 +60,22 @@ test('WebGL2 physics declines cleanly when transform feedback is unavailable', (
   assert.equal(WebGL2ParticlePhysics.create({}), null);
 });
 
+test('WebGL2 shader construction releases every partial resource on compile failure', () => {
+  const gl = createMockGL();
+  const deletedShaders = [];
+  const deletedPrograms = [];
+  let compiled = 0;
+  gl.compileShader = () => { compiled++; };
+  gl.getShaderParameter = () => compiled < 2;
+  gl.getShaderInfoLog = () => 'intentional fragment compile failure';
+  gl.deleteShader = shader => deletedShaders.push(shader);
+  gl.deleteProgram = program => deletedPrograms.push(program);
+
+  assert.equal(WebGL2ParticlePhysics.create(gl), null);
+  assert.equal(deletedShaders.length, 2, 'both the successful vertex shader and failed fragment shader must be released');
+  assert.equal(deletedPrograms.length, 1, 'the incomplete program must be released');
+});
+
 test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then synchronises results', () => {
   const gl = createMockGL();
   const physics = WebGL2ParticlePhysics.create(gl);
