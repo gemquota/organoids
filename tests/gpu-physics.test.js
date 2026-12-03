@@ -118,9 +118,10 @@ test('WebGL2 solver reuses stable entity slots until active membership changes',
   const a = makeEntity('a', 'proton', 0, 1);
   const b = makeEntity('b', 'electron', 4, -1);
   const c = makeEntity('c', 'neutron', 8, 0);
+  const queryBuffers = [];
   const spatial = {
     rebuild(values) { this.values = values; },
-    query() { return this.values; }
+    query(_x, _y, _radius, out = []) { queryBuffers.push(out); out.length = 0; out.push(...this.values); return out; }
   };
   const options = {
     dt: 1, electrostaticRadius: 20, nuclearRadius: 8, strength: 1,
@@ -132,6 +133,7 @@ test('WebGL2 solver reuses stable entity slots until active membership changes',
   const particleScratch = physics.particleScratch;
   const indexByEntity = physics.indexByEntity;
   const firstVersion = physics.membershipVersion;
+  const candidateScratch = queryBuffers[0];
   assert.equal(physics.lastMembershipChanged, true);
   assert.equal(indexByEntity.get(a), 0);
   assert.equal(indexByEntity.get(b), 1);
@@ -139,7 +141,7 @@ test('WebGL2 solver reuses stable entity slots until active membership changes',
   physics.apply([a, b], options, spatial);
   assert.equal(physics.particleScratch, particleScratch);
   assert.equal(physics.indexByEntity, indexByEntity);
-  assert.equal(physics.candidateScratch, physics.candidateScratch);
+  assert.equal(queryBuffers[queryBuffers.length - 1], candidateScratch, 'candidate scratch survives across dispatches');
   assert.equal(physics.membershipVersion, firstVersion);
   assert.equal(physics.lastMembershipChanged, false);
 
