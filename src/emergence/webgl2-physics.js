@@ -309,7 +309,7 @@ export class WebGL2ParticlePhysics {
   }
 
   ensureCapacity(count) {
-    if (count <= this.capacity) return;
+    if (count <= this.capacity) return true;
     const gl = this.gl;
     const nextCapacity = Math.max(256, 2 ** Math.ceil(Math.log2(count)));
     const maxTextureSize = this.capabilities.maxTextureSize;
