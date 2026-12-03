@@ -240,11 +240,37 @@ test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then sync
   assert.equal(a.properties.vy, 13);
   assert.equal(b.properties.x, 20);
   assert.equal(gl.calls.textureImages.some(args => args[2] === gl.R32F && args[6] === gl.RED), true);
-  assert.equal(gl.calls.textureUploads.length, 3);
-  assert.deepEqual(gl.calls.textureUploads.map(args => args[5]), [1, 1, 2], 'uploads should cover active rows only');
+  assert.equal(gl.calls.textureUploads.length, 4);
+  assert.deepEqual(gl.calls.textureUploads.map(args => args[5]), [1, 1, 2, 1], 'state, metadata, neighbours and counts should cover active rows only');
   assert.equal(physics.lastUploadRows, 1);
-  assert.equal(physics.lastUploadBytes, (1 * 256 * 8 + 2 * 32) * Float32Array.BYTES_PER_ELEMENT);
+  assert.equal(physics.lastUploadBytes, (1 * 256 * 9 + 2 * 32) * Float32Array.BYTES_PER_ELEMENT);
   assert.ok(gl.calls.textureUploads.every(args => args[args.length - 1] instanceof Float32Array));
+  physics.destroy();
+});
+
+test('WebGL2 uploads stable metadata only when membership or metadata changes', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const a = makeEntity('a', 'proton', 0, 1);
+  const b = makeEntity('b', 'electron', 100, -1);
+  const spatial = {rebuild(values) { this.values = values; }, query() { return this.values.slice(0, 1); }};
+  const options = {
+    dt: 1, electrostaticRadius: 1, nuclearRadius: 1, strength: 0,
+    softening: 2, maxAcceleration: 0, nuclearStrength: 0,
+    nuclearRange: 4, nuclearMaxForce: 0
+  };
+
+  physics.apply([a, b], options, spatial);
+  assert.equal(gl.calls.textureUploads.length, 4, 'initial dispatch uploads all four textures');
+  const firstBytes = physics.lastUploadBytes;
+
+  physics.apply([a, b], options, spatial);
+  assert.equal(gl.calls.textureUploads.length, 7, 'stable dispatch skips the static metadata texture');
+  assert.ok(physics.lastUploadBytes < firstBytes, 'stable metadata reduces per-dispatch transfer bytes');
+
+  b.properties.mass = 2;
+  physics.apply([a, b], options, spatial);
+  assert.equal(gl.calls.textureUploads.length, 11, 'metadata changes trigger a metadata refresh');
   physics.destroy();
 });
 
@@ -300,8 +326,8 @@ test('WebGL2 resource accounting matches allocated CPU and GPU arrays', () => {
     nuclearRange: 4, nuclearMaxForce: 0.04
   }, spatial);
   assert.equal(physics.capacity, 256);
-  assert.equal(physics.cpuArrayBytes, 256 * 180);
-  assert.equal(physics.gpuResourceBytes, 256 * 180);
+  assert.equal(physics.cpuArrayBytes, 256 * 196);
+  assert.equal(physics.gpuResourceBytes, 256 * 184);
   assert.equal(physics.syncToEntities(999, [a, b]), 2);
   assert.equal(physics.syncToEntities(0, [a, b]), 0);
   physics.destroy();
@@ -405,6 +431,8 @@ test('WebGL2 backend uses transform feedback and GLSL ES 3.00', () => {
   assert.match(source, /position \+= acceleration \* \(uDt \* uDt\)/);
   assert.match(source, /lastNeighbourOverflow = true;[\s\S]*?return null/);
   assert.match(source, /texelFetch\(uState/);
+  assert.match(source, /uNeighbourCounts/);
+  assert.match(source, /vertexTextureUnits < 4/);
   assert.match(source, /spatial\.query/);
   assert.doesNotMatch(source, /navigator\.gpu|createComputePipeline|typegpu|wgsl/i);
 });
