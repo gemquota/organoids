@@ -195,6 +195,30 @@ test('WebGL2 state texture dimensions respect the device texture-size limit', ()
   physics.destroy();
 });
 
+test('WebGL2 uploads only active texture slices and skips empty neighbour-index transfers', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const a = makeEntity('a', 'electron', 0, 0);
+  const b = makeEntity('b', 'electron', 1000, 0);
+  const spatial = {rebuild(values) { this.values = values; }, query() { return []; }};
+  const options = {
+    dt: 1, electrostaticRadius: 1, nuclearRadius: 1, strength: 0,
+    softening: 2, maxAcceleration: 0, nuclearStrength: 0,
+    nuclearRange: 4, nuclearMaxForce: 0
+  };
+
+  physics.apply([a, b], options, spatial);
+  const firstUploads = gl.calls.textureUploads.slice();
+  assert.equal(firstUploads.length, 3, 'state, neighbour counts and metadata upload; no neighbour-index texture is needed');
+  assert.equal(firstUploads[0][8].length, 256 * 4, 'state upload is limited to active texture rows');
+  assert.equal(firstUploads[1][8].length, 256 * 4, 'metadata upload is limited to active texture rows');
+  assert.equal(firstUploads[2][8].length, 256, 'count upload is limited to active texture rows');
+  assert.equal(physics.lastNeighbourIndexUploadBytes, 0);
+  assert.equal(physics.getDiagnostics().lastUploadBytes, (256 * 4 + 256 * 4 + 256) * 4);
+
+  physics.destroy();
+});
+
 test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then synchronises results', () => {
   const gl = createMockGL();
   const physics = WebGL2ParticlePhysics.create(gl);
