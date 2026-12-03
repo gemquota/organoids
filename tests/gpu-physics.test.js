@@ -127,6 +127,74 @@ test('WebGL2 diagnostics expose backend ownership and device limits without muta
   physics.destroy();
 });
 
+test('WebGL2 backend requires all three vertex texture units used by the solver', () => {
+  const gl = createMockGL();
+  gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS = 30;
+  gl.getParameter = key => key === gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS ? 2 : null;
+  assert.equal(WebGL2ParticlePhysics.create(gl), null);
+});
+
+test('WebGL2 backend rejects insufficient transform-feedback output capacity', () => {
+  const gl = createMockGL();
+  gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS = 31;
+  gl.getParameter = key => key === gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS ? 3 : null;
+  assert.equal(WebGL2ParticlePhysics.create(gl), null);
+});
+
+test('WebGL2 backend rejects texture limits too small for the neighbour texture', () => {
+  const gl = createMockGL();
+  gl.MAX_TEXTURE_SIZE = 32;
+  gl.getParameter = key => key === gl.MAX_TEXTURE_SIZE ? 16 : null;
+  assert.equal(WebGL2ParticlePhysics.create(gl), null);
+});
+
+test('WebGL2 solver declines capacity beyond device texture limits before allocating', () => {
+  const gl = createMockGL();
+  gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS = 30;
+  gl.MAX_TEXTURE_SIZE = 31;
+  gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS = 32;
+  gl.getParameter = key => key === gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS ? 8
+    : key === gl.MAX_TEXTURE_SIZE ? 256
+    : key === gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS ? 4
+    : null;
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const entities = Array.from({length: 300}, (_, i) => makeEntity(String(i).padStart(3, '0'), 'electron', i * 100, -1));
+  const spatial = {rebuild(values) { this.values = values; }, query() { return this.values.slice(0, 1); }};
+  const result = physics.apply(entities, {
+    dt: 1, electrostaticRadius: 1, nuclearRadius: 1, strength: 0,
+    softening: 2, maxAcceleration: 0, nuclearStrength: 0,
+    nuclearRange: 4, nuclearMaxForce: 0
+  }, spatial);
+  assert.equal(result, null);
+  assert.equal(physics.lastCapacityUnsupported, true);
+  assert.equal(physics.capacity, 0);
+  assert.equal(gl.calls.draws, 0);
+  physics.destroy();
+});
+
+test('WebGL2 state texture dimensions respect the device texture-size limit', () => {
+  const gl = createMockGL();
+  gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS = 30;
+  gl.MAX_TEXTURE_SIZE = 31;
+  gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS = 32;
+  gl.getParameter = key => key === gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS ? 8
+    : key === gl.MAX_TEXTURE_SIZE ? 512
+    : key === gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS ? 4
+    : null;
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const a = makeEntity('a', 'electron', 0, -1);
+  const b = makeEntity('b', 'electron', 100, -1);
+  const spatial = {rebuild(values) { this.values = values; }, query() { return this.values.slice(0, 1); }};
+  physics.apply([a, b], {
+    dt: 1, electrostaticRadius: 1, nuclearRadius: 1, strength: 0,
+    softening: 2, maxAcceleration: 0, nuclearStrength: 0,
+    nuclearRange: 4, nuclearMaxForce: 0
+  }, spatial);
+  assert.equal(physics.stateWidth, 256);
+  assert.equal(physics.stateHeight, 1);
+  physics.destroy();
+});
+
 test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then synchronises results', () => {
   const gl = createMockGL();
   const physics = WebGL2ParticlePhysics.create(gl);
