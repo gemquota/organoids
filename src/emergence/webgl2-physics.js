@@ -261,6 +261,7 @@ export class WebGL2ParticlePhysics {
     // Reuse entity/index storage across frames. Stable membership keeps each
     // entity in the same dense GPU slot until the active set changes.
     this.particleScratch = [];
+    this.candidateScratch = [];
     this.indexByEntity = new Map();
     this.slotEntities = [];
     this.membershipVersion = 0;
@@ -368,8 +369,10 @@ export class WebGL2ParticlePhysics {
     const neighbours = this.neighbourData;
     spatial.rebuild(particles);
     const indexByEntity = this.indexByEntity;
-    indexByEntity.clear();
-    for (let i = 0; i < count; i++) indexByEntity.set(particles[i], i);
+    if (membershipChanged) {
+      indexByEntity.clear();
+      for (let i = 0; i < count; i++) indexByEntity.set(particles[i], i);
+    }
     const electrostaticRadius = Math.max(0.001, Number(options.electrostaticRadius ?? options.forceRadius ?? options.radius) || 1);
     const nuclearRadius = Math.max(0.001, Number(options.nuclearRadius) || 0.001);
     let maxMass = 0.01;
@@ -381,7 +384,7 @@ export class WebGL2ParticlePhysics {
     const thermalPairLimit = count * 8;
     // SpatialIndex.query accepts a caller-owned output array. Reuse one scratch
     // buffer across particles instead of allocating one candidate array per entity.
-    const candidateScratch = [];
+    const candidateScratch = this.candidateScratch;
 
     for (let i = 0; i < count; i++) {
       const entity = particles[i];
