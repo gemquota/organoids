@@ -557,6 +557,20 @@ export class WebGL2ParticlePhysics {
     return count;
   }
 
+  getDiagnostics() {
+    return {
+      backend: 'webgl2-transform-feedback',
+      capacity: this.capacity,
+      dispatchCount: this.dispatchCount,
+      membershipVersion: this.membershipVersion,
+      capabilities: this.capabilities,
+      cpuArrayBytes: this.cpuArrayBytes || 0,
+      gpuResourceBytes: this.gpuResourceBytes || 0,
+      destroyed: this.destroyed,
+      contextLost: typeof this.gl.isContextLost === 'function' ? this.gl.isContextLost() : false
+    };
+  }
+
   destroy() {
     const gl = this.gl;
     if (!gl || this.destroyed) return;
