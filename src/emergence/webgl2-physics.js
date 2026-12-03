@@ -437,14 +437,16 @@ export class WebGL2ParticlePhysics {
     this.lastBroadphaseMs = performance.now() - broadphaseStarted;
 
     const uploadStarted = performance.now();
+    const activeRows = Math.ceil(count / this.stateWidth);
+    this.lastUploadRows = activeRows;
     const previousActiveTexture = gl.getParameter(gl.ACTIVE_TEXTURE);
     const uploadTextureBinding = gl.getParameter(gl.TEXTURE_BINDING_2D);
     gl.bindTexture(gl.TEXTURE_2D, this.stateTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, this.stateHeight, gl.RGBA, gl.FLOAT, state);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, activeRows, gl.RGBA, gl.FLOAT, state);
     gl.bindTexture(gl.TEXTURE_2D, this.metaTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, this.stateHeight, gl.RGBA, gl.FLOAT, meta);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, activeRows, gl.RGBA, gl.FLOAT, meta);
     gl.bindTexture(gl.TEXTURE_2D, this.neighbourTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, this.capacity, gl.RED, gl.FLOAT, neighbours);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, count, gl.RED, gl.FLOAT, neighbours);
     gl.bindTexture(gl.TEXTURE_2D, uploadTextureBinding);
     this.lastUploadMs = performance.now() - uploadStarted;
 
