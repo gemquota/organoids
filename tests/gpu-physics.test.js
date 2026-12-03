@@ -192,6 +192,24 @@ test('WebGL2 solver declines dense neighbourhoods before dispatch so CPU can pre
   physics.destroy();
 });
 
+test('WebGL2 capacity growth reallocates bounded scratch and GPU resources', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const entities = Array.from({length: 300}, (_, i) => makeEntity(String(i).padStart(3, '0'), 'electron', i * 100, -1));
+  const spatial = {rebuild(values) { this.values = values; }, query() { return this.values.slice(0, 1); }};
+  physics.apply(entities, {
+    dt: 1, electrostaticRadius: 1, nuclearRadius: 1, strength: 1,
+    softening: 2, maxAcceleration: 0.08, nuclearStrength: 0,
+    nuclearRange: 4, nuclearMaxForce: 0
+  }, spatial);
+  assert.equal(physics.capacity, 512);
+  assert.equal(physics.stateWidth, 512);
+  assert.equal(physics.stateHeight, 1);
+  assert.equal(physics.cpuArrayBytes, 512 * 180);
+  assert.equal(physics.gpuResourceBytes, 512 * 180);
+  physics.destroy();
+});
+
 test('WebGL2 neighbour lists exclude pairs with no shared force interaction', () => {
   const gl = createMockGL();
   const physics = WebGL2ParticlePhysics.create(gl);
