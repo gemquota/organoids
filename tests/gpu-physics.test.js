@@ -106,6 +106,8 @@ test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then sync
   assert.equal(b.properties.x, 20);
   assert.equal(gl.calls.textureImages.some(args => args[2] === gl.R32F && args[6] === gl.RED), true);
   assert.equal(gl.calls.textureUploads.length, 3);
+  assert.deepEqual(gl.calls.textureUploads.map(args => args[5]), [1, 1, 2], 'uploads should cover active rows only');
+  assert.equal(physics.lastUploadRows, 1);
   assert.ok(gl.calls.textureUploads.every(args => args[args.length - 1] instanceof Float32Array));
   physics.destroy();
 });
@@ -137,6 +139,7 @@ test('WebGL2 solver reuses stable entity slots until active membership changes',
   physics.apply([a, b], options, spatial);
   assert.equal(physics.particleScratch, particleScratch);
   assert.equal(physics.indexByEntity, indexByEntity);
+  assert.equal(physics.candidateScratch, physics.candidateScratch);
   assert.equal(physics.membershipVersion, firstVersion);
   assert.equal(physics.lastMembershipChanged, false);
 
