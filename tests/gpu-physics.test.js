@@ -285,16 +285,16 @@ test('WebGL2 uploads stable metadata only when membership or metadata changes', 
   };
 
   physics.apply([a, b], options, spatial);
-  assert.equal(gl.calls.textureUploads.length, 4, 'initial dispatch uploads all four textures');
+  assert.equal(gl.calls.textureUploads.length, 3, 'empty neighbour lists omit the unused neighbour-index texture');
   const firstBytes = physics.lastUploadBytes;
 
   physics.apply([a, b], options, spatial);
-  assert.equal(gl.calls.textureUploads.length, 7, 'stable dispatch skips the static metadata texture');
+  assert.equal(gl.calls.textureUploads.length, 5, 'stable dispatch skips static metadata and empty neighbour-index textures');
   assert.ok(physics.lastUploadBytes < firstBytes, 'stable metadata reduces per-dispatch transfer bytes');
 
   b.properties.mass = 2;
   physics.apply([a, b], options, spatial);
-  assert.equal(gl.calls.textureUploads.length, 11, 'metadata changes trigger a metadata refresh');
+  assert.equal(gl.calls.textureUploads.length, 8, 'metadata changes trigger a metadata refresh');
   physics.destroy();
 });
 
