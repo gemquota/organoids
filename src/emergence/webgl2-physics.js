@@ -282,6 +282,8 @@ export class WebGL2ParticlePhysics {
     this.neighbourData = new Float32Array(this.capacity * 32);
     this.indices = new Float32Array(this.capacity);
     this.outputData = new Float32Array(this.capacity * 4);
+    this.cpuArrayBytes = this.capacity * (4 + 4 + 32 + 1 + 4) * Float32Array.BYTES_PER_ELEMENT;
+    this.gpuResourceBytes = this.capacity * (4 + 4 + 32 + 4 + 1) * Float32Array.BYTES_PER_ELEMENT;
     for (let i = 0; i < this.capacity; i++) this.indices[i] = i;
 
     gl.bindVertexArray(this.vao);
@@ -533,5 +535,10 @@ export class WebGL2ParticlePhysics {
     if (this.outputBuffer) gl.deleteBuffer(this.outputBuffer);
     if (this.feedback) gl.deleteTransformFeedback(this.feedback);
     this.capacity = 0;
+    this.cpuArrayBytes = 0;
+    this.gpuResourceBytes = 0;
+    this.slotEntities.length = 0;
+    this.particleScratch.length = 0;
+    this.indexByEntity.clear();
   }
 }
