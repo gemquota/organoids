@@ -108,6 +108,7 @@ test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then sync
   assert.equal(gl.calls.textureUploads.length, 3);
   assert.deepEqual(gl.calls.textureUploads.map(args => args[5]), [1, 1, 2], 'uploads should cover active rows only');
   assert.equal(physics.lastUploadRows, 1);
+  assert.equal(physics.lastUploadBytes, (1 * 256 * 8 + 2 * 32) * Float32Array.BYTES_PER_ELEMENT);
   assert.ok(gl.calls.textureUploads.every(args => args[args.length - 1] instanceof Float32Array));
   physics.destroy();
 });
