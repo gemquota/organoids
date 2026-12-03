@@ -234,6 +234,12 @@ export function applyCpuCollisions(entities, options = {}, spatial, isActive = e
 export class WebGL2ParticlePhysics {
   static create(gl) {
     if (!gl || typeof gl.createTransformFeedback !== 'function') return null;
+    // This solver samples float textures in the vertex stage. WebGL2 guarantees
+    // float texture sampling, but implementations may expose zero vertex units.
+    if (typeof gl.getParameter === 'function' && gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS !== undefined) {
+      const vertexTextureUnits = gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS);
+      if (Number.isFinite(vertexTextureUnits) && vertexTextureUnits < 1) return null;
+    }
     try {
       return new WebGL2ParticlePhysics(gl);
     } catch (error) {
@@ -244,7 +250,15 @@ export class WebGL2ParticlePhysics {
 
   constructor(gl) {
     this.gl = gl;
+    this.destroyed = false;
     this.capacity = 0;
+    this.capabilities = Object.freeze({
+      vertexTextureUnits: gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS === undefined ? null : gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS),
+      maxTextureSize: gl.MAX_TEXTURE_SIZE === undefined ? null : gl.getParameter(gl.MAX_TEXTURE_SIZE),
+      maxTransformFeedbackComponents: gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS === undefined
+        ? null
+        : gl.getParameter(gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS)
+    });
     this.program = createTransformFeedbackProgram(gl);
 
     this.locations = Object.fromEntries([
@@ -348,6 +362,9 @@ export class WebGL2ParticlePhysics {
 
   apply(entities, options, spatial, isActive = entity => entity.state === 'active' || entity.state === 'bound') {
     const gl = this.gl;
+    // A lost context cannot safely execute GL calls. Returning null asks the
+    // caller to run the existing CPU path for this frame.
+    if (this.destroyed || (typeof gl.isContextLost === 'function' && gl.isContextLost())) return null;
     const started = performance.now();
     const electrostaticsEnabled = Number(options.strength) !== 0 && Number(options.maxAcceleration) > 0;
     const nuclearEnabled = Number(options.nuclearStrength) > 0 && Number(options.nuclearMaxForce) > 0;
@@ -542,7 +559,8 @@ export class WebGL2ParticlePhysics {
 
   destroy() {
     const gl = this.gl;
-    if (!gl) return;
+    if (!gl || this.destroyed) return;
+    this.destroyed = true;
     for (const value of [this.stateTexture, this.metaTexture, this.neighbourTexture]) {
       if (value) gl.deleteTexture(value);
     }
@@ -551,6 +569,15 @@ export class WebGL2ParticlePhysics {
     if (this.indexBuffer) gl.deleteBuffer(this.indexBuffer);
     if (this.outputBuffer) gl.deleteBuffer(this.outputBuffer);
     if (this.feedback) gl.deleteTransformFeedback(this.feedback);
+    this.stateTexture = null;
+    this.metaTexture = null;
+    this.neighbourTexture = null;
+    this.program = null;
+    this.vao = null;
+    this.indexBuffer = null;
+    this.outputBuffer = null;
+    this.feedback = null;
+    this.lastEntities = [];
     this.capacity = 0;
     this.cpuArrayBytes = 0;
     this.gpuResourceBytes = 0;
