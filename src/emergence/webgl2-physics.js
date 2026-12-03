@@ -1,3 +1,5 @@
+const isNucleon = entity => entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope';
+
 const VERTEX_SHADER = `#version 300 es
 precision highp float;
 precision highp int;
@@ -332,7 +334,6 @@ export class WebGL2ParticlePhysics {
     const electrostaticsEnabled = Number(options.strength) !== 0 && Number(options.maxAcceleration) > 0;
     const nuclearEnabled = Number(options.nuclearStrength) > 0 && Number(options.nuclearMaxForce) > 0;
     const collisionRadius = Math.max(0, Number(options.collisionRadius) || 0);
-    const isNucleon = entity => entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope';
     const particles = this.particleScratch;
     particles.length = 0;
 
@@ -357,7 +358,8 @@ export class WebGL2ParticlePhysics {
     }
     this.lastMembershipChanged = membershipChanged;
     this.lastEntities = particles;
-    this.lastThermalPairs = [];
+    if (!this.lastThermalPairs) this.lastThermalPairs = [];
+    else this.lastThermalPairs.length = 0;
     this.lastThermalPairOverflow = false;
     this.lastNeighbourOverflow = false;
     if (count < 2) return 0;
