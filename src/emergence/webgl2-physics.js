@@ -120,6 +120,34 @@ function createTexture(gl, width, height, internalFormat, format, data) {
   return value;
 }
 
+function createTransformFeedbackProgram(gl) {
+  const program = gl.createProgram();
+  let vertex = null;
+  let fragment = null;
+  try {
+    vertex = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
+    fragment = compileShader(
+      gl,
+      gl.FRAGMENT_SHADER,
+      '#version 300 es\\nprecision highp float; out vec4 colour; void main(){ colour=vec4(0.0); }'
+    );
+    gl.attachShader(program, vertex);
+    gl.attachShader(program, fragment);
+    gl.transformFeedbackVaryings(program, ['vState'], gl.INTERLEAVED_ATTRIBS);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(program) || 'WebGL2 program link failed');
+    }
+    return program;
+  } catch (error) {
+    gl.deleteProgram(program);
+    throw error;
+  } finally {
+    if (vertex) gl.deleteShader(vertex);
+    if (fragment) gl.deleteShader(fragment);
+  }
+}
+
 export function applyCpuCollisions(entities, options = {}, spatial, isActive = entity => entity.state === 'active' || entity.state === 'bound') {
   const radius = Math.max(0, Number(options.collisionRadius) || 0);
   if (!radius || !spatial) return 0;
@@ -217,22 +245,7 @@ export class WebGL2ParticlePhysics {
   constructor(gl) {
     this.gl = gl;
     this.capacity = 0;
-    this.program = gl.createProgram();
-    const vertex = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
-    const fragment = compileShader(
-      gl,
-      gl.FRAGMENT_SHADER,
-      '#version 300 es\nprecision highp float; out vec4 colour; void main(){ colour=vec4(0.0); }'
-    );
-    gl.attachShader(this.program, vertex);
-    gl.attachShader(this.program, fragment);
-    gl.transformFeedbackVaryings(this.program, ['vState'], gl.INTERLEAVED_ATTRIBS);
-    gl.linkProgram(this.program);
-    gl.deleteShader(vertex);
-    gl.deleteShader(fragment);
-    if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(this.program) || 'WebGL2 program link failed');
-    }
+    this.program = createTransformFeedbackProgram(gl);
 
     this.locations = Object.fromEntries([
       'uState', 'uMeta', 'uNeighbours', 'uStateWidth', 'uDt',
