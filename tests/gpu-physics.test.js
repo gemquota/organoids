@@ -107,6 +107,26 @@ test('WebGL2 resource destruction is idempotent and clears owned handles', () =>
   assert.equal(physics.outputBuffer, null);
 });
 
+test('WebGL2 diagnostics expose backend ownership and device limits without mutable handles', () => {
+  const gl = createMockGL();
+  gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS = 30;
+  gl.MAX_TEXTURE_SIZE = 31;
+  gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS = 32;
+  gl.getParameter = key => key === gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS ? 16
+    : key === gl.MAX_TEXTURE_SIZE ? 4096
+    : key === gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS ? 4
+    : null;
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const diagnostics = physics.getDiagnostics();
+  assert.equal(diagnostics.backend, 'webgl2-transform-feedback');
+  assert.equal(diagnostics.capabilities.vertexTextureUnits, 16);
+  assert.equal(diagnostics.capabilities.maxTextureSize, 4096);
+  assert.equal(diagnostics.capabilities.maxTransformFeedbackComponents, 4);
+  assert.equal(diagnostics.destroyed, false);
+  assert.equal('program' in diagnostics, false, 'diagnostics must not expose mutable GL handles');
+  physics.destroy();
+});
+
 test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then synchronises results', () => {
   const gl = createMockGL();
   const physics = WebGL2ParticlePhysics.create(gl);
