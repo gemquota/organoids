@@ -315,7 +315,8 @@ export class WebGL2ParticlePhysics {
   syncToEntities(count = this.lastEntities.length, entities = this.lastEntities) {
     const gl = this.gl;
     const started = performance.now();
-    const length = Math.min(count, entities.length);
+    const length = Math.max(0, Math.min(count, entities.length, this.capacity, this.outputData.length / 4));
+    if (!length) { this.lastReadbackMs = performance.now() - started; return 0; }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.outputBuffer);
     gl.getBufferSubData(gl.ARRAY_BUFFER, 0, this.outputData, 0, length * 4);
     for (let i = 0; i < length; i++) {
