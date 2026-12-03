@@ -367,8 +367,8 @@ test('WebGL2 capacity growth reallocates bounded scratch and GPU resources', () 
   assert.equal(physics.capacity, 512);
   assert.equal(physics.stateWidth, 512);
   assert.equal(physics.stateHeight, 1);
-  assert.equal(physics.cpuArrayBytes, 512 * 180);
-  assert.equal(physics.gpuResourceBytes, 512 * 180);
+  assert.equal(physics.cpuArrayBytes, 512 * 196);
+  assert.equal(physics.gpuResourceBytes, 512 * 184);
   physics.destroy();
 });
 
