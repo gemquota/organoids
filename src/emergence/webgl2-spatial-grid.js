@@ -78,3 +78,40 @@ export class WebGL2BitonicSpatialIndex{
  destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){for(const target of [this.read,this.write])if(target){gl.deleteFramebuffer(target.framebuffer);gl.deleteTexture(target.texture)}for(const p of [this.keyProgram,this.sortProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}this.read=this.write=this.keyProgram=this.sortProgram=this.vao=null}
 }
 export {KEY_FRAGMENT,SORT_FRAGMENT,nextPowerOfTwo};
+
+export function buildGridPhysicsShader(source){
+ const uniforms=`uniform sampler2D uPairs;`;
+ const loopStart=` for(int j=0;j<6144;j++){
+  if(j>=uCount)break;
+  if(j==i||texelFetch(uPairs,ivec2(max(j,i),min(j,i)),0).r<.5)continue;
+  ivec2 q=ivec2(j%uWidth,j/uWidth);
+  vec4 o=texelFetch(uState,q,0),om=texelFetch(uMeta,q,0);
+  vec2 delta=o.xy-pos;`;
+ const loopEnd=` }
+ float l=length(dp);`;
+ if(!source.includes(uniforms)||!source.includes(loopStart)||!source.includes(loopEnd))throw Error('Base resident physics shader no longer matches grid migration anchors');
+ const gridUniforms=`uniform sampler2D uSorted;
+uniform int uSortCapacity;
+uniform int uGridWidth;
+uniform int uGridHeight;
+uniform float uCellSize;`;
+ const gridLoop=` int baseX=clamp(int(floor(pos.x/uCellSize)),0,uGridWidth-1);
+ int baseY=clamp(int(floor(pos.y/uCellSize)),0,uGridHeight-1);
+ for(int oy=-1;oy<=1;oy++){
+  int cy=baseY+oy;if(cy<0||cy>=uGridHeight)continue;
+  for(int ox=-1;ox<=1;ox++){
+   int cx=baseX+ox;if(cx<0||cx>=uGridWidth)continue;
+   int cellKey=cy*uGridWidth+cx,lo=0,hi=uSortCapacity;
+   for(int search=0;search<13;search++){if(lo<hi){int mid=(lo+hi)/2;float key=texelFetch(uSorted,ivec2(mid,0),0).r;if(key<float(cellKey))lo=mid+1;else hi=mid;}}
+   for(int candidate=0;candidate<6144;candidate++){
+    int slot=lo+candidate;if(slot>=uSortCapacity)break;
+    vec4 entry=texelFetch(uSorted,ivec2(slot,0),0);if(entry.r!=float(cellKey))break;
+    int j=int(entry.g);if(j==i)continue;
+    ivec2 q=ivec2(j%uWidth,j/uWidth);
+    vec4 o=texelFetch(uState,q,0),om=texelFetch(uMeta,q,0);
+    vec2 delta=o.xy-pos;`;
+ return source.replace(uniforms,gridUniforms).replace(loopStart,gridLoop).replace(loopEnd,`  }
+ }
+ }
+ float l=length(dp);`);
+}
