@@ -9,12 +9,14 @@ function mockGL({floatTargets = true, complete = true} = {}) {
     TEXTURE_2D: 1, TEXTURE_MIN_FILTER: 2, TEXTURE_MAG_FILTER: 3, TEXTURE_WRAP_S: 4,
     TEXTURE_WRAP_T: 5, NEAREST: 6, CLAMP_TO_EDGE: 7, RGBA32F: 8, RGBA: 9, FLOAT: 10,
     FRAMEBUFFER: 11, COLOR_ATTACHMENT0: 12, FRAMEBUFFER_COMPLETE: 13, FRAMEBUFFER_BINDING: 14,
-    COLOR: 15, MAX_TEXTURE_SIZE: 16,
+    COLOR: 15, MAX_TEXTURE_SIZE: 16, TEXTURE0: 100,
     calls,
     getExtension: name => name === 'EXT_color_buffer_float' && floatTargets ? {} : null,
     getParameter: key => key === 16 ? 2048 : null,
     createTexture: () => ({texture: ++next}),
     bindTexture: (...args) => calls.binds.push(['texture', ...args]),
+    activeTexture: unit => { calls.activeTexture = unit; },
+    texSubImage2D: (...args) => { calls.subUploads = (calls.subUploads || 0) + 1; },
     texParameteri() {},
     texImage2D: (...args) => calls.textures.push(args),
     createFramebuffer: () => ({framebuffer: ++next}),
@@ -72,6 +74,7 @@ test('write target is distinct from the current read texture', () => {
 test('swap promotes the completed write texture without copying state', () => {
   const state = WebGL2StatePingPong.create(mockGL(), 8, 8);
   const previousWrite = state.writeTexture;
+  state.bindWrite();
   assert.equal(state.swap(), true);
   assert.equal(state.readTexture, previousWrite);
   assert.equal(state.passCount, 1);
@@ -81,6 +84,7 @@ test('swap promotes the completed write texture without copying state', () => {
 test('clear resets both targets and returns ownership to texture zero', () => {
   const gl = mockGL();
   const state = WebGL2StatePingPong.create(gl, 8, 8);
+  state.bindWrite();
   state.swap();
   const before = gl.calls.clears;
   state.clear([1, 2, 3, 4]);
@@ -118,4 +122,35 @@ test('failed construction never advertises a usable ping-pong backend', () => {
   const gl = mockGL({complete: false});
   const state = WebGL2StatePingPong.create(gl, 32, 32);
   assert.equal(state, null);
+});
+
+test('initial CPU state is uploaded once to both GPU ping-pong targets', () => {
+  const gl = mockGL();
+  const state = WebGL2StatePingPong.create(gl, 4, 4);
+  const initial = new Float32Array(4 * 4 * 4);
+  assert.equal(state.uploadInitialState(initial), true);
+  assert.equal(gl.calls.subUploads, 2);
+  assert.equal(state.passCount, 0);
+  assert.equal(state.readIndex, 0);
+  assert.equal(state.uploadInitialState(new Float32Array(4)), false);
+  state.destroy();
+});
+
+test('read binding selects only the current source texture', () => {
+  const gl = mockGL();
+  const state = WebGL2StatePingPong.create(gl, 4, 4);
+  assert.equal(state.bindRead(2), true);
+  assert.equal(gl.calls.activeTexture, gl.TEXTURE0 + 2);
+  assert.equal(gl.calls.binds.filter(call => call[0] === 'texture').at(-1)[2], state.readTexture);
+  state.destroy();
+});
+
+test('a ping-pong pass cannot commit before a write target is bound', () => {
+  const state = WebGL2StatePingPong.create(mockGL(), 4, 4);
+  assert.equal(state.swap(), false);
+  assert.equal(state.passCount, 0);
+  state.bindWrite();
+  assert.equal(state.swap(), true);
+  assert.equal(state.passCount, 1);
+  state.destroy();
 });
