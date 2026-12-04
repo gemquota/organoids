@@ -76,6 +76,10 @@ export class WebGL2StatePingPong {
     return this.framebuffers[1 - this.readIndex] || null;
   }
 
+  get readFramebuffer() {
+    return this.framebuffers[this.readIndex] || null;
+  }
+
   bindRead(unit = 0) {
     if (this.destroyed || (typeof this.gl.isContextLost === 'function' && this.gl.isContextLost())) return false;
     const gl = this.gl;
