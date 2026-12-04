@@ -81,3 +81,8 @@ test('GPU broadphase evaluates only one triangle and physics mirrors pair lookup
  assert.match(BROADPHASE,/j<i/);
  assert.match(PHYSICS,/ivec2\(max\(j,i\),min\(j,i\)\)/);
 });
+
+
+test('resident runtime reports why GPU initialization is unavailable',()=>{
+ assert.deepEqual(WebGL2ResidentRuntime.createWithDiagnostics(null),{runtime:null,error:'WebGL2 context unavailable'});
+});
