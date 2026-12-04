@@ -190,3 +190,30 @@ test('resident GPU draw restores blend and clear-color state',()=>{
  assert.match(draw,/blendFuncSeparate/);
  assert.match(draw,/COLOR_CLEAR_VALUE/);
 });
+
+import {WebGL2ThermalPass} from '../src/emergence/webgl2-thermal.js';
+
+test('GPU thermal migration uses conservative two-pass outgoing demand scaling',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/webgl2-thermal.js',import.meta.url),'utf8');
+ assert.match(source,/thermalBody\(true\)/);
+ assert.match(source,/thermalBody\(false\)/);
+ assert.match(source,/demand\+=pairRequest/);
+ assert.match(source,/Math\.min\(1\.,energyAt\(hot\)\/demand\)/);
+ assert.match(source,/deltaEnergy\+=hot==i\?-amount:amount/);
+ assert.match(source,/webgl2-two-pass-conservative-thermal/);
+ assert.match(source,/uploadEnergy\(data,count\)/);
+ assert.equal(typeof WebGL2ThermalPass.create,'function');
+});
+
+test('GPU thermal exchange uses the existing sorted 3x3 spatial index',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/webgl2-thermal.js',import.meta.url),'utf8');
+ assert.match(source,/uSorted/);
+ assert.match(source,/uGridWidth/);
+ assert.match(source,/uGridHeight/);
+ assert.match(source,/for\(int oy=-1;oy<=1;oy\+\+\)/);
+ assert.match(source,/for\(int s=0;s<13;s\+\+\)/);
+ assert.match(source,/energyRead/);
+ assert.match(source,/energyWrite/);
+});
