@@ -116,13 +116,19 @@ function compile(gl,type,source){
  catch(e){gl.deleteShader(shader);throw e}
 }
 function program(gl,vs,fs){
- const v=compile(gl,gl.VERTEX_SHADER,vs),f=compile(gl,gl.FRAGMENT_SHADER,fs),p=gl.createProgram();
- try{gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'GPU runtime program link failed');return p}
- catch(e){gl.deleteProgram(p);throw e}finally{gl.deleteShader(v);gl.deleteShader(f)}
+ let v=null,f=null,p=null;
+ try{
+  v=compile(gl,gl.VERTEX_SHADER,vs);f=compile(gl,gl.FRAGMENT_SHADER,fs);
+  p=gl.createProgram();if(!p)throw Error('GPU runtime program allocation failed');
+  gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'GPU runtime program link failed');
+  return p;
+ }catch(e){if(p)gl.deleteProgram(p);throw e}
+ finally{if(v)gl.deleteShader(v);if(f)gl.deleteShader(f)}
 }
-function texture(gl,w,h,format=gl.RGBA32F,channel=gl.RGBA){
+function texture(gl,w,h,format=gl.RGBA32F,channel=gl.RGBA,type=gl.FLOAT){
  const t=gl.createTexture();if(!t)throw Error('GPU runtime texture allocation failed');
- gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,format,w,h,0,channel,gl.FLOAT,null);return t;
+ gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,format,w,h,0,channel,type,null);return t;
 }
 function maskTexture(gl,w,h){
  const t=gl.createTexture();if(!t)throw Error('GPU broadphase mask allocation failed');
@@ -140,7 +146,7 @@ export class WebGL2ResidentRuntime{
   try{return new WebGL2ResidentRuntime(gl,max)}catch(e){console.warn('[Organoids] resident GPU runtime unavailable',e);return null}
  }
  constructor(gl,capacity){
-  this.gl=gl;this.capacity=capacity;this.width=capacity;this.height=1;this.count=0;this.destroyed=false;this.generation=1;this.steps=0;this.broadphaseDispatches=0;this.renderDispatches=0;this.membership=[];this.readback= null;this.pendingEntities=null;this.lastSyncFrame=0;
+  this.gl=gl;this.capacity=capacity;this.width=capacity;this.height=1;this.count=0;this.destroyed=false;this.generation=1;this.steps=0;this.broadphaseDispatches=0;this.renderDispatches=0;this.membership=[];this.readback= null;this.pendingEntities=null;this.lastSyncFrame=0;this.stateUpload=new Float32Array(capacity*4);this.metaUpload=new Float32Array(capacity*4);this.uploadCount=0;this.lastUploadBytes=0;
   this.state=WebGL2StatePingPong.create(gl,capacity,1);if(!this.state)throw Error('RGBA32F ping-pong unavailable');
   this.meta=texture(gl,capacity,1);this.pairs=maskTexture(gl,capacity,capacity);this.pairFbo=gl.createFramebuffer();if(!this.pairFbo)throw Error('Broadphase framebuffer allocation failed');
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.pairFbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.pairs,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0]);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('GPU broadphase framebuffer incomplete');
@@ -152,10 +158,10 @@ export class WebGL2ResidentRuntime{
  upload(stateData,metaData,count,identity=[]){
   if(this.destroyed||!(stateData instanceof Float32Array)||!(metaData instanceof Float32Array)||!Number.isInteger(count)||count<0||count>this.capacity||stateData.length<count*4||metaData.length<count*4)return false;
   if(this.gl.isContextLost?.())return false;
-  const gl=this.gl;const s=new Float32Array(this.capacity*4),m=new Float32Array(this.capacity*4);s.set(stateData.subarray(0,count*4));m.set(metaData.subarray(0,count*4));
+  const gl=this.gl,s=this.stateUpload,m=this.metaUpload;s.fill(0);m.fill(0);s.set(stateData.subarray(0,count*4));m.set(metaData.subarray(0,count*4));
   if(!this.state.uploadInitialState(s))return false;
   gl.bindTexture(gl.TEXTURE_2D,this.meta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,m);gl.bindTexture(gl.TEXTURE_2D,null);
-  this.readback?.cancel();this.pendingEntities=null;this.count=count;this.membership=identity.slice(0,count);this.generation++;this.steps=0;return true;
+  this.readback?.cancel();this.pendingEntities=null;this.count=count;this.membership=identity.slice(0,count);this.generation++;this.steps=0;this.uploadCount++;this.lastUploadBytes=this.capacity*4*4*3;return true;
  }
  step(options={}){
   if(this.destroyed||!this.count||this.gl.isContextLost?.())return false;
@@ -200,7 +206,7 @@ export class WebGL2ResidentRuntime{
   try{gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);if(clear){gl.clearColor(5/255,9/255,12/255,1);gl.clear(gl.COLOR_BUFFER_BIT)}gl.useProgram(this.drawProgram);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.state.readTexture);gl.uniform1i(this.drawLoc.uState,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.meta);gl.uniform1i(this.drawLoc.uMeta,1);gl.uniform1i(this.drawLoc.uWidth,this.width);gl.uniform2f(this.drawLoc.uResolution,resolution[0],resolution[1]);gl.uniform4f(this.drawLoc.uCamera,camera[0],camera[1],camera[2],camera[3]);gl.uniform1f(this.drawLoc.uPixelRatio,pixelRatio);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.DEPTH_TEST);gl.drawArrays(gl.POINTS,0,this.count);this.renderDispatches++;return true}
   finally{gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,prev0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,prev1);if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive)}
  }
- getDiagnostics(){return Object.freeze({backend:'webgl2-resident-fragment',capacity:this.capacity,activeCount:this.count,generation:this.generation,steps:this.steps,broadphase:'gpu-all-pairs-mask',broadphaseDispatches:this.broadphaseDispatches,renderPath:'gpu-state-texture-vertex-fetch',renderDispatches:this.renderDispatches,readbackBytes:0,destroyed:this.destroyed,contextLost:!!this.gl.isContextLost?.()})}
+ getDiagnostics(){return Object.freeze({backend:'webgl2-resident-fragment',capacity:this.capacity,activeCount:this.count,generation:this.generation,steps:this.steps,broadphase:'gpu-all-pairs-mask-r8',pairMaskBytes:this.capacity*this.capacity,stateBytes:this.capacity*2*4*4,metadataBytes:this.capacity*4*4,gpuAllocationBytes:this.capacity*this.capacity+this.capacity*48,broadphaseDispatches:this.broadphaseDispatches,renderPath:'gpu-state-texture-vertex-fetch',renderDispatches:this.renderDispatches,uploadCount:this.uploadCount,lastUploadBytes:this.lastUploadBytes,readbackBytes:0,destroyed:this.destroyed,contextLost:!!this.gl.isContextLost?.()})}
  destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){this.readback?.destroy();this.state?.destroy();for(const t of [this.meta,this.pairs])if(t)gl.deleteTexture(t);if(this.pairFbo)gl.deleteFramebuffer(this.pairFbo);for(const p of [this.broadProgram,this.physicsProgram,this.drawProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}this.membership.length=0;this.pendingEntities=null;this.readback=null;this.count=0;this.meta=this.pairs=this.pairFbo=this.vao=this.broadProgram=this.physicsProgram=this.drawProgram=null}
 }
 export {MAX_PARTICLES, BROADPHASE, PHYSICS, DRAW_VERTEX};
