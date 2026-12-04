@@ -25,6 +25,10 @@ Without this query parameter, the existing runtime and CPU/transform-feedback pa
 - The resident backend currently covers electrostatics, nuclear attraction, collisions, integration, damping and boundaries. It does not yet migrate all interaction rules or biology to GPU.
 - The fallback path is intentionally retained. A successful desktop mock/CI run is not proof that the Adreno 710 compiles these shaders or sustains the target particle count.
 
+## On-device profiler
+
+A standalone browser benchmark is included at [`gpu-profiler.html`](../../gpu-profiler.html). Open it in Chrome on the Android target, start with 256 or 512 particles, then increase the count gradually. It runs the same resident runtime class, records renderer details, CPU frame time, WebGL errors and asynchronous GPU timer-query timings for broadphase, physics and rendering, and exports a JSON report. Keep the tab foregrounded during the run. A 5,600-particle benchmark allocates a large quadratic mask and may cause severe stalls or context loss on mobile hardware.
+
 ## Validation required on device
 
 Open the page with `?gpu=resident`, confirm the debug log reports `Resident GPU backend enabled`, and inspect the periodic `Resident GPU runtime metrics`. Capture renderer/version, active count, broadphase/physics frame time, FPS, memory pressure and any WebGL errors. Compare the same deterministic seed and parameters against the existing backend. The GPU mode should remain opt-in until this real-device comparison is complete.
