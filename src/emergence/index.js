@@ -14,3 +14,4 @@ export {GeneRegulatoryEngine} from './genetics.js';
 export {WebGL2StatePingPong} from './webgl2-state.js';
 export {WebGL2ParticleStatePass} from './webgl2-state-pass.js';
 export {WebGL2StateReadback} from './webgl2-state-readback.js';
+export {WebGL2ResidentRuntime, MAX_PARTICLES} from './webgl2-gpu-runtime.js';
