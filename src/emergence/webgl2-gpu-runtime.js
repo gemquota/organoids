@@ -169,7 +169,7 @@ export class WebGL2ResidentRuntime{
   this.membership=[];this.readback=null;this.pendingEntities=null;this.lastSyncFrame=0;
   this.stateUpload=new Float32Array(capacity*4);this.metaUpload=new Float32Array(capacity*4);this.renderUpload=new Float32Array(capacity*4);
   this.uploadCount=0;this.lastUploadBytes=0;this.metadataUploadCount=0;this.lastMetadataUploadBytes=0;this.renderMetadataUploadCount=0;this.lastRenderMetadataUploadBytes=0;
-  this.timerExt=gl.getExtension('EXT_disjoint_timer_query_webgl2');this.timerPending=[];this.timerActive=null;this.gpuTimings={broadphase:{lastMs:0,averageMs:0,maxMs:0,samples:0},physics:{lastMs:0,averageMs:0,maxMs:0,samples:0},render:{lastMs:0,averageMs:0,maxMs:0,samples:0}};
+  this.timerExt=gl.getExtension('EXT_disjoint_timer_query_webgl2');this.timerPending=[];this.timerActive=null;this.gpuTimings={broadphase:{lastMs:0,averageMs:0,maxMs:0,samples:0},physics:{lastMs:0,averageMs:0,maxMs:0,samples:0},thermal:{lastMs:0,averageMs:0,maxMs:0,samples:0},render:{lastMs:0,averageMs:0,maxMs:0,samples:0}};
   this.state=null;this.meta=null;this.renderMeta=null;this.thermal=null;this.thermalSnapshot=null;this.thermalEntities=null;this.thermalGeneration=0;this.lastThermalDispatch=false;this.thermalDispatches=0;this.pairs=null;this.pairFbo=null;this.spatialIndex=null;this.maxMass=1;this.vao=null;
   this.broadProgram=null;this.physicsProgram=null;this.drawProgram=null;this.readback=null;
   try{
@@ -251,7 +251,7 @@ export class WebGL2ResidentRuntime{
      const uploaded=this.thermal.uploadEnergy(options.energyData,n);
      if(!uploaded){this.thermal.destroy();this.thermal=null;this.thermalSnapshot=null;this.thermalEntities=null}
      else{
-      const thermalResult=this.thermal.step({state:this.state.readTexture,meta:this.meta,sorted:this.spatialIndex.getSortedTexture(),count:n,width:w,sortCapacity:this.spatialIndex.sortCapacity,gridWidth:gridInfo.gridWidth,gridHeight:gridInfo.gridHeight,cellSize,radius:Math.max(.001,Number(options.thermalRadius)||1),conductance:Number(options.thermalConductance),dt:Number(options.thermalDt)});
+      const thermalTimer=this._beginTimer('thermal');const thermalResult=this.thermal.step({state:this.state.readTexture,meta:this.meta,sorted:this.spatialIndex.getSortedTexture(),count:n,width:w,sortCapacity:this.spatialIndex.sortCapacity,gridWidth:gridInfo.gridWidth,gridHeight:gridInfo.gridHeight,cellSize,radius:Math.max(.001,Number(options.thermalRadius)||1),conductance:Number(options.thermalConductance),dt:Number(options.thermalDt)});
       if(!thermalResult){this.thermal.destroy();this.thermal=null;this.thermalSnapshot=null;this.thermalEntities=null}
       else{
        const token=this.thermal.requestEnergyReadback();
