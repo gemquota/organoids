@@ -337,7 +337,8 @@ test('GPU metabolism constructor rolls back partially allocated resources on set
  const {readFileSync}=await import('node:fs');
  const source=readFileSync(new URL('../src/emergence/webgl2-metabolism.js',import.meta.url),'utf8');
  assert.match(source,/catch\(error\)\{this\.destroy\(\);throw error\}/);
- assert.match(source,/destroy\(\)\{if\(this\.destroyed\)return/);\n assert.match(source,/if\(this\.vertexShader\)gl\.deleteShader/);
+ assert.match(source,/destroy\(\)\{if\(this\.destroyed\)return/);
+ assert.match(source,/if\(this\.vertexShader\)gl\.deleteShader/);
 });
 
 test('GPU nutrient transport constructor rolls back partially allocated resources on setup failure',async()=>{
