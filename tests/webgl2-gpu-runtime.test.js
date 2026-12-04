@@ -146,3 +146,9 @@ test('grid physics replaces all-pairs scans with sorted cell-range lookup',()=>{
  assert.match(shader,/int candidate=0;candidate<uCount;candidate\+\+/);
  assert.doesNotMatch(shader,/uPairs/);
 });
+
+
+test('GPU merge index factory instantiates the merge implementation',()=>{
+ assert.match(WebGL2MergeSpatialIndex.create.toString(),/new WebGL2MergeSpatialIndex/);
+ assert.match(WebGL2MergeSpatialIndex.prototype.getDiagnostics.toString(),/Math\.log2\(this\.sortCapacity\)/);
+});
