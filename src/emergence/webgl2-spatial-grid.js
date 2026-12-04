@@ -103,7 +103,7 @@ uniform float uCellSize;`;
    int cx=baseX+ox;if(cx<0||cx>=uGridWidth)continue;
    int cellKey=cy*uGridWidth+cx,lo=0,hi=uSortCapacity;
    for(int search=0;search<13;search++){if(lo<hi){int mid=(lo+hi)/2;float key=texelFetch(uSorted,ivec2(mid,0),0).r;if(key<float(cellKey))lo=mid+1;else hi=mid;}}
-   for(int candidate=0;candidate<6144;candidate++){
+   for(int candidate=0;candidate<uCount;candidate++){
     int slot=lo+candidate;if(slot>=uSortCapacity)break;
     vec4 entry=texelFetch(uSorted,ivec2(slot,0),0);if(entry.r!=float(cellKey))break;
     int j=int(entry.g);if(j==i)continue;
