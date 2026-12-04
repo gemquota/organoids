@@ -19,7 +19,7 @@ out float outPair;
 void main(){
  ivec2 pair=ivec2(gl_FragCoord.xy);
  int i=pair.y,j=pair.x;
- if(i>=uCount||j>=uCount||i==j){outPair=0.;return;}
+ if(i>=uCount||j>=uCount||i==j||j<i){outPair=0.;return;}
  vec4 a=texelFetch(uState,ivec2(i%uWidth,i/uWidth),0);
  vec4 b=texelFetch(uState,ivec2(j%uWidth,j/uWidth),0);
  vec4 ma=texelFetch(uMeta,ivec2(i%uWidth,i/uWidth),0);
@@ -62,7 +62,7 @@ void main(){
  vec2 pos=s.xy,vel=s.zw,acc=vec2(0.),dp=vec2(0.),dv=vec2(0.);
  for(int j=0;j<6144;j++){
   if(j>=uCount)break;
-  if(j==i||texelFetch(uPairs,ivec2(j,i),0).r<.5)continue;
+  if(j==i||texelFetch(uPairs,ivec2(max(j,i),min(j,i)),0).r<.5)continue;
   ivec2 q=ivec2(j%uWidth,j/uWidth);
   vec4 o=texelFetch(uState,q,0),om=texelFetch(uMeta,q,0);
   vec2 delta=o.xy-pos;float d2=dot(delta,delta);if(d2<1e-8)continue;
