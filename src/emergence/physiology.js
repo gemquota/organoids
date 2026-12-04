@@ -36,10 +36,11 @@ export const methods={
         const key='substrate',available=this.energy.quantity(nutrient,key);if(available<=0)continue;
         const channels=membrane.properties.channels||{},channel=channels[key];if(channel===false||channel?.enabled===false)continue;
         const selectivity=membrane.properties.selectivity;if(Array.isArray(selectivity)&&!selectivity.includes(key))continue;
-        const conductance=clamp(finite(typeof channel==='number'?channel:channel?.conductance,1)),permeability=clamp(finite(membrane.properties.permeability));
+        const conductance=clamp(finite(typeof channel==='number'?channel:channel?.conductance,1)),permeability=clamp(finite(membrane.properties.permeability)),volumeFrom=Math.max(.001,finite(nutrient.properties.volume,1)),volumeTo=Math.max(.001,finite(cell.properties.volume,1)),target=this.energy.quantity(cell,key),gradient=available/volumeFrom-target/volumeTo;
+        if(gradient<=0||permeability<=0||conductance<=0)continue;
         let root=this.store.get(membrane.parent);while(root?.parent)root=this.store.get(root.parent);const inside=new Set(root?[root.id,...this.store.descendants(root.id)]:[]);
         if(root&&inside.has(nutrient.id)===inside.has(cell.id))continue;
-        candidates.push({membrane,from:nutrient,to:cell,key,available,target:this.energy.quantity(cell,key),volumeFrom:Math.max(.001,finite(nutrient.properties.volume,1)),volumeTo:Math.max(.001,finite(cell.properties.volume,1)),requested:uptakeAmount,permeability,conductance,enabled:permeability>0&&conductance>0});
+        candidates.push({membrane,from:nutrient,to:cell,key,available,target,volumeFrom,volumeTo,requested:uptakeAmount,permeability,conductance,enabled:true});
         break;
       }
     }
