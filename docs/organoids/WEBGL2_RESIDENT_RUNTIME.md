@@ -27,7 +27,7 @@ Without this query parameter, the existing runtime and CPU/transform-feedback pa
 
 ## On-device profiler
 
-A standalone browser benchmark is included at [`gpu-profiler.html`](../../gpu-profiler.html). Open it in Chrome on the Android target, start with 256 or 512 particles, then increase the count gradually. It runs the same resident runtime class, records renderer details, CPU frame time, WebGL errors and asynchronous GPU timer-query timings for broadphase, physics and rendering, and exports a JSON report. Keep the tab foregrounded during the run. A 5,600-particle benchmark allocates a large quadratic mask and may cause severe stalls or context loss on mobile hardware.
+A standalone browser benchmark is included at [`gpu-profiler.html`](../../gpu-profiler.html). Open it in Chrome on the Android target, start with 256 or 512 particles, then increase the count gradually. It runs the same resident runtime class, records renderer details, CPU frame time, WebGL errors and asynchronous GPU timer-query timings for broadphase, physics and rendering, and exports a JSON report. It also compares a 32-particle GPU step against a deterministic CPU reference using asynchronous readback, reporting maximum and mean absolute error against a 0.02 tolerance. Keep the tab foregrounded during the run. A 5,600-particle benchmark allocates a large quadratic mask and may cause severe stalls or context loss on mobile hardware.
 
 ## Validation required on device
 
