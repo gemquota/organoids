@@ -199,7 +199,7 @@ test('GPU thermal migration uses conservative two-pass outgoing demand scaling',
  assert.match(source,/thermalBody\(true\)/);
  assert.match(source,/thermalBody\(false\)/);
  assert.match(source,/demand\+=pairRequest/);
- assert.match(source,/Math\.min\(1\.,energyAt\(hot\)\/demand\)/);
+ assert.match(source,/min\(1\.,energyAt\(hot\)\/demand\)/);
  assert.match(source,/deltaEnergy\+=hot==i\?-amount:amount/);
  assert.match(source,/webgl2-two-pass-conservative-thermal/);
  assert.match(source,/uploadEnergy\(data,count\)/);
