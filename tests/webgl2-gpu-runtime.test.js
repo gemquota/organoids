@@ -255,7 +255,8 @@ test('GPU thermal reconciliation uses the audited energy transfer callback',()=>
 test('GPU metabolism reference consumes bounded substrate and reports waste',()=>{
  const input=new Float32Array([.2,.1,.75,1,.05,.1,.5,1,.4,.2,.8,0]);
  const out=metabolicReference(input,3);
- const expected=[.1,.1,.025,1,0,.05,.05,1,.4,0,0,1];\n for(let i=0;i<expected.length;i++)assert.ok(Math.abs(out[i]-expected[i])<1e-6);
+ const expected=[.1,.1,.025,1,0,.05,.05,1,.4,0,0,1];
+ for(let i=0;i<expected.length;i++)assert.ok(Math.abs(out[i]-expected[i])<1e-6);
 });
 
 test('GPU metabolism pass uses fragment compute and asynchronous fenced readback',()=>{
