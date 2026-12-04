@@ -28,6 +28,7 @@ export class WebGL2StatePingPong {
     this.readIndex = 0;
     this.generation = 1;
     this.passCount = 0;
+    this.writeBound = false;
     this.destroyed = false;
     this.textures = [];
     this.framebuffers = [];
@@ -75,16 +76,41 @@ export class WebGL2StatePingPong {
     return this.framebuffers[1 - this.readIndex] || null;
   }
 
+  bindRead(unit = 0) {
+    if (this.destroyed || (typeof this.gl.isContextLost === 'function' && this.gl.isContextLost())) return false;
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, this.readTexture);
+    return true;
+  }
+
+  uploadInitialState(data) {
+    if (this.destroyed || !(data instanceof Float32Array) || data.length !== this.capacity * 4) return false;
+    const gl = this.gl;
+    if (typeof gl.isContextLost === 'function' && gl.isContextLost()) return false;
+    for (const texture of this.textures) {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.width, this.height, gl.RGBA, gl.FLOAT, data);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    this.readIndex = 0;
+    this.passCount = 0;
+    this.writeBound = false;
+    return true;
+  }
+
   bindWrite() {
-    if (this.destroyed) return false;
+    if (this.destroyed || (typeof this.gl.isContextLost === 'function' && this.gl.isContextLost())) return false;
     this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, this.writeFramebuffer);
     this.gl.viewport(0, 0, this.width, this.height);
+    this.writeBound = true;
     return true;
   }
 
   swap() {
-    if (this.destroyed) return false;
+    if (this.destroyed || !this.writeBound) return false;
     this.readIndex = 1 - this.readIndex;
+    this.writeBound = false;
     this.passCount++;
     return true;
   }
@@ -100,6 +126,7 @@ export class WebGL2StatePingPong {
     gl.bindFramebuffer(gl.FRAMEBUFFER, previous);
     this.readIndex = 0;
     this.passCount = 0;
+    this.writeBound = false;
     return true;
   }
 
@@ -112,6 +139,8 @@ export class WebGL2StatePingPong {
       bytes: this.capacity * 2 * 4 * Float32Array.BYTES_PER_ELEMENT,
       generation: this.generation,
       passCount: this.passCount,
+      writeBound: this.writeBound,
+      contextLost: typeof this.gl.isContextLost === 'function' ? this.gl.isContextLost() : false,
       readIndex: this.readIndex,
       destroyed: this.destroyed
     });
@@ -129,5 +158,6 @@ export class WebGL2StatePingPong {
     this.height = 0;
     this.capacity = 0;
     this.readIndex = 0;
+    this.writeBound = false;
   }
 }
