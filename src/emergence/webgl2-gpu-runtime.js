@@ -280,7 +280,7 @@ export class WebGL2ResidentRuntime{
  }
  dispatchMetabolism(data,entities){
   if(this.destroyed||!this.metabolism||!Array.isArray(entities)||!(data instanceof Float32Array)||data.length<entities.length*4||entities.length!==this.count||this.metabolism.pending)return null;
-  const token=this.metabolism.dispatch(data,entities.length);if(token===null)return null;
+  const token=this.metabolism.dispatch(data,entities.length);if(token===null){this.metabolism.destroy();this.metabolism=null;this.metabolismOwners=null;this.metabolismEfficiency=null;return null}
   this.metabolismOwners=entities.slice();this.metabolismEfficiency=new Float32Array(entities.length);for(let i=0;i<entities.length;i++)this.metabolismEfficiency[i]=data[i*4+2];this.metabolismDispatches++;return token;
  }
  syncMetabolism(metabolize){
