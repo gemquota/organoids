@@ -19,7 +19,7 @@ Without this query parameter, the existing runtime and CPU/transform-feedback pa
 
 ## Important limits
 
-- The all-pairs mask is exact but O(N²): at 5,600 particles it evaluates about 31.4 million ordered pairs per broadphase dispatch. The R8 mask is approximately 31.4 MB at that active count. This is a correctness-first GPU broadphase, not yet a spatially sublinear grid/hash implementation. Benchmark it on the target Adreno before treating it as a performance win.
+- The all-pairs mask is exact but O(N²): at 5,600 particles it allocates a 31.4 MB mask and currently evaluates one triangle of the pair matrix (about 15.7 million unique candidate pairs). Physics still scans the full particle index range and performs O(N²) mask lookups. The R8 mask is approximately 31.4 MB at that active count. This is a correctness-first GPU broadphase, not yet a spatially sublinear grid/hash implementation. Benchmark it on the target Adreno before treating it as a performance win.
 - Chemistry, fields, topology, entity ownership, lifecycle, assembly and most non-electrostatic interaction rules remain CPU-side.
 - CPU systems see the latest completed checkpoint, not same-frame GPU state. Topology changes rebuild the dense slot map from the CPU mirror; this is safe but can discard GPU-only motion since the last checkpoint.
 - The resident backend currently covers electrostatics, nuclear attraction, collisions, integration, damping and boundaries. It does not yet migrate all interaction rules or biology to GPU.
