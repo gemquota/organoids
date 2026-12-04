@@ -27,6 +27,8 @@ export class WebGL2StateReadback {
     this.gl = gl;
     this.state = state;
     this.capacity = state.capacity;
+    this.width = state.width;
+    this.height = state.height;
     this.byteLength = this.capacity * 4 * Float32Array.BYTES_PER_ELEMENT;
     this.buffer = gl.createBuffer();
     if (!this.buffer) throw new Error('Unable to allocate pixel-pack buffer');
@@ -52,7 +54,8 @@ export class WebGL2StateReadback {
 
   request() {
     if (this.destroyed || this.pending || this.state.destroyed ||
-        this.state.capacity !== this.capacity || this.gl.isContextLost()) return null;
+        this.state.capacity !== this.capacity || this.state.width !== this.width ||
+        this.state.height !== this.height || this.gl.isContextLost()) return null;
     const gl = this.gl;
     const framebuffer = this.state.readFramebuffer;
     if (!framebuffer) return null;
@@ -105,7 +108,7 @@ export class WebGL2StateReadback {
     const result = gl.clientWaitSync(pending.sync, 0, 0);
     if (result === gl.TIMEOUT_EXPIRED) return {status: 'pending', token: pending.token};
     if (result !== gl.ALREADY_SIGNALED && result !== gl.CONDITION_SATISFIED) {
-      this._discard(false);
+      this._discard(gl.isContextLost());
       this.failedCount++;
       return {status: 'failed', token: pending.token};
     }
@@ -138,7 +141,7 @@ export class WebGL2StateReadback {
 
   cancel() {
     if (!this.pending) return false;
-    this._discard(false);
+    this._discard(this.gl.isContextLost());
     this.cancelledCount++;
     return true;
   }
@@ -172,6 +175,8 @@ export class WebGL2StateReadback {
     if (this.buffer && !this.gl.isContextLost()) this.gl.deleteBuffer(this.buffer);
     this.buffer = null;
     this.capacity = 0;
+    this.width = 0;
+    this.height = 0;
     this.byteLength = 0;
   }
 }
