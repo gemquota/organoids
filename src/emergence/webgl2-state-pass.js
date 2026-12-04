@@ -183,6 +183,9 @@ export class WebGL2ParticleStatePass {
     const previousViewport = gl.getParameter(gl.VIEWPORT);
     const previousActiveTexture = gl.getParameter(gl.ACTIVE_TEXTURE);
     const previousTextures = [];
+    const previousBlend = gl.isEnabled(gl.BLEND);
+    const previousDepth = gl.isEnabled(gl.DEPTH_TEST);
+    const previousScissor = gl.isEnabled(gl.SCISSOR_TEST);
     for (let unit = 0; unit < 4; unit++) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       previousTextures.push(gl.getParameter(gl.TEXTURE_BINDING_2D));
@@ -237,6 +240,9 @@ export class WebGL2ParticleStatePass {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, previousTextures[unit]);
       }
+      if (previousBlend) gl.enable(gl.BLEND); else gl.disable(gl.BLEND);
+      if (previousDepth) gl.enable(gl.DEPTH_TEST); else gl.disable(gl.DEPTH_TEST);
+      if (previousScissor) gl.enable(gl.SCISSOR_TEST); else gl.disable(gl.SCISSOR_TEST);
       gl.bindVertexArray(previousVao);
       gl.useProgram(previousProgram);
       gl.activeTexture(previousActiveTexture);
