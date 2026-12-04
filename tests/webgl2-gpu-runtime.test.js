@@ -62,3 +62,16 @@ test('resident physics owns velocity integration, damping and world boundaries',
 test('GPU broadphase uses a compact single-channel render target',()=>{
  assert.match(BROADPHASE,/out float outPair/);
 });
+
+
+test('resident runtime exposes asynchronous per-stage GPU timer instrumentation',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js',import.meta.url),'utf8');
+ assert.match(source,/EXT_disjoint_timer_query_webgl2/);
+ assert.match(source,/_beginTimer\('broadphase'\)/);
+ assert.match(source,/_beginTimer\('physics'\)/);
+ assert.match(source,/_beginTimer\('render'\)/);
+ assert.match(source,/QUERY_RESULT_AVAILABLE/);
+ assert.match(source,/GPU_DISJOINT_EXT/);
+ assert.match(source,/gpuTimings/);
+});
