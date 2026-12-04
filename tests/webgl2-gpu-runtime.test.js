@@ -163,4 +163,5 @@ test('resident metadata can be refreshed without reuploading GPU position state'
  const page=readFileSync(new URL('../accretion.html',import.meta.url),'utf8');
  assert.match(page,/syncResidentMetadata\(residentEntities\)/);
  assert.match(page,/gpuResidentMetadata=data/);
+ assert.match(page,/Number\(p\.heatCapacity\)/);
 });
