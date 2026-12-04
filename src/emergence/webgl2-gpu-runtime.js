@@ -1,7 +1,7 @@
 import {WebGL2StatePingPong} from './webgl2-state.js';
 import {WebGL2StateReadback} from './webgl2-state-readback.js';
 
-const MAX_PARTICLES = 2048;
+const MAX_PARTICLES = 6144;
 const VERTEX = `#version 300 es
 precision highp float;
 void main(){vec2 p=gl_VertexID==0?vec2(-1.,-1.):(gl_VertexID==1?vec2(3.,-1.):vec2(-1.,3.));gl_Position=vec4(p,0.,1.);}`;
@@ -15,11 +15,11 @@ uniform int uCount;
 uniform float uElectroRadius;
 uniform float uNuclearRadius;
 uniform float uCollisionRadius;
-out vec4 outPair;
+out float outPair;
 void main(){
  ivec2 pair=ivec2(gl_FragCoord.xy);
  int i=pair.y,j=pair.x;
- if(i>=uCount||j>=uCount||i==j){outPair=vec4(0.);return;}
+ if(i>=uCount||j>=uCount||i==j){outPair=0.;return;}
  vec4 a=texelFetch(uState,ivec2(i%uWidth,i/uWidth),0);
  vec4 b=texelFetch(uState,ivec2(j%uWidth,j/uWidth),0);
  vec4 ma=texelFetch(uMeta,ivec2(i%uWidth,i/uWidth),0);
@@ -29,7 +29,7 @@ void main(){
  float nuclearPair=ma.z>.5&&mb.z>.5&&d2<=uNuclearRadius*uNuclearRadius?1.:0.;
  float target=uCollisionRadius*(sqrt(max(.01,ma.y))+sqrt(max(.01,mb.y)));
  float collisionPair=uCollisionRadius>0.&&d2<target*target?1.:0.;
- outPair=vec4(max(chargePair,max(nuclearPair,collisionPair)),0.,0.,1.);
+ outPair=max(chargePair,max(nuclearPair,collisionPair));
 }`;
 const PHYSICS = `#version 300 es
 precision highp float;
@@ -57,7 +57,7 @@ void main(){
  if(i>=uCount){outState=vec4(0.);return;}
  vec4 s=texelFetch(uState,coord,0),m=texelFetch(uMeta,coord,0);
  vec2 pos=s.xy,vel=s.zw,acc=vec2(0.),dp=vec2(0.),dv=vec2(0.);
- for(int j=0;j<2048;j++){
+ for(int j=0;j<6144;j++){
   if(j>=uCount)break;
   if(j==i||texelFetch(uPairs,ivec2(j,i),0).r<.5)continue;
   ivec2 q=ivec2(j%uWidth,j/uWidth);
@@ -124,6 +124,10 @@ function texture(gl,w,h,format=gl.RGBA32F,channel=gl.RGBA){
  const t=gl.createTexture();if(!t)throw Error('GPU runtime texture allocation failed');
  gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,format,w,h,0,channel,gl.FLOAT,null);return t;
 }
+function maskTexture(gl,w,h){
+ const t=gl.createTexture();if(!t)throw Error('GPU broadphase mask allocation failed');
+ gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,w,h,0,gl.RED,gl.UNSIGNED_BYTE,null);return t;
+}
 function uniforms(gl,p,names){return Object.fromEntries(names.map(n=>[n,gl.getUniformLocation(p,n)]))}
 const PHYSICS_UNIFORMS=['uState','uMeta','uPairs','uWidth','uCount','uDt','uElectroRadius','uNuclearRadius','uStrength','uSoftening','uMaxAcceleration','uNuclearStrength','uNuclearRange','uNuclearMaxForce','uCollisionRadius','uRestitution','uMaxCorrection'];
 const BROAD_UNIFORMS=['uState','uMeta','uWidth','uCount','uElectroRadius','uNuclearRadius','uCollisionRadius'];
@@ -138,7 +142,7 @@ export class WebGL2ResidentRuntime{
  constructor(gl,capacity){
   this.gl=gl;this.capacity=capacity;this.width=capacity;this.height=1;this.count=0;this.destroyed=false;this.generation=1;this.steps=0;this.broadphaseDispatches=0;this.renderDispatches=0;this.membership=[];this.readback= null;this.pendingEntities=null;this.lastSyncFrame=0;
   this.state=WebGL2StatePingPong.create(gl,capacity,1);if(!this.state)throw Error('RGBA32F ping-pong unavailable');
-  this.meta=texture(gl,capacity,1);this.pairs=texture(gl,capacity,capacity);this.pairFbo=gl.createFramebuffer();if(!this.pairFbo)throw Error('Broadphase framebuffer allocation failed');
+  this.meta=texture(gl,capacity,1);this.pairs=maskTexture(gl,capacity,capacity);this.pairFbo=gl.createFramebuffer();if(!this.pairFbo)throw Error('Broadphase framebuffer allocation failed');
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.pairFbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.pairs,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0]);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('GPU broadphase framebuffer incomplete');
   this.vao=gl.createVertexArray();this.broadProgram=program(gl,VERTEX,BROADPHASE);this.physicsProgram=program(gl,VERTEX,PHYSICS);this.drawProgram=program(gl,DRAW_VERTEX,DRAW_FRAGMENT);
   this.broadLoc=uniforms(gl,this.broadProgram,BROAD_UNIFORMS);this.physicsLoc=uniforms(gl,this.physicsProgram,PHYSICS_UNIFORMS);this.drawLoc=uniforms(gl,this.drawProgram,['uState','uMeta','uWidth','uResolution','uCamera','uPixelRatio']);
