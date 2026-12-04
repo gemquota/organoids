@@ -21,3 +21,5 @@ export {WebGL2MergeSpatialIndex,buildGridPhysicsShader} from './webgl2-spatial-g
 export {WebGL2ThermalPass,conservativeThermalReference} from './webgl2-thermal.js';
 
 export {WebGL2MetabolismPass,metabolicReference} from './webgl2-metabolism.js';
+
+export {WebGL2TransportPass,transportReference} from './webgl2-transport.js';
