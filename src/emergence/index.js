@@ -16,3 +16,4 @@ export {WebGL2ParticleStatePass} from './webgl2-state-pass.js';
 export {WebGL2StateReadback} from './webgl2-state-readback.js';
 export {WebGL2ResidentRuntime, MAX_PARTICLES} from './webgl2-gpu-runtime.js';
 export {stepResidentReference} from './webgl2-gpu-reference.js';
+export {WebGL2BitonicSpatialIndex} from './webgl2-spatial-grid.js';
