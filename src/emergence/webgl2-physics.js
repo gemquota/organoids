@@ -697,6 +697,20 @@ export class WebGL2ParticlePhysics {
     this.gpuResourceBytes = 0;
     this.slotEntities.length = 0;
     this.particleScratch.length = 0;
+    this.candidateScratch.length = 0;
     this.indexByEntity.clear();
+    this.stateData = new Float32Array(0);
+    this.metaData = new Float32Array(0);
+    this.neighbourData = new Float32Array(0);
+    this.neighbourCountData = new Float32Array(0);
+    this.metadataSignatureData = new Float32Array(0);
+    this.indices = new Float32Array(0);
+    this.outputData = new Float32Array(0);
+    this.stateUploadView = null;
+    this.metaUploadView = null;
+    this.neighbourUploadView = null;
+    this.neighbourCountUploadView = null;
+    this.lastActiveCount = 0;
+    this.lastNeighbourCount = 0;
   }
 }
