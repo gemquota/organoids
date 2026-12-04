@@ -190,13 +190,13 @@ export class WebGL2ResidentRuntime{
  }
  step(options={}){
   if(this.destroyed||!this.count||this.gl.isContextLost?.())return false;
-  const gl=this.gl,w=this.width,n=this.count,prevFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),prevVp=gl.getParameter(gl.VIEWPORT),prevProgram=gl.getParameter(gl.CURRENT_PROGRAM),prevVao=gl.getParameter(gl.VERTEX_ARRAY_BINDING),prevActive=gl.getParameter(gl.ACTIVE_TEXTURE),prevBlend=gl.isEnabled(gl.BLEND),prevDepth=gl.isEnabled(gl.DEPTH_TEST);
+  const gl=this.gl,w=this.width,n=this.count,prevFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),prevVp=gl.getParameter(gl.VIEWPORT),prevProgram=gl.getParameter(gl.CURRENT_PROGRAM),prevVao=gl.getParameter(gl.VERTEX_ARRAY_BINDING),prevActive=gl.getParameter(gl.ACTIVE_TEXTURE),prevBlend=gl.isEnabled(gl.BLEND),prevDepth=gl.isEnabled(gl.DEPTH_TEST),prevScissor=gl.isEnabled(gl.SCISSOR_TEST);
   const bindings=[];for(let i=0;i<3;i++){gl.activeTexture(gl.TEXTURE0+i);bindings.push(gl.getParameter(gl.TEXTURE_BINDING_2D))}
   const bind=(p,loc,items)=>{gl.useProgram(p);for(const [unit,t,name]of items){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(loc[name],unit)}};
   const f=(loc,name,value)=>gl.uniform1f(loc[name],Number.isFinite(Number(value))?Number(value):0);
   const i=(loc,name,value)=>gl.uniform1i(loc[name],value);
   try{
-   gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(this.vao);
+   gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.disable(gl.SCISSOR_TEST);gl.bindVertexArray(this.vao);
    bind(this.broadProgram,this.broadLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta']]);i(this.broadLoc,'uWidth',w);i(this.broadLoc,'uCount',n);
    f(this.broadLoc,'uElectroRadius',options.electrostaticRadius);f(this.broadLoc,'uNuclearRadius',options.nuclearRadius);f(this.broadLoc,'uCollisionRadius',options.collisionRadius);
    gl.bindFramebuffer(gl.FRAMEBUFFER,this.pairFbo);gl.viewport(0,0,n,n);gl.drawArrays(gl.TRIANGLES,0,3);this.broadphaseDispatches++;
@@ -205,7 +205,7 @@ export class WebGL2ResidentRuntime{
    this.state.bindWrite();gl.viewport(0,0,w,1);gl.drawArrays(gl.TRIANGLES,0,3);gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);if(!this.state.swap())return false;this.steps++;return true;
   }finally{
    gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);for(let unit=0;unit<3;unit++){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,bindings[unit])}
-   if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive);
+   if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);if(prevScissor)gl.enable(gl.SCISSOR_TEST);else gl.disable(gl.SCISSOR_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive);
   }
  }
  syncEntities(entities,frame,interval=8){
