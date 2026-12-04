@@ -51,3 +51,14 @@ test('runtime constructor cleans partial allocations after a failed setup',async
  const source=readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js',import.meta.url),'utf8');
  assert.match(source,/catch\(error\)\{\s*this\.destroy\(\);\s*throw error;/);
 });
+
+test('resident physics owns velocity integration, damping and world boundaries',()=>{
+ assert.match(PHYSICS,/pos\+vel\*uDt/);
+ assert.match(PHYSICS,/uVelocityDamping/);
+ assert.match(PHYSICS,/uBoundaryBounce/);
+ assert.match(PHYSICS,/clamp\(nextPos,vec2\(0\.\),uWorldSize\)/);
+});
+
+test('GPU broadphase uses a compact single-channel render target',()=>{
+ assert.match(BROADPHASE,/out float outPair/);
+});
