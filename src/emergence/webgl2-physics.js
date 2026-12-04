@@ -414,6 +414,11 @@ export class WebGL2ParticlePhysics {
     if (!electrostaticsEnabled && !nuclearEnabled && collisionRadius === 0 && candidateRadius === 0) {
       this.lastActiveCount = 0;
       this.lastNeighbourCount = 0;
+      this.lastBroadphaseMs = 0;
+      this.lastUploadMs = 0;
+      this.lastGpuSubmitMs = 0;
+      this.lastReadbackMs = 0;
+      this.lastReadbackBytes = 0;
       this.lastUploadBytes = 0;
       this.lastNeighbourIndexUploadBytes = 0;
       return 0;
