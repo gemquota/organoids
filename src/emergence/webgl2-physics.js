@@ -584,7 +584,10 @@ export class WebGL2ParticlePhysics {
     try {
       gl.useProgram(this.program);
       const set1i = (name, value) => gl.uniform1i(this.locations[name], value);
-      const set1f = (name, value) => gl.uniform1f(this.locations[name], Number(value) || 0);
+      const set1f = (name, value) => {
+        const numeric = Number(value);
+        gl.uniform1f(this.locations[name], Number.isFinite(numeric) ? numeric : 0);
+      };
       for (const [unit, texture, name] of [
         [0, this.stateTexture, 'uState'],
         [1, this.metaTexture, 'uMeta'],
