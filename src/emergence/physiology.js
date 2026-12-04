@@ -16,7 +16,7 @@ export const methods={
         }
       }
       const available=this.energy.quantity(cell,'substrate');
-      if(available>0){const result=this.metabolize(cell.id,{substrate:'substrate',amount:Math.min(available,Math.max(0,finite(options.metabolismAmount,.03))),efficiency:clamp(finite(options.efficiency,.72))});metabolised+=result.consumed}
+      if(available>0&&!options.skipMetabolism){const result=this.metabolize(cell.id,{substrate:'substrate',amount:Math.min(available,Math.max(0,finite(options.metabolismAmount,.03))),efficiency:clamp(finite(options.efficiency,.72))});metabolised+=result.consumed}
       if(cell.energy>=Math.max(0,finite(options.growthCost,.0005))&&this.grow(cell.id,{biomass:Math.max(0,finite(options.growthAmount,.002)),energyCost:Math.max(0,finite(options.growthCost,.0005)),maturity:Math.max(.1,finite(options.maturity,1.5))}))grown++;
       const interval=Math.max(1,Math.floor(finite(options.reproductionInterval,1800)));
       if(this.lifecycle.stage(cell)==='mature'&&(options.forceReproduction||this.runtime.scheduler.tick>0&&this.runtime.scheduler.tick%interval===0)&&cell.energy>finite(options.reproductionCost,.01)) {
