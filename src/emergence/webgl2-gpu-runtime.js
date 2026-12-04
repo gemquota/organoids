@@ -3,6 +3,7 @@ import {WebGL2StateReadback} from './webgl2-state-readback.js';
 import {WebGL2MergeSpatialIndex,buildGridPhysicsShader} from './webgl2-spatial-grid.js';
 import {WebGL2ThermalPass} from './webgl2-thermal.js';
 import {WebGL2MetabolismPass} from './webgl2-metabolism.js';
+import {WebGL2TransportPass} from './webgl2-transport.js';
 
 const MAX_PARTICLES = 6144;
 const VERTEX = `#version 300 es
@@ -171,7 +172,7 @@ export class WebGL2ResidentRuntime{
   this.stateUpload=new Float32Array(capacity*4);this.metaUpload=new Float32Array(capacity*4);this.renderUpload=new Float32Array(capacity*4);
   this.uploadCount=0;this.lastUploadBytes=0;this.metadataUploadCount=0;this.lastMetadataUploadBytes=0;this.renderMetadataUploadCount=0;this.lastRenderMetadataUploadBytes=0;
   this.timerExt=gl.getExtension('EXT_disjoint_timer_query_webgl2');this.timerPending=[];this.timerActive=null;this.gpuTimings={broadphase:{lastMs:0,averageMs:0,maxMs:0,samples:0},physics:{lastMs:0,averageMs:0,maxMs:0,samples:0},thermal:{lastMs:0,averageMs:0,maxMs:0,samples:0},render:{lastMs:0,averageMs:0,maxMs:0,samples:0}};
-  this.state=null;this.meta=null;this.renderMeta=null;this.thermal=null;this.metabolism=null;this.metabolismOwners=null;this.metabolismEfficiency=null;this.metabolismDispatches=0;this.thermalSnapshot=null;this.thermalEntities=null;this.thermalGeneration=0;this.lastThermalDispatch=false;this.thermalDispatches=0;this.pairs=null;this.pairFbo=null;this.spatialIndex=null;this.maxMass=1;this.vao=null;
+  this.state=null;this.meta=null;this.renderMeta=null;this.thermal=null;this.metabolism=null;this.transport=null;this.transportOwners=null;this.transportDispatches=0;this.metabolismOwners=null;this.metabolismEfficiency=null;this.metabolismDispatches=0;this.thermalSnapshot=null;this.thermalEntities=null;this.thermalGeneration=0;this.lastThermalDispatch=false;this.thermalDispatches=0;this.pairs=null;this.pairFbo=null;this.spatialIndex=null;this.maxMass=1;this.vao=null;
   this.broadProgram=null;this.physicsProgram=null;this.drawProgram=null;this.readback=null;
   try{
    this.state=WebGL2StatePingPong.create(gl,capacity,1);
@@ -197,7 +198,7 @@ export class WebGL2ResidentRuntime{
    }
    this.vao=gl.createVertexArray();
    if(!this.vao)throw Error('GPU runtime vertex array allocation failed');
-   this.thermal=this.spatialIndex?WebGL2ThermalPass.create(gl,capacity):null;this.metabolism=WebGL2MetabolismPass.create(gl,capacity);
+   this.thermal=this.spatialIndex?WebGL2ThermalPass.create(gl,capacity):null;this.metabolism=WebGL2MetabolismPass.create(gl,capacity);this.transport=WebGL2TransportPass.create(gl,capacity);
    this.drawProgram=program(gl,DRAW_VERTEX,DRAW_FRAGMENT);
    this.drawLoc=uniforms(gl,this.drawProgram,['uState','uMeta','uRenderMeta','uWidth','uResolution','uCamera','uPixelRatio']);
    this.readback=WebGL2StateReadback.create(gl,this.state);
@@ -278,9 +279,26 @@ export class WebGL2ResidentRuntime{
    if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);if(prevScissor)gl.enable(gl.SCISSOR_TEST);else gl.disable(gl.SCISSOR_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive);
   }
  }
+ dispatchTransport(data,candidates){
+  if(this.destroyed||!this.transport||!Array.isArray(candidates)||!(data instanceof Float32Array)||data.length<candidates.length*8||candidates.length>this.capacity||this.transport.pending)return null;
+  const token=this.transport.dispatch(data,candidates.length);if(token===null){this.transport.destroy();this.transport=null;this.transportOwners=null;return null}
+  this.transportOwners=candidates.slice();this.transportDispatches++;return token;
+ }
+ syncTransport(transport){
+  if(this.destroyed||!this.transport)return{status:'unavailable'};
+  if(!this.transport.pending)return{status:'idle'};
+  const result=this.transport.poll();if(result.status==='failed'||result.status==='context-lost'){this.transport.destroy();this.transport=null;this.transportOwners=null;return result}
+  if(result.status!=='ready')return result;
+  const owners=this.transportOwners;this.transportOwners=null;if(!owners||owners.length!==result.count)return{status:'stale'};
+  if(typeof transport!=='function')return{status:'ready',owners,flux:result.flux};
+  let committed=0,total=0;
+  try{for(let i=0;i<owners.length;i++){const amount=result.flux[i];if(amount<=1e-10)continue;const actual=transport(owners[i],amount);if(actual>0){committed++;total+=actual}}}
+  catch(error){this.transport.destroy();this.transport=null;return{status:'failed',error:error.message,committed,total}}
+  return{status:'applied',committed,total,bytes:result.bytes};
+ }
  dispatchMetabolism(data,entities){
   if(this.destroyed||!this.metabolism||!Array.isArray(entities)||!(data instanceof Float32Array)||data.length<entities.length*4||entities.length!==this.count||this.metabolism.pending)return null;
-  const token=this.metabolism.dispatch(data,entities.length);if(token===null){this.metabolism.destroy();this.metabolism=null;this.metabolismOwners=null;this.metabolismEfficiency=null;return null}
+  const token=this.metabolism.dispatch(data,entities.length);if(token===null){this.metabolism.destroy();this.metabolism=null;this.transport=null;this.transportOwners=null;this.metabolismOwners=null;this.metabolismEfficiency=null;return null}
   this.metabolismOwners=entities.slice();this.metabolismEfficiency=new Float32Array(entities.length);for(let i=0;i<entities.length;i++)this.metabolismEfficiency[i]=data[i*4+2];this.metabolismDispatches++;return token;
  }
  syncMetabolism(metabolize){
@@ -336,7 +354,7 @@ export class WebGL2ResidentRuntime{
   finally{if(this.timerActive)this._endTimer(this.timerActive.query);gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);for(let unit=0;unit<3;unit++){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,bindings[unit])}if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);gl.blendFuncSeparate(...prevBlendFunc);gl.clearColor(...prevClearColor);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive)}
  }
  pollGpuTimings(){this._pollTimers();return this.getDiagnostics()}
- getDiagnostics(){return Object.freeze({backend:'webgl2-resident-fragment',metabolism:this.metabolism?.getDiagnostics()||null,metabolismAvailable:!!this.metabolism,metabolismDispatches:this.metabolismDispatches,thermal:this.thermal?.getDiagnostics()||null,thermalAvailable:!!this.thermal,thermalDispatches:this.thermalDispatches,spatialIndex:this.spatialIndex?.getDiagnostics()||null,gpuTimerQueries:!!this.timerExt,gpuTimerPending:this.timerPending.length,gpuTimings:Object.freeze(Object.fromEntries(Object.entries(this.gpuTimings).map(([k,v])=>[k,Object.freeze({...v})]))),capacity:this.capacity,activeCount:this.count,generation:this.generation,steps:this.steps,broadphase:this.spatialIndex?'gpu-merge-sorted-grid':'gpu-all-pairs-mask-r8',pairMaskBytes:this.pairs?this.capacity*this.capacity:0,stateBytes:this.capacity*2*4*4,metadataBytes:this.capacity*4*4,renderMetadataBytes:this.capacity*4*4,gpuAllocationBytes:(this.pairs?this.capacity*this.capacity:0)+this.capacity*64+(this.spatialIndex?this.spatialIndex.sortCapacity*32:0)+(this.thermal?.getDiagnostics().bytes||0)+(this.metabolism?.getDiagnostics().bytes||0),broadphaseDispatches:this.broadphaseDispatches,renderPath:'gpu-state-texture-vertex-fetch',renderDispatches:this.renderDispatches,uploadCount:this.uploadCount,lastUploadBytes:this.lastUploadBytes,metadataUploadCount:this.metadataUploadCount,lastMetadataUploadBytes:this.lastMetadataUploadBytes,renderMetadataUploadCount:this.renderMetadataUploadCount,lastRenderMetadataUploadBytes:this.lastRenderMetadataUploadBytes,readbackBytes:0,destroyed:this.destroyed,contextLost:!!this.gl.isContextLost?.()})}
- destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){this.readback?.destroy();this.thermal?.destroy();this.metabolism?.destroy();this.state?.destroy();this.spatialIndex?.destroy();for(const t of [this.meta,this.renderMeta,this.pairs])if(t)gl.deleteTexture(t);if(this.pairFbo)gl.deleteFramebuffer(this.pairFbo);for(const p of [this.broadProgram,this.physicsProgram,this.drawProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}if(!gl.isContextLost?.()){if(this.timerActive){try{gl.endQuery(this.timerExt.TIME_ELAPSED_EXT)}catch{}gl.deleteQuery(this.timerActive.query)}for(const item of this.timerPending)gl.deleteQuery(item.query)}this.timerActive=null;this.timerPending.length=0;this.membership.length=0;this.pendingEntities=null;this.readback=null;this.spatialIndex=null;this.thermal=null;this.metabolism=null;this.metabolismOwners=null;this.metabolismEfficiency=null;this.thermalSnapshot=null;this.thermalEntities=null;this.count=0;this.meta=this.renderMeta=this.pairs=this.pairFbo=this.vao=this.broadProgram=this.physicsProgram=this.drawProgram=null}
+ getDiagnostics(){return Object.freeze({backend:'webgl2-resident-fragment',transport:this.transport?.getDiagnostics()||null,transportAvailable:!!this.transport,transportDispatches:this.transportDispatches,metabolism:this.metabolism?.getDiagnostics()||null,metabolismAvailable:!!this.metabolism,metabolismDispatches:this.metabolismDispatches,thermal:this.thermal?.getDiagnostics()||null,thermalAvailable:!!this.thermal,thermalDispatches:this.thermalDispatches,spatialIndex:this.spatialIndex?.getDiagnostics()||null,gpuTimerQueries:!!this.timerExt,gpuTimerPending:this.timerPending.length,gpuTimings:Object.freeze(Object.fromEntries(Object.entries(this.gpuTimings).map(([k,v])=>[k,Object.freeze({...v})]))),capacity:this.capacity,activeCount:this.count,generation:this.generation,steps:this.steps,broadphase:this.spatialIndex?'gpu-merge-sorted-grid':'gpu-all-pairs-mask-r8',pairMaskBytes:this.pairs?this.capacity*this.capacity:0,stateBytes:this.capacity*2*4*4,metadataBytes:this.capacity*4*4,renderMetadataBytes:this.capacity*4*4,gpuAllocationBytes:(this.pairs?this.capacity*this.capacity:0)+this.capacity*64+(this.spatialIndex?this.spatialIndex.sortCapacity*32:0)+(this.thermal?.getDiagnostics().bytes||0)+(this.metabolism?.getDiagnostics().bytes||0)+(this.transport?.getDiagnostics().bytes||0),broadphaseDispatches:this.broadphaseDispatches,renderPath:'gpu-state-texture-vertex-fetch',renderDispatches:this.renderDispatches,uploadCount:this.uploadCount,lastUploadBytes:this.lastUploadBytes,metadataUploadCount:this.metadataUploadCount,lastMetadataUploadBytes:this.lastMetadataUploadBytes,renderMetadataUploadCount:this.renderMetadataUploadCount,lastRenderMetadataUploadBytes:this.lastRenderMetadataUploadBytes,readbackBytes:0,destroyed:this.destroyed,contextLost:!!this.gl.isContextLost?.()})}
+ destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){this.readback?.destroy();this.thermal?.destroy();this.metabolism?.destroy();this.transport?.destroy();this.state?.destroy();this.spatialIndex?.destroy();for(const t of [this.meta,this.renderMeta,this.pairs])if(t)gl.deleteTexture(t);if(this.pairFbo)gl.deleteFramebuffer(this.pairFbo);for(const p of [this.broadProgram,this.physicsProgram,this.drawProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}if(!gl.isContextLost?.()){if(this.timerActive){try{gl.endQuery(this.timerExt.TIME_ELAPSED_EXT)}catch{}gl.deleteQuery(this.timerActive.query)}for(const item of this.timerPending)gl.deleteQuery(item.query)}this.timerActive=null;this.timerPending.length=0;this.membership.length=0;this.pendingEntities=null;this.readback=null;this.spatialIndex=null;this.thermal=null;this.metabolism=null;this.metabolismOwners=null;this.metabolismEfficiency=null;this.thermalSnapshot=null;this.thermalEntities=null;this.count=0;this.meta=this.renderMeta=this.pairs=this.pairFbo=this.vao=this.broadProgram=this.physicsProgram=this.drawProgram=null}
 }
 export {MAX_PARTICLES, BROADPHASE, PHYSICS, DRAW_VERTEX};
