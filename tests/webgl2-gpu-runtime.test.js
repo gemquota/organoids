@@ -125,7 +125,7 @@ test('GPU spatial index generates cell keys from resident state texture',()=>{
 });
 
 test('GPU spatial index uses deterministic lexicographic bitonic compare-exchange',()=>{
- assert.match(SORT_FRAGMENT,/int partner=i\^uJ/);
+ assert.match(SORT_FRAGMENT,/partner=i\^uJ/);
  assert.match(SORT_FRAGMENT,/lessKey/);
  assert.match(SORT_FRAGMENT,/bool ascending=\(i&uK\)==0/);
  assert.match(SORT_FRAGMENT,/lower==ascending/);
