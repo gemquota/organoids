@@ -1,4 +1,5 @@
 import {WebGL2SpatialIndex} from './webgl2-spatial-index.js';
+import {WebGL2NeighbourPhysics} from './webgl2-physics.js';
 /**
  * WebGL2-resident simulation state.
  *
@@ -103,6 +104,8 @@ export class WebGL2SimulationBackend {
     this.damping = damping;
     this.restitution = restitution;
     this.current = 0;
+    this.externalStateTexture = null;
+    this.physicsPipeline = null;
     this.disposed = false;
 
     const initial = new Float32Array(this.width * this.height * 4);
@@ -170,20 +173,43 @@ export class WebGL2SimulationBackend {
     });
   }
 
+  get currentStateTexture() {
+    return this.externalStateTexture || this.state[this.current];
+  }
+
   buildSpatialIndex(index) {
     if (this.disposed) throw new Error('backend has been disposed');
-    return index.build(this.state[this.current]);
+    return index.build(this.currentStateTexture);
+  }
+
+  /** Run spatial ordering and neighbour physics entirely on the GPU. */
+  stepPhysics(dt, index, options = {}) {
+    if (this.disposed) throw new Error('backend has been disposed');
+    if (!index) throw new TypeError('a WebGL2SpatialIndex is required');
+    if (!this.physicsPipeline) {
+      this.physicsPipeline = new WebGL2NeighbourPhysics(this.gl, {
+        count: this.count, width: this.width, height: this.height,
+        worldWidth: this.worldWidth, worldHeight: this.worldHeight,
+        cellSize: index.cellSize, ...options
+      });
+    }
+    const sorted = this.buildSpatialIndex(index);
+    this.externalStateTexture = this.physicsPipeline.step(
+      this.currentStateTexture, sorted, dt, index.width, index.height
+    );
+    return this.externalStateTexture;
   }
 
   bindStateTexture(unit = 0) {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(gl.TEXTURE_2D, this.state[this.current]);
+    gl.bindTexture(gl.TEXTURE_2D, this.currentStateTexture);
   }
 
   dispose() {
     if (this.disposed) return;
     const gl = this.gl;
+    if (this.physicsPipeline) this.physicsPipeline.dispose();
     for (const texture of this.state || []) gl.deleteTexture(texture);
     if (this.framebuffer) gl.deleteFramebuffer(this.framebuffer);
     if (this.vao) gl.deleteVertexArray(this.vao);
