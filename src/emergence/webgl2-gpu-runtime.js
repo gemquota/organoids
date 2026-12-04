@@ -251,7 +251,7 @@ export class WebGL2ResidentRuntime{
      const uploaded=this.thermal.uploadEnergy(options.energyData,n);
      if(!uploaded){this.thermal.destroy();this.thermal=null;this.thermalSnapshot=null;this.thermalEntities=null}
      else{
-      const thermalTimer=this._beginTimer('thermal');const thermalResult=this.thermal.step({state:this.state.readTexture,meta:this.meta,sorted:this.spatialIndex.getSortedTexture(),count:n,width:w,sortCapacity:this.spatialIndex.sortCapacity,gridWidth:gridInfo.gridWidth,gridHeight:gridInfo.gridHeight,cellSize,radius:Math.max(.001,Number(options.thermalRadius)||1),conductance:Number(options.thermalConductance),dt:Number(options.thermalDt)});
+      const thermalTimer=this._beginTimer('thermal');const thermalResult=this.thermal.step({state:this.state.readTexture,meta:this.meta,sorted:this.spatialIndex.getSortedTexture(),count:n,width:w,sortCapacity:this.spatialIndex.sortCapacity,gridWidth:gridInfo.gridWidth,gridHeight:gridInfo.gridHeight,cellSize,radius:Math.max(.001,Number(options.thermalRadius)||1),conductance:Number(options.thermalConductance),dt:Number(options.thermalDt)});this._endTimer(thermalTimer);
       if(!thermalResult){this.thermal.destroy();this.thermal=null;this.thermalSnapshot=null;this.thermalEntities=null}
       else{
        const token=this.thermal.requestEnergyReadback();
