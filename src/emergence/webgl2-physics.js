@@ -400,6 +400,16 @@ export class WebGL2ParticlePhysics {
     const electrostaticsEnabled = Number(options.strength) !== 0 && Number(options.maxAcceleration) > 0;
     const nuclearEnabled = Number(options.nuclearStrength) > 0 && Number(options.nuclearMaxForce) > 0;
     const collisionRadius = Math.max(0, Number(options.collisionRadius) || 0);
+    const candidateRadius = Math.max(0, Number(options.candidateRadius) || 0);
+    // No interaction workload means no broadphase, uploads, or transform-feedback
+    // dispatch is necessary for this frame.
+    if (!electrostaticsEnabled && !nuclearEnabled && collisionRadius === 0 && candidateRadius === 0) {
+      this.lastActiveCount = 0;
+      this.lastNeighbourCount = 0;
+      this.lastUploadBytes = 0;
+      this.lastNeighbourIndexUploadBytes = 0;
+      return 0;
+    }
     const particles = this.particleScratch;
     particles.length = 0;
 
