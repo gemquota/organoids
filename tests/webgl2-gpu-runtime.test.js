@@ -242,3 +242,11 @@ test('resident runtime owns thermal dispatch and asynchronous energy reconciliat
  assert.match(sync,/pollEnergyReadback/);
  assert.match(sync,/result\.data\[i\*4\]-snapshot\[i\]/);
 });
+
+test('GPU thermal reconciliation uses the audited energy transfer callback',()=>{
+ const sync=WebGL2ResidentRuntime.prototype.syncThermalEnergy.toString();
+ assert.match(sync,/transferEnergy\(donor\.entity,receiver\.entity,amount\)/);
+ assert.doesNotMatch(sync,/owners\[i\]\.energy\s*=/);
+ assert.match(sync,/requestedOut/);
+ assert.match(sync,/requestedIn/);
+});
