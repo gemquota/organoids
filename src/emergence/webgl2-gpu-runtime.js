@@ -248,9 +248,16 @@ export class WebGL2ResidentRuntime{
     const built=this.spatialIndex.build(this.state.readTexture,{stateWidth:w,count:n,worldWidth:options.worldWidth,worldHeight:options.worldHeight,cellSize});
     this._endTimer(broadTimer);if(!built)return false;gridInfo=this.spatialIndex.lastGrid;this.broadphaseDispatches++;
     if(this.thermal&&Number(options.thermalConductance)>0&&Number(options.thermalDt)>0&&options.energyData instanceof Float32Array&&options.energyData.length>=n&&!this.thermal.readbackPending){
-     if(this.thermal.uploadEnergy(options.energyData,n)){
+     const uploaded=this.thermal.uploadEnergy(options.energyData,n);
+     if(!uploaded){this.thermal.destroy();this.thermal=null;this.thermalSnapshot=null;this.thermalEntities=null}
+     else{
       const thermalResult=this.thermal.step({state:this.state.readTexture,meta:this.meta,sorted:this.spatialIndex.getSortedTexture(),count:n,width:w,sortCapacity:this.spatialIndex.sortCapacity,gridWidth:gridInfo.gridWidth,gridHeight:gridInfo.gridHeight,cellSize,radius:Math.max(.001,Number(options.thermalRadius)||1),conductance:Number(options.thermalConductance),dt:Number(options.thermalDt)});
-      if(thermalResult){const token=this.thermal.requestEnergyReadback();if(token!==null){this.thermalSnapshot=new Float32Array(n);this.thermalSnapshot.set(options.energyData.subarray(0,n));this.thermalEntities=this.membership.slice(0,n);this.thermalGeneration=this.generation;this.lastThermalDispatch=true;this.thermalDispatches++}else{this.thermal.destroy();this.thermal=null;this.thermalSnapshot=null;this.thermalEntities=null}}else{this.thermal.destroy();this.thermal=null;this.thermalSnapshot=null;this.thermalEntities=null}}else{this.thermal.destroy();this.thermal=null;this.thermalSnapshot=null;this.thermalEntities=null}
+      if(!thermalResult){this.thermal.destroy();this.thermal=null;this.thermalSnapshot=null;this.thermalEntities=null}
+      else{
+       const token=this.thermal.requestEnergyReadback();
+       if(token===null){this.thermal.destroy();this.thermal=null;this.thermalSnapshot=null;this.thermalEntities=null}
+       else{this.thermalSnapshot=new Float32Array(n);this.thermalSnapshot.set(options.energyData.subarray(0,n));this.thermalEntities=this.membership.slice(0,n);this.thermalGeneration=this.generation;this.lastThermalDispatch=true;this.thermalDispatches++}
+      }
      }
     }
     bind(this.physicsProgram,this.physicsLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta'],[2,this.spatialIndex.getSortedTexture(),'uSorted']]);
