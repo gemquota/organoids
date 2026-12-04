@@ -31,7 +31,7 @@ test('GPU renderer fetches particle positions directly from state texture',()=>{
 test('pair mask uses single-channel R8 storage instead of RGBA32F',()=>{
  assert.match(WebGL2ResidentRuntime.toString(),/gpu-all-pairs-mask/);
  const source = BROADPHASE;
- assert.match(source,/outPair=vec4/);
+ assert.match(source,/outPair=0\./);
  const runtimeSource = WebGL2ResidentRuntime.create.toString();
  assert.ok(runtimeSource.includes('MAX_TEXTURE_SIZE'));
 });
