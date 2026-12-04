@@ -19,3 +19,5 @@ export {WebGL2SpatialIndex,WEBGL2_SPATIAL_SORT} from './webgl2-spatial-index.js'
 export {WebGL2NeighbourPhysics,WEBGL2_NEIGHBOUR_PHYSICS} from './webgl2-physics.js';
 
 export {WebGL2StateRenderer,WEBGL2_STATE_RENDERER} from './webgl2-state-renderer.js';
+
+export {inspectWebGL2Capabilities} from './webgl2-capabilities.js';
