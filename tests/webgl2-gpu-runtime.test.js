@@ -152,3 +152,15 @@ test('GPU merge index factory instantiates the merge implementation',()=>{
  assert.match(WebGL2MergeSpatialIndex.create.toString(),/new WebGL2MergeSpatialIndex/);
  assert.match(WebGL2MergeSpatialIndex.prototype.getDiagnostics.toString(),/Math\.log2\(this\.sortCapacity\)/);
 });
+
+
+test('resident metadata can be refreshed without reuploading GPU position state',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js',import.meta.url),'utf8');
+ assert.match(source,/uploadMetadata\(metaData,count=this\.count\)/);
+ assert.match(source,/metadataUploadCount/);
+ assert.match(source,/lastMetadataUploadBytes/);
+ const page=readFileSync(new URL('../accretion.html',import.meta.url),'utf8');
+ assert.match(page,/syncResidentMetadata\(residentEntities\)/);
+ assert.match(page,/gpuResidentMetadata=data/);
+});
