@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WebGL2ResidentRuntime,MAX_PARTICLES,BROADPHASE,PHYSICS,DRAW_VERTEX} from '../src/emergence/webgl2-gpu-runtime.js';
+import {WebGL2MetabolismPass,metabolicReference} from '../src/emergence/webgl2-metabolism.js';
 
 test('resident backend is bounded for mobile texture memory',()=>{
  assert.equal(MAX_PARTICLES,6144);
@@ -249,4 +250,43 @@ test('GPU thermal reconciliation uses the audited energy transfer callback',()=>
  assert.doesNotMatch(sync,/owners\[i\]\.energy\s*=/);
  assert.match(sync,/requestedOut/);
  assert.match(sync,/requestedIn/);
+});
+
+test('GPU metabolism reference consumes bounded substrate and reports waste',()=>{
+ const input=new Float32Array([.2,.1,.75,1,.05,.1,.5,1,.4,.2,.8,0]);
+ const out=metabolicReference(input,3);
+ assert.deepEqual([...out],[.1,.1,.025,1,0,.05,.05,1,.4,0,0,1]);
+});
+
+test('GPU metabolism pass uses fragment compute and asynchronous fenced readback',()=>{
+ const source=WebGL2MetabolismPass.prototype.dispatch.toString();
+ assert.match(source,/texSubImage2D/);
+ assert.match(source,/drawArrays/);
+ assert.match(source,/readPixels/);
+ assert.match(source,/fenceSync/);
+ assert.match(WebGL2MetabolismPass.prototype.poll.toString(),/getBufferSubData/);
+});
+
+test('resident runtime reconciles GPU metabolism through the biology ledger callback',()=>{
+ const dispatch=WebGL2ResidentRuntime.prototype.dispatchMetabolism.toString();
+ const sync=WebGL2ResidentRuntime.prototype.syncMetabolism.toString();
+ assert.match(dispatch,/this\.metabolism\.dispatch/);
+ assert.match(sync,/metabolize\(owners\[i\],amount,efficiencies\[i\]\)/);
+ assert.match(sync,/this\.metabolism\.poll/);
+});
+
+test('cellular physiology leaves metabolism to GPU when explicitly requested',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/physiology.js',import.meta.url),'utf8');
+ assert.match(source,/available>0&&!options\.skipMetabolism/);
+ assert.match(source,/this\.metabolize\(cell\.id/);
+});
+
+test('resident page packs only energy-unit substrate from living cell types',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const page=readFileSync(new URL('../accretion.html',import.meta.url),'utf8');
+ assert.match(page,/function packResidentMetabolism/);
+ assert.match(page,/e\.quantityUnits\?\.substrate==='energy'/);
+ assert.match(page,/skipMetabolism:gpuMetabolism/);
+ assert.match(page,/dispatchMetabolism\(packResidentMetabolism/);
 });
