@@ -54,7 +54,7 @@ export class WebGL2MergeSpatialIndex{
   if(!gl||!gl.getExtension?.('EXT_color_buffer_float')||!Number.isInteger(capacity)||capacity<2)return null;
   const sortCapacity=nextPowerOfTwo(capacity),max=gl.getParameter(gl.MAX_TEXTURE_SIZE);
   if(sortCapacity>max)return null;
-  try{return new WebGL2BitonicSpatialIndex(gl,capacity,sortCapacity)}catch(error){console.warn('[Organoids] GPU spatial index unavailable',error);return null}
+  try{return new WebGL2MergeSpatialIndex(gl,capacity,sortCapacity)}catch(error){console.warn('[Organoids] GPU spatial index unavailable',error);return null}
  }
  constructor(gl,capacity,sortCapacity){
   this.gl=gl;this.capacity=capacity;this.sortCapacity=sortCapacity;this.destroyed=false;this.keyDispatches=0;this.sortDispatches=0;this.builds=0;this.read=null;this.write=null;this.vao=null;this.keyProgram=null;this.sortProgram=null;
