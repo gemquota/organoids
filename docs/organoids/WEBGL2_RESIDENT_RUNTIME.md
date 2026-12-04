@@ -23,7 +23,7 @@ Without this query parameter, the existing runtime and CPU/transform-feedback pa
 - The preferred grid performs 13 full-texture merge passes per rebuild and local cell-range scans. Dense cells still require scanning their full occupancy. The merge sort is O(N log²N); measure the 13-pass sort cost on Adreno before assuming it is faster than the fallback.
 - Chemistry, fields, topology, entity ownership, lifecycle, assembly and most non-electrostatic interaction rules remain CPU-side.
 - CPU systems see the latest completed checkpoint, not same-frame GPU state. Topology changes rebuild the dense slot map from the CPU mirror; this can discard GPU-only motion since the last checkpoint.
-- Metadata is currently uploaded at membership rebuilds. Changes to mass, charge or particle category without a membership change still need explicit metadata synchronization.
+- Mass, charge and nucleon-category metadata are checked at each physics dispatch and refreshed through a metadata-only texture upload when changed; GPU positions and velocities are not reset by this refresh.
 - The resident backend is not yet a fully GPU-resident biological simulation. The default backend remains unchanged.
 - CI and desktop syntax checks do not prove Adreno shader compilation, numerical parity or performance.
 
