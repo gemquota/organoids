@@ -314,6 +314,8 @@ export class WebGL2ParticlePhysics {
     this.slotEntities = [];
     this.membershipVersion = 0;
     this.lastMembershipChanged = false;
+    this.lastActiveCount = 0;
+    this.lastNeighbourCount = 0;
   }
 
   ensureCapacity(count) {
@@ -421,6 +423,8 @@ export class WebGL2ParticlePhysics {
 
     particles.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     const count = particles.length;
+    this.lastActiveCount = count;
+    this.lastNeighbourCount = 0;
     let membershipChanged = particles.length !== this.slotEntities.length;
     if (!membershipChanged) {
       for (let i = 0; i < count; i++) {
@@ -539,6 +543,7 @@ export class WebGL2ParticlePhysics {
       neighbourCounts[i] = neighbourCount;
       totalNeighbourCount += neighbourCount;
     }
+    this.lastNeighbourCount = totalNeighbourCount;
     this.lastBroadphaseMs = performance.now() - broadphaseStarted;
 
     const uploadStarted = performance.now();
@@ -654,6 +659,12 @@ export class WebGL2ParticlePhysics {
       gpuResourceBytes: this.gpuResourceBytes || 0,
       lastUploadBytes: this.lastUploadBytes || 0,
       lastNeighbourIndexUploadBytes: this.lastNeighbourIndexUploadBytes || 0,
+      activeCount: this.lastActiveCount || 0,
+      neighbourCount: this.lastNeighbourCount || 0,
+      lastBroadphaseMs: this.lastBroadphaseMs || 0,
+      lastUploadMs: this.lastUploadMs || 0,
+      lastGpuSubmitMs: this.lastGpuSubmitMs || 0,
+      lastReadbackMs: this.lastReadbackMs || 0,
       destroyed: this.destroyed,
       contextLost: typeof this.gl.isContextLost === 'function' ? this.gl.isContextLost() : false
     };
