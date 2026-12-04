@@ -1,3 +1,4 @@
+import {WebGL2SpatialIndex} from './webgl2-spatial-index.js';
 /**
  * WebGL2-resident simulation state.
  *
@@ -156,6 +157,22 @@ export class WebGL2SimulationBackend {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     this.current = next;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  createSpatialIndex(cellSize) {
+    return new WebGL2SpatialIndex(this.gl, {
+      count: this.count,
+      stateWidth: this.width,
+      stateHeight: this.height,
+      worldWidth: this.worldWidth,
+      worldHeight: this.worldHeight,
+      cellSize
+    });
+  }
+
+  buildSpatialIndex(index) {
+    if (this.disposed) throw new Error('backend has been disposed');
+    return index.build(this.state[this.current]);
   }
 
   bindStateTexture(unit = 0) {
