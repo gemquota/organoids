@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WebGL2ResidentRuntime,MAX_PARTICLES,BROADPHASE,PHYSICS,DRAW_VERTEX} from '../src/emergence/webgl2-gpu-runtime.js';
 import {WebGL2MetabolismPass,metabolicReference} from '../src/emergence/webgl2-metabolism.js';
+import {WebGL2TransportPass,transportReference} from '../src/emergence/webgl2-transport.js';
 
 test('resident backend is bounded for mobile texture memory',()=>{
  assert.equal(MAX_PARTICLES,6144);
@@ -290,4 +291,42 @@ test('resident page packs only energy-unit substrate from living cell types',asy
  assert.match(page,/e\.quantityUnits\?\.substrate==='energy'/);
  assert.match(page,/skipMetabolism:gpuMetabolism/);
  assert.match(page,/dispatchMetabolism\(packResidentMetabolism/);
+});
+
+test('GPU membrane transport reference obeys gradients, permeability and donor bounds',()=>{
+ const data=new Float32Array([.2,.05,1,1,.1,.5,.8,1,.1,.2,1,1,.1,1,1,1,.2,.1,1,1,.1,1,1,0]);
+ const out=transportReference(data,3);
+ assert.ok(Math.abs(out[0]-.04)<1e-6);
+ assert.equal(out[1],0);
+ assert.equal(out[2],0);
+});
+
+test('GPU membrane transport pass computes flux and returns it through fenced readback',()=>{
+ const dispatch=WebGL2TransportPass.prototype.dispatch.toString();
+ assert.match(dispatch,/texSubImage2D/);assert.match(dispatch,/drawArrays/);assert.match(dispatch,/readPixels/);assert.match(dispatch,/fenceSync/);
+ assert.match(WebGL2TransportPass.prototype.poll.toString(),/getBufferSubData/);
+});
+
+test('resident runtime reconciles GPU nutrient flux through membrane transport owner',()=>{
+ assert.match(WebGL2ResidentRuntime.prototype.dispatchTransport.toString(),/this\.transport\.dispatch/);
+ assert.match(WebGL2ResidentRuntime.prototype.syncTransport.toString(),/transport\(owners\[i\],amount\)/);
+});
+
+test('physiology discovers membrane-valid substrate candidates and skips only GPU-owned cells',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/physiology.js',import.meta.url),'utf8');
+ assert.match(source,/collectNutrientTransportCandidates/);
+ assert.match(source,/membrane\.properties\.selectivity/);
+ assert.match(source,/inside\.has\(nutrient\.id\)===inside\.has\(cell\.id\)/);
+ assert.match(source,/!options\.skipTransport\?\.has\?\.\(cell\.id\)/);
+});
+
+test('resident page commits GPU nutrient flux via biology transport and preserves CPU fallback',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const page=readFileSync(new URL('../accretion.html',import.meta.url),'utf8');
+ assert.match(page,/packResidentTransport/);
+ assert.match(page,/gpuResident\.syncTransport/);
+ assert.match(page,/biology\.transport\(candidate\.membrane\.id/);
+ assert.match(page,/skipTransport:gpuTransportIds/);
+ assert.match(page,/GPU nutrient transport dispatch unavailable; CPU transport retained/);
 });
