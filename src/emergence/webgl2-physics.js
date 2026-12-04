@@ -303,6 +303,7 @@ export class WebGL2ParticlePhysics {
     this.lastUploadMs = 0;
     this.lastGpuSubmitMs = 0;
     this.lastReadbackMs = 0;
+    this.lastReadbackBytes = 0;
     this.lastUploadBytes = 0;
     this.lastUploadRows = 0;
     this.lastNeighbourOverflow = false;
@@ -378,7 +379,12 @@ export class WebGL2ParticlePhysics {
     const gl = this.gl;
     const started = performance.now();
     const length = Math.max(0, Math.min(count, entities.length, this.capacity, this.outputData.length / 4));
-    if (!length) { this.lastReadbackMs = performance.now() - started; return 0; }
+    if (!length) {
+      this.lastReadbackBytes = 0;
+      this.lastReadbackMs = performance.now() - started;
+      return 0;
+    }
+    this.lastReadbackBytes = length * 4 * Float32Array.BYTES_PER_ELEMENT;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.outputBuffer);
     gl.getBufferSubData(gl.ARRAY_BUFFER, 0, this.outputData, 0, length * 4);
     for (let i = 0; i < length; i++) {
@@ -665,6 +671,7 @@ export class WebGL2ParticlePhysics {
       lastUploadMs: this.lastUploadMs || 0,
       lastGpuSubmitMs: this.lastGpuSubmitMs || 0,
       lastReadbackMs: this.lastReadbackMs || 0,
+      lastReadbackBytes: this.lastReadbackBytes || 0,
       destroyed: this.destroyed,
       contextLost: typeof this.gl.isContextLost === 'function' ? this.gl.isContextLost() : false
     };
