@@ -5,7 +5,7 @@ import {WebGL2ParticlePhysics, applyCpuCollisions} from '../src/emergence/webgl2
 
 function createMockGL() {
   let nextId = 1;
-  const calls = {textureImages: [], textureUploads: [], draws: 0};
+  const calls = {textureImages: [], textureUploads: [], draws: 0, uniforms: []};
   const gl = {
     calls,
     VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, COMPILE_STATUS: 3, LINK_STATUS: 4,
@@ -36,7 +36,7 @@ function createMockGL() {
       if (key === this.ACTIVE_TEXTURE) return this.TEXTURE0;
       return null;
     },
-    useProgram() {}, uniform1i() {}, uniform1f() {}, activeTexture() {},
+    useProgram() {}, uniform1i() {}, uniform1f(location, value) { calls.uniforms.push([location, value]); }, activeTexture() {},
     enable() {}, disable() {}, isEnabled: () => false,
     beginTransformFeedback() {}, endTransformFeedback() {},
     drawArrays() { calls.draws++; },
@@ -105,6 +105,9 @@ test('WebGL2 resource destruction is idempotent and clears owned handles', () =>
   assert.equal(physics.program, null);
   assert.equal(physics.stateTexture, null);
   assert.equal(physics.outputBuffer, null);
+  assert.equal(physics.stateData.length, 0);
+  assert.equal(physics.outputData.length, 0);
+  assert.equal(physics.stateUploadView, null);
 });
 
 test('WebGL2 diagnostics expose backend ownership and device limits without mutable handles', () => {
@@ -123,6 +126,9 @@ test('WebGL2 diagnostics expose backend ownership and device limits without muta
   assert.equal(diagnostics.capabilities.maxTextureSize, 4096);
   assert.equal(diagnostics.capabilities.maxTransformFeedbackComponents, 4);
   assert.equal(diagnostics.destroyed, false);
+  assert.equal(diagnostics.activeCount, 0);
+  assert.equal(diagnostics.neighbourCount, 0);
+  assert.equal(diagnostics.lastReadbackBytes, 0);
   assert.equal('program' in diagnostics, false, 'diagnostics must not expose mutable GL handles');
   physics.destroy();
 });
@@ -192,6 +198,23 @@ test('WebGL2 state texture dimensions respect the device texture-size limit', ()
   }, spatial);
   assert.equal(physics.stateWidth, 256);
   assert.equal(physics.stateHeight, 1);
+  physics.destroy();
+});
+
+test('WebGL2 uniforms replace non-finite values with finite shader inputs', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  const entities = [makeEntity('a', 'proton', 0, 1), makeEntity('b', 'electron', 1, -1)];
+  const spatial = {rebuild(values) { this.values = values; }, query() { return this.values; }};
+  const result = physics.apply(entities, {
+    dt: Infinity, electrostaticRadius: 10, nuclearRadius: 5, strength: NaN,
+    softening: 2, maxAcceleration: Infinity, nuclearStrength: 0,
+    nuclearRange: 4, nuclearMaxForce: 0
+  }, spatial);
+  assert.equal(result, 2);
+  assert.ok(gl.calls.uniforms.every(([, value]) => Number.isFinite(value)));
+  assert.equal(gl.calls.uniforms.find(([name]) => name === 'uDt')[1], 0);
+  assert.equal(gl.calls.uniforms.find(([name]) => name === 'uStrength')[1], 0);
   physics.destroy();
 });
 
@@ -279,6 +302,7 @@ test('WebGL2 dispatch uploads valid state and R32F neighbour textures, then sync
 
   assert.equal(result, 2);
   assert.equal(physics.lastReadbackMs >= 0, true);
+  assert.equal(physics.lastReadbackBytes, 2 * 4 * Float32Array.BYTES_PER_ELEMENT);
   assert.equal(physics.syncToEntities(2), 2);
   assert.deepEqual(physics.lastThermalPairs, [[0, 1]]);
   assert.equal(physics.lastEntities.length, 2);
@@ -385,6 +409,7 @@ test('WebGL2 resource accounting matches allocated CPU and GPU arrays', () => {
   assert.equal(physics.gpuResourceBytes, 256 * 184);
   assert.equal(physics.syncToEntities(999, [a, b]), 2);
   assert.equal(physics.syncToEntities(0, [a, b]), 0);
+  assert.equal(physics.lastReadbackBytes, 0);
   physics.destroy();
   assert.equal(physics.cpuArrayBytes, 0);
   assert.equal(physics.gpuResourceBytes, 0);
