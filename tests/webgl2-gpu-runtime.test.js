@@ -182,3 +182,11 @@ test('resident renderer reads GPU-resident color and opacity metadata',async()=>
  assert.match(page,/packResidentRenderMetadata/);
  assert.match(page,/syncResidentRenderMetadata\(residentEntities\)/);
 });
+
+
+test('resident GPU draw restores blend and clear-color state',()=>{
+ const draw=WebGL2ResidentRuntime.prototype.draw.toString();
+ assert.match(draw,/BLEND_SRC_RGB/);
+ assert.match(draw,/blendFuncSeparate/);
+ assert.match(draw,/COLOR_CLEAR_VALUE/);
+});
