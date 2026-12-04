@@ -44,7 +44,7 @@ test('runtime reuses upload staging and reports exact GPU allocation bytes',asyn
  assert.match(source,/metaUpload=new Float32Array\(capacity\*4\)/);
  assert.match(source,/pairMaskBytes:this\.pairs\?this\.capacity\*this\.capacity:0/);
  assert.match(source,/gpuAllocationBytes:\(this\.pairs\?this\.capacity\*this\.capacity:0\)\+this\.capacity\*48/);
- assert.match(source,/this\.spatialIndex=WebGL2BitonicSpatialIndex\.create/);
+ assert.match(source,/this\.spatialIndex=WebGL2MergeSpatialIndex\.create/);
 });
 
 test('runtime constructor cleans partial allocations after a failed setup',async()=>{
@@ -89,7 +89,7 @@ test('resident runtime reports why GPU initialization is unavailable',()=>{
 });
 
 import {stepResidentReference} from '../src/emergence/webgl2-gpu-reference.js';
-import {WebGL2BitonicSpatialIndex,KEY_FRAGMENT,SORT_FRAGMENT,nextPowerOfTwo,buildGridPhysicsShader} from '../src/emergence/webgl2-spatial-grid.js';
+import {WebGL2MergeSpatialIndex,KEY_FRAGMENT,SORT_FRAGMENT,nextPowerOfTwo,buildGridPhysicsShader} from '../src/emergence/webgl2-spatial-grid.js';
 
 test('CPU reference deterministically integrates isolated GPU particle state',()=>{
  const state=new Float32Array([10,20,2,-1]);
@@ -111,7 +111,7 @@ test('CPU reference applies collision separation and respects world bounds',()=>
 });
 
 
-test('GPU spatial index pads particle capacity to a bitonic sort extent',()=>{
+test('GPU spatial index pads particle capacity to a merge-sort extent',()=>{
  assert.equal(nextPowerOfTwo(2),2);
  assert.equal(nextPowerOfTwo(2049),4096);
  assert.equal(nextPowerOfTwo(6144),8192);
@@ -124,16 +124,16 @@ test('GPU spatial index generates cell keys from resident state texture',()=>{
  assert.match(KEY_FRAGMENT,/float\(y\*uGridWidth\+x\)/);
 });
 
-test('GPU spatial index uses deterministic lexicographic bitonic compare-exchange',()=>{
- assert.match(SORT_FRAGMENT,/partner=i\^uJ/);
+test('GPU spatial index uses deterministic lexicographic parallel merge',()=>{
+ assert.match(SORT_FRAGMENT,/blockStart=\(idx\/\(uWidth\*2\)\)\*\(uWidth\*2\)/);
  assert.match(SORT_FRAGMENT,/lessKey/);
- assert.match(SORT_FRAGMENT,/bool ascending=\(i&uK\)==0/);
- assert.match(SORT_FRAGMENT,/lower==ascending/);
+ assert.match(SORT_FRAGMENT,/int rank=idx-blockStart\+1/);
+ assert.match(SORT_FRAGMENT,/lessKey/);
 });
 
 test('GPU spatial index exposes sort pass and dispatch diagnostics',()=>{
- assert.match(WebGL2BitonicSpatialIndex.prototype.getDiagnostics.toString(),/sortPassesPerBuild/);
- assert.match(WebGL2BitonicSpatialIndex.prototype.build.toString(),/sortDispatches\+\+/);
+ assert.match(WebGL2MergeSpatialIndex.prototype.getDiagnostics.toString(),/sortPassesPerBuild/);
+ assert.match(WebGL2MergeSpatialIndex.prototype.build.toString(),/sortDispatches\+\+/);
 });
 
 
