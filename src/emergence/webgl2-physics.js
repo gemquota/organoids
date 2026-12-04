@@ -465,10 +465,12 @@ export class WebGL2ParticlePhysics {
     }
     const electrostaticRadius = Math.max(0.001, Number(options.electrostaticRadius ?? options.forceRadius ?? options.radius) || 1);
     const nuclearRadius = Math.max(0.001, Number(options.nuclearRadius) || 0.001);
-    let maxMass = 0.01;
-    for (const entity of particles) maxMass = Math.max(maxMass, Number(entity.properties.mass) || 1);
-    const collisionSearchRadius = collisionRadius * 2 * Math.sqrt(maxMass);
-    const candidateRadius = Math.max(0, Number(options.candidateRadius) || 0);
+    let collisionSearchRadius = 0;
+    if (collisionRadius > 0) {
+      let maxMass = 0.01;
+      for (const entity of particles) maxMass = Math.max(maxMass, Number(entity.properties.mass) || 1);
+      collisionSearchRadius = collisionRadius * 2 * Math.sqrt(maxMass);
+    }
     const searchRadius = Math.max(electrostaticRadius, nuclearRadius, collisionSearchRadius, candidateRadius);
     const candidateRadiusSquared = candidateRadius * candidateRadius;
     const thermalPairLimit = count * 8;
