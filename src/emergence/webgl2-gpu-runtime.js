@@ -219,7 +219,7 @@ export class WebGL2ResidentRuntime{
   if(this.gl.isContextLost?.())return false;
   const gl=this.gl,s=this.stateUpload,m=this.metaUpload;s.fill(0);m.fill(0);s.set(stateData.subarray(0,count*4));m.set(metaData.subarray(0,count*4));
   if(!this.state.uploadInitialState(s))return false;
-  if(this.thermal){this.thermal.cancelEnergyReadback?.();if(energyData instanceof Float32Array&&energyData.length>=count)this.thermal.uploadEnergy(energyData,count);this.thermalSnapshot=null;this.thermalEntities=null;}
+  if(this.thermal&&energyData instanceof Float32Array&&energyData.length>=count)this.thermal.uploadEnergy(energyData,count);
   const activeTexture=gl.getParameter(gl.ACTIVE_TEXTURE);gl.activeTexture(gl.TEXTURE0);const previousTexture=gl.getParameter(gl.TEXTURE_BINDING_2D);gl.bindTexture(gl.TEXTURE_2D,this.meta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,m);this.renderUpload.fill(0);if(renderData instanceof Float32Array&&renderData.length>=count*4)this.renderUpload.set(renderData.subarray(0,count*4));gl.bindTexture(gl.TEXTURE_2D,this.renderMeta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,this.renderUpload);this.renderMetadataUploadCount++;this.lastRenderMetadataUploadBytes=this.capacity*4*4;gl.bindTexture(gl.TEXTURE_2D,previousTexture);gl.activeTexture(activeTexture);
   this.readback?.cancel();this.pendingEntities=null;this.count=count;this.membership.length=count;for(let i=0;i<count;i++)this.membership[i]=identity[i];this.maxMass=1;for(let i=0;i<count;i++)this.maxMass=Math.max(this.maxMass,m[i*4+1]||1);this.generation++;this.steps=0;this.uploadCount++;this.lastUploadBytes=this.capacity*4*4*4;this.metadataUploadCount++;this.lastMetadataUploadBytes=this.capacity*4*4;return true;
  }
@@ -271,13 +271,13 @@ export class WebGL2ResidentRuntime{
   }
  }
  syncThermalEnergy(entities){
-  if(this.destroyed||!this.thermal||!Array.isArray(entities)||entities.length!==this.count)return{status:'unavailable'};
+  if(this.destroyed||!this.thermal||!Array.isArray(entities))return{status:'unavailable'};
   if(!this.thermal.readbackPending)return{status:'idle'};
   const result=this.thermal.pollEnergyReadback();
   if(result.status!=='ready')return result;
   const snapshot=this.thermalSnapshot,owners=this.thermalEntities,generation=this.thermalGeneration;this.thermalSnapshot=null;this.thermalEntities=null;
-  if(!snapshot||generation!==this.generation||!owners||owners.length!==entities.length||!owners.every((e,i)=>e===entities[i]))return{status:'stale'};
-  let delta=0;for(let i=0;i<entities.length;i++){const change=result.data[i*4]-snapshot[i];if(Number.isFinite(change)&&Math.abs(change)>1e-12){entities[i].energy=Math.max(0,(Number(entities[i].energy)||0)+change);delta+=change}}
+  if(!snapshot||!owners||owners.length!==snapshot.length)return{status:'stale'};
+  let delta=0;for(let i=0;i<owners.length;i++){const change=result.data[i*4]-snapshot[i];if(Number.isFinite(change)&&Math.abs(change)>1e-12){owners[i].energy=Math.max(0,(Number(owners[i].energy)||0)+change);delta+=change}}
   return{status:'applied',particles:entities.length,netDelta:delta,bytes:result.bytes};
  }
  syncEntities(entities,frame,interval=8){
