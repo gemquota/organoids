@@ -75,3 +75,9 @@ test('resident runtime exposes asynchronous per-stage GPU timer instrumentation'
  assert.match(source,/GPU_DISJOINT_EXT/);
  assert.match(source,/gpuTimings/);
 });
+
+
+test('GPU broadphase evaluates only one triangle and physics mirrors pair lookup',()=>{
+ assert.match(BROADPHASE,/j<i/);
+ assert.match(PHYSICS,/ivec2\(max\(j,i\),min\(j,i\)\)/);
+});
