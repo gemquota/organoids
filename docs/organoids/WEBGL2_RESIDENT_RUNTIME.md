@@ -14,14 +14,16 @@ Without this query parameter, the existing runtime and CPU/transform-feedback pa
 2. The preferred broadphase generates integer cell keys from GPU state and merge-sorts particle indices entirely in GPU textures. A 6,144-particle capacity pads to 8,192 entries and requires 13 merge passes per rebuild. The sort buffers consume about 256 KiB at that extent.
 3. The physics fragment shader performs lower-bound searches for the surrounding 3×3 cells and scans only matching cell ranges. It evaluates electrostatic, nuclear and collision response without CPU-built neighbour lists.
 4. The physics pass also performs velocity integration, damping and world-boundary reflection/clamping. It writes position and velocity to the other RGBA32F state texture and swaps the ping-pong targets.
-5. The vertex shader fetches position and mass directly from the current GPU state texture using `gl_VertexID` and `texelFetch`. Particle positions are not uploaded to a vertex buffer for rendering.
-6. A bounded PBO/fence checkpoint copies state to the CPU mirror every eight simulation frames. This is asynchronous and non-blocking; it exists because chemistry, topology and lifecycle are still CPU-owned.
-7. If the sort index or grid shader cannot be created, the runtime retains a GPU-generated R8 all-pairs mask as a compatibility fallback. At 5,600 particles that fallback mask consumes about 31.4 MB and remains O(N²).
+5. The thermal pass reuses the GPU-sorted 3×3 neighbourhood. A first pass totals each hot particle's outgoing heat demand; a second pass scales each pair transfer against that total, preventing multiple neighbours from collectively overdrawing the donor. Energy lives in RGBA32F ping-pong textures.
+6. Thermal energy is inspected through a bounded PBO/fence readback. Completed GPU deltas are reconciled through the simulation energy-transfer ledger, preserving CPU metabolism changes that happen while the readback is pending. Thermal exchange runs on the cellular interval; a failed thermal pass/readback falls back to the CPU implementation.
+7. The vertex shader fetches position and mass directly from the current GPU state texture using `gl_VertexID` and `texelFetch`. Particle positions are not uploaded to a vertex buffer for rendering.
+8. A separate bounded PBO/fence checkpoint copies physics state to the CPU mirror every eight simulation frames. This remains necessary because chemistry, topology and lifecycle are still CPU-owned.
+9. If the sort index or grid shader cannot be created, the runtime retains a GPU-generated R8 all-pairs mask as a compatibility fallback. At 5,600 particles that fallback mask consumes about 31.4 MB and remains O(N²).
 
 ## Important limits
 
 - The preferred grid performs 13 full-texture merge passes per rebuild and local cell-range scans. Dense cells still require scanning their full occupancy. The merge sort is O(N log²N); measure the 13-pass sort cost on Adreno before assuming it is faster than the fallback.
-- Chemistry, fields, topology, entity ownership, lifecycle, assembly and most non-electrostatic interaction rules remain CPU-side.
+- Nutrient transport, substrate uptake, metabolism, growth, reproduction, chemistry, fields, topology, entity ownership, lifecycle, assembly and most non-thermal interaction rules remain CPU-side.
 - CPU systems see the latest completed checkpoint, not same-frame GPU state. Topology changes rebuild the dense slot map from the CPU mirror; this can discard GPU-only motion since the last checkpoint.
 - Mass, charge and nucleon-category metadata are checked at each physics dispatch and refreshed through a metadata-only texture upload when changed; GPU positions and velocities are not reset by this refresh.
 - The resident backend is not yet a fully GPU-resident biological simulation. The default backend remains unchanged.
@@ -29,7 +31,7 @@ Without this query parameter, the existing runtime and CPU/transform-feedback pa
 
 ## On-device profiler
 
-A standalone browser benchmark is included at [`gpu-profiler.html`](../../gpu-profiler.html). Open it in Chrome on the Android target, start with 256 or 512 particles, then increase gradually. It runs the same resident runtime class, records renderer details, CPU frame time, WebGL errors and asynchronous GPU timer-query timings for broadphase, physics and rendering, and exports a JSON report. It also compares a 32-particle GPU step against a deterministic CPU reference using asynchronous readback, reporting maximum and mean absolute error against a 0.02 tolerance. Keep the tab foregrounded during the run. Large fallback-mask allocations can cause severe stalls or context loss on mobile hardware.
+A standalone browser benchmark is included at [`gpu-profiler.html`](../../gpu-profiler.html). Open it in Chrome on the Android target, start with 256 or 512 particles, then increase gradually. It runs the same resident runtime class, records renderer details, CPU frame time, WebGL errors and asynchronous GPU timer-query timings for broadphase, physics, thermal exchange and rendering, and exports a JSON report. It also compares a 32-particle GPU step against a deterministic CPU reference using asynchronous readback, reporting maximum and mean absolute error against a 0.02 tolerance. Keep the tab foregrounded during the run. Large fallback-mask allocations can cause severe stalls or context loss on mobile hardware.
 
 ## Validation required on device
 
