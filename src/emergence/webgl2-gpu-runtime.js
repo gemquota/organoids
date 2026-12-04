@@ -1,5 +1,6 @@
 import {WebGL2StatePingPong} from './webgl2-state.js';
 import {WebGL2StateReadback} from './webgl2-state-readback.js';
+import {WebGL2BitonicSpatialIndex,buildGridPhysicsShader} from './webgl2-spatial-grid.js';
 
 const MAX_PARTICLES = 6144;
 const VERTEX = `#version 300 es
@@ -88,6 +89,7 @@ void main(){
  vec2 nextPos=pos+vel*uDt+acc*(uDt*uDt)+dp;vel=(vel+acc*uDt+dv)*uVelocityDamping;if(nextPos.x<0.||nextPos.x>uWorldSize.x)vel.x=-vel.x*uBoundaryBounce;if(nextPos.y<0.||nextPos.y>uWorldSize.y)vel.y=-vel.y*uBoundaryBounce;pos=clamp(nextPos,vec2(0.),uWorldSize);
  outState=vec4(pos,vel);
 }`;
+const PHYSICS_GRID = buildGridPhysicsShader(PHYSICS);
 const DRAW_VERTEX = `#version 300 es
 precision highp float;
 precision highp int;
@@ -140,6 +142,7 @@ function maskTexture(gl,w,h){
 function uniforms(gl,p,names){return Object.fromEntries(names.map(n=>[n,gl.getUniformLocation(p,n)]))}
 const PHYSICS_UNIFORMS=['uState','uMeta','uPairs','uWidth','uCount','uDt','uElectroRadius','uNuclearRadius','uStrength','uSoftening','uMaxAcceleration','uNuclearStrength','uNuclearRange','uNuclearMaxForce','uCollisionRadius','uRestitution','uMaxCorrection','uWorldSize','uBoundaryBounce','uVelocityDamping'];
 const BROAD_UNIFORMS=['uState','uMeta','uWidth','uCount','uElectroRadius','uNuclearRadius','uCollisionRadius'];
+const GRID_PHYSICS_UNIFORMS=PHYSICS_UNIFORMS.filter(n=>n!=='uPairs').concat(['uSorted','uSortCapacity','uGridWidth','uGridHeight','uCellSize']);
 
 export class WebGL2ResidentRuntime{
  static create(gl,options={}){
@@ -165,26 +168,32 @@ export class WebGL2ResidentRuntime{
   this.stateUpload=new Float32Array(capacity*4);this.metaUpload=new Float32Array(capacity*4);
   this.uploadCount=0;this.lastUploadBytes=0;
   this.timerExt=gl.getExtension('EXT_disjoint_timer_query_webgl2');this.timerPending=[];this.timerActive=null;this.gpuTimings={broadphase:{lastMs:0,averageMs:0,maxMs:0,samples:0},physics:{lastMs:0,averageMs:0,maxMs:0,samples:0},render:{lastMs:0,averageMs:0,maxMs:0,samples:0}};
-  this.state=null;this.meta=null;this.pairs=null;this.pairFbo=null;this.vao=null;
+  this.state=null;this.meta=null;this.pairs=null;this.pairFbo=null;this.spatialIndex=null;this.maxMass=1;this.vao=null;
   this.broadProgram=null;this.physicsProgram=null;this.drawProgram=null;this.readback=null;
   try{
    this.state=WebGL2StatePingPong.create(gl,capacity,1);
    if(!this.state)throw Error('RGBA32F ping-pong unavailable');
    this.meta=texture(gl,capacity,1);
-   this.pairs=texture(gl,capacity,capacity,gl.R8,gl.RED,gl.UNSIGNED_BYTE);
-   this.pairFbo=gl.createFramebuffer();
-   if(!this.pairFbo)throw Error('Broadphase framebuffer allocation failed');
-   gl.bindFramebuffer(gl.FRAMEBUFFER,this.pairFbo);
-   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.pairs,0);
-   gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('GPU broadphase framebuffer incomplete');
+   this.spatialIndex=WebGL2BitonicSpatialIndex.create(gl,capacity);
+   if(this.spatialIndex){
+    try{this.physicsProgram=program(gl,VERTEX,PHYSICS_GRID);this.physicsLoc=uniforms(gl,this.physicsProgram,GRID_PHYSICS_UNIFORMS);this.broadLoc=null}
+    catch(error){this.spatialIndex.destroy();this.spatialIndex=null;throw error}
+   }else{
+    this.pairs=texture(gl,capacity,capacity,gl.R8,gl.RED,gl.UNSIGNED_BYTE);
+    this.pairFbo=gl.createFramebuffer();
+    if(!this.pairFbo)throw Error('Broadphase framebuffer allocation failed');
+    gl.bindFramebuffer(gl.FRAMEBUFFER,this.pairFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.pairs,0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('GPU broadphase framebuffer incomplete');
+    this.broadProgram=program(gl,VERTEX,BROADPHASE);
+    this.physicsProgram=program(gl,VERTEX,PHYSICS);
+    this.broadLoc=uniforms(gl,this.broadProgram,BROAD_UNIFORMS);
+    this.physicsLoc=uniforms(gl,this.physicsProgram,PHYSICS_UNIFORMS);
+   }
    this.vao=gl.createVertexArray();
    if(!this.vao)throw Error('GPU runtime vertex array allocation failed');
-   this.broadProgram=program(gl,VERTEX,BROADPHASE);
-   this.physicsProgram=program(gl,VERTEX,PHYSICS);
    this.drawProgram=program(gl,DRAW_VERTEX,DRAW_FRAGMENT);
-   this.broadLoc=uniforms(gl,this.broadProgram,BROAD_UNIFORMS);
-   this.physicsLoc=uniforms(gl,this.physicsProgram,PHYSICS_UNIFORMS);
    this.drawLoc=uniforms(gl,this.drawProgram,['uState','uMeta','uWidth','uResolution','uCamera','uPixelRatio']);
    this.readback=WebGL2StateReadback.create(gl,this.state);
   }catch(error){
@@ -207,7 +216,7 @@ export class WebGL2ResidentRuntime{
   const gl=this.gl,s=this.stateUpload,m=this.metaUpload;s.fill(0);m.fill(0);s.set(stateData.subarray(0,count*4));m.set(metaData.subarray(0,count*4));
   if(!this.state.uploadInitialState(s))return false;
   gl.bindTexture(gl.TEXTURE_2D,this.meta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,m);gl.bindTexture(gl.TEXTURE_2D,null);
-  this.readback?.cancel();this.pendingEntities=null;this.count=count;this.membership.length=count;for(let i=0;i<count;i++)this.membership[i]=identity[i];this.generation++;this.steps=0;this.uploadCount++;this.lastUploadBytes=this.capacity*4*4*3;return true;
+  this.readback?.cancel();this.pendingEntities=null;this.count=count;this.membership.length=count;for(let i=0;i<count;i++)this.membership[i]=identity[i];this.maxMass=1;for(let i=0;i<count;i++)this.maxMass=Math.max(this.maxMass,m[i*4+1]||1);this.generation++;this.steps=0;this.uploadCount++;this.lastUploadBytes=this.capacity*4*4*3;return true;
  }
  step(options={}){
   if(this.destroyed||!this.count||this.gl.isContextLost?.())return false;
@@ -218,10 +227,21 @@ export class WebGL2ResidentRuntime{
   const i=(loc,name,value)=>gl.uniform1i(loc[name],value);
   try{
    gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.disable(gl.SCISSOR_TEST);gl.bindVertexArray(this.vao);
-   bind(this.broadProgram,this.broadLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta']]);i(this.broadLoc,'uWidth',w);i(this.broadLoc,'uCount',n);
-   f(this.broadLoc,'uElectroRadius',options.electrostaticRadius);f(this.broadLoc,'uNuclearRadius',options.nuclearRadius);f(this.broadLoc,'uCollisionRadius',options.collisionRadius);
-   gl.bindFramebuffer(gl.FRAMEBUFFER,this.pairFbo);gl.viewport(0,0,n,n);const broadTimer=this._beginTimer('broadphase');gl.drawArrays(gl.TRIANGLES,0,3);this._endTimer(broadTimer);this.broadphaseDispatches++;
-   bind(this.physicsProgram,this.physicsLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta'],[2,this.pairs,'uPairs']]);i(this.physicsLoc,'uWidth',w);i(this.physicsLoc,'uCount',n);
+   let gridInfo=null;
+   if(this.spatialIndex){
+    const cellSize=Math.max(1,Number(options.electrostaticRadius)||0,Number(options.nuclearRadius)||0,(Number(options.collisionRadius)||0)*2*Math.sqrt(this.maxMass));
+    const broadTimer=this._beginTimer('broadphase');
+    const built=this.spatialIndex.build(this.state.readTexture,{stateWidth:w,count:n,worldWidth:options.worldWidth,worldHeight:options.worldHeight,cellSize});
+    this._endTimer(broadTimer);if(!built)return false;gridInfo=this.spatialIndex.lastGrid;this.broadphaseDispatches++;
+    bind(this.physicsProgram,this.physicsLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta'],[2,this.spatialIndex.getSortedTexture(),'uSorted']]);
+    i(this.physicsLoc,'uSortCapacity',this.spatialIndex.sortCapacity);i(this.physicsLoc,'uGridWidth',gridInfo.gridWidth);i(this.physicsLoc,'uGridHeight',gridInfo.gridHeight);f(this.physicsLoc,'uCellSize',cellSize);
+   }else{
+    bind(this.broadProgram,this.broadLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta']]);i(this.broadLoc,'uWidth',w);i(this.broadLoc,'uCount',n);
+    f(this.broadLoc,'uElectroRadius',options.electrostaticRadius);f(this.broadLoc,'uNuclearRadius',options.nuclearRadius);f(this.broadLoc,'uCollisionRadius',options.collisionRadius);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,this.pairFbo);gl.viewport(0,0,n,n);const broadTimer=this._beginTimer('broadphase');gl.drawArrays(gl.TRIANGLES,0,3);this._endTimer(broadTimer);this.broadphaseDispatches++;
+    bind(this.physicsProgram,this.physicsLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta'],[2,this.pairs,'uPairs']]);
+   }
+   i(this.physicsLoc,'uWidth',w);i(this.physicsLoc,'uCount',n);
    for(const [name,value]of Object.entries({uDt:options.dt,uWorldSize:[options.worldWidth,options.worldHeight],uElectroRadius:options.electrostaticRadius,uNuclearRadius:options.nuclearRadius,uStrength:options.strength,uSoftening:options.softening,uMaxAcceleration:options.maxAcceleration,uNuclearStrength:options.nuclearStrength,uNuclearRange:options.nuclearRange,uNuclearMaxForce:options.nuclearMaxForce,uCollisionRadius:options.collisionRadius,uRestitution:options.restitution,uMaxCorrection:options.maxCorrection,uBoundaryBounce:options.boundaryBounce,uVelocityDamping:options.velocityDamping}))if(name==='uWorldSize')gl.uniform2f(this.physicsLoc[name],Number.isFinite(Number(value?.[0]))?Number(value[0]):1,Number.isFinite(Number(value?.[1]))?Number(value[1]):1);else f(this.physicsLoc,name,value);
    this.state.bindWrite();gl.viewport(0,0,w,1);const physicsTimer=this._beginTimer('physics');gl.drawArrays(gl.TRIANGLES,0,3);this._endTimer(physicsTimer);gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);if(!this.state.swap())return false;this.steps++;return true;
   }finally{
@@ -254,7 +274,7 @@ export class WebGL2ResidentRuntime{
   finally{if(this.timerActive)this._endTimer(this.timerActive.query);gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,prev0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,prev1);if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive)}
  }
  pollGpuTimings(){this._pollTimers();return this.getDiagnostics()}
- getDiagnostics(){return Object.freeze({backend:'webgl2-resident-fragment',gpuTimerQueries:!!this.timerExt,gpuTimerPending:this.timerPending.length,gpuTimings:Object.freeze(Object.fromEntries(Object.entries(this.gpuTimings).map(([k,v])=>[k,Object.freeze({...v})]))),capacity:this.capacity,activeCount:this.count,generation:this.generation,steps:this.steps,broadphase:'gpu-all-pairs-mask-r8',pairMaskBytes:this.capacity*this.capacity,stateBytes:this.capacity*2*4*4,metadataBytes:this.capacity*4*4,gpuAllocationBytes:this.capacity*this.capacity+this.capacity*48,broadphaseDispatches:this.broadphaseDispatches,renderPath:'gpu-state-texture-vertex-fetch',renderDispatches:this.renderDispatches,uploadCount:this.uploadCount,lastUploadBytes:this.lastUploadBytes,readbackBytes:0,destroyed:this.destroyed,contextLost:!!this.gl.isContextLost?.()})}
- destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){this.readback?.destroy();this.state?.destroy();for(const t of [this.meta,this.pairs])if(t)gl.deleteTexture(t);if(this.pairFbo)gl.deleteFramebuffer(this.pairFbo);for(const p of [this.broadProgram,this.physicsProgram,this.drawProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}if(!gl.isContextLost?.()){if(this.timerActive){try{gl.endQuery(this.timerExt.TIME_ELAPSED_EXT)}catch{}gl.deleteQuery(this.timerActive.query)}for(const item of this.timerPending)gl.deleteQuery(item.query)}this.timerActive=null;this.timerPending.length=0;this.membership.length=0;this.pendingEntities=null;this.readback=null;this.count=0;this.meta=this.pairs=this.pairFbo=this.vao=this.broadProgram=this.physicsProgram=this.drawProgram=null}
+ getDiagnostics(){return Object.freeze({backend:'webgl2-resident-fragment',spatialIndex:this.spatialIndex?.getDiagnostics()||null,gpuTimerQueries:!!this.timerExt,gpuTimerPending:this.timerPending.length,gpuTimings:Object.freeze(Object.fromEntries(Object.entries(this.gpuTimings).map(([k,v])=>[k,Object.freeze({...v})]))),capacity:this.capacity,activeCount:this.count,generation:this.generation,steps:this.steps,broadphase:this.spatialIndex?'gpu-bitonic-sorted-grid':'gpu-all-pairs-mask-r8',pairMaskBytes:this.pairs?this.capacity*this.capacity:0,stateBytes:this.capacity*2*4*4,metadataBytes:this.capacity*4*4,gpuAllocationBytes:(this.pairs?this.capacity*this.capacity:0)+this.capacity*48+(this.spatialIndex?this.spatialIndex.sortCapacity*32:0),broadphaseDispatches:this.broadphaseDispatches,renderPath:'gpu-state-texture-vertex-fetch',renderDispatches:this.renderDispatches,uploadCount:this.uploadCount,lastUploadBytes:this.lastUploadBytes,readbackBytes:0,destroyed:this.destroyed,contextLost:!!this.gl.isContextLost?.()})}
+ destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){this.readback?.destroy();this.state?.destroy();this.spatialIndex?.destroy();for(const t of [this.meta,this.pairs])if(t)gl.deleteTexture(t);if(this.pairFbo)gl.deleteFramebuffer(this.pairFbo);for(const p of [this.broadProgram,this.physicsProgram,this.drawProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}if(!gl.isContextLost?.()){if(this.timerActive){try{gl.endQuery(this.timerExt.TIME_ELAPSED_EXT)}catch{}gl.deleteQuery(this.timerActive.query)}for(const item of this.timerPending)gl.deleteQuery(item.query)}this.timerActive=null;this.timerPending.length=0;this.membership.length=0;this.pendingEntities=null;this.readback=null;this.spatialIndex=null;this.count=0;this.meta=this.pairs=this.pairFbo=this.vao=this.broadProgram=this.physicsProgram=this.drawProgram=null}
 }
 export {MAX_PARTICLES, BROADPHASE, PHYSICS, DRAW_VERTEX};
