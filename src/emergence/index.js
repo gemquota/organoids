@@ -13,3 +13,5 @@ export {RuntimeTickTransaction} from './transactions.js';
 export {GeneRegulatoryEngine} from './genetics.js';
 
 export {WebGL2SimulationBackend,WEBGL2_STATE_LAYOUT} from './webgl2-backend.js';
+
+export {WebGL2SpatialIndex,WEBGL2_SPATIAL_SORT} from './webgl2-spatial-index.js';
