@@ -445,6 +445,11 @@ export class WebGL2ParticlePhysics {
     }
     this.lastCapacityUnsupported = false;
 
+    if (!spatial || typeof spatial.rebuild !== 'function' || typeof spatial.query !== 'function') {
+      this.lastBroadphaseUnavailable = true;
+      return null;
+    }
+    this.lastBroadphaseUnavailable = false;
     const broadphaseStarted = performance.now();
     const state = this.stateData;
     const meta = this.metaData;
