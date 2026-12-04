@@ -95,10 +95,16 @@ export class WebGL2SimulationBackend {
       throw new Error('WebGL2 float render targets (EXT_color_buffer_float) are required');
     }
     if (!Number.isInteger(count) || count < 1) throw new RangeError('count must be a positive integer');
+    if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) throw new RangeError('world dimensions must be finite positive numbers');
+    if (!positions || !velocities || positions.length < count * 2 || velocities.length < count * 2) throw new RangeError('positions and velocities must contain two values per entity');
+    const maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    const stateWidth = Math.ceil(Math.sqrt(count));
+    const stateHeight = Math.ceil(count / stateWidth);
+    if (stateWidth > maxTextureSize || stateHeight > maxTextureSize) throw new RangeError('simulation state exceeds WebGL2 texture capacity');
     this.gl = gl;
     this.count = count;
-    this.width = Math.ceil(Math.sqrt(count));
-    this.height = Math.ceil(count / this.width);
+    this.width = stateWidth;
+    this.height = stateHeight;
     this.worldWidth = width;
     this.worldHeight = height;
     this.damping = damping;
@@ -148,7 +154,7 @@ export class WebGL2SimulationBackend {
     gl.disable(gl.BLEND);
     gl.useProgram(this.integrateProgram);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.state[this.current]);
+    gl.bindTexture(gl.TEXTURE_2D, this.currentStateTexture);
     gl.uniform1i(this.uniforms.u_state, 0);
     gl.uniform1i(this.uniforms.u_count, this.count);
     gl.uniform2i(this.uniforms.u_dimensions, this.width, this.height);
@@ -159,6 +165,7 @@ export class WebGL2SimulationBackend {
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     this.current = next;
+    this.externalStateTexture = null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
