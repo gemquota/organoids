@@ -42,8 +42,9 @@ test('runtime reuses upload staging and reports exact GPU allocation bytes',asyn
  assert.match(source,/texture\(gl,capacity,capacity,gl\.R8,gl\.RED,gl\.UNSIGNED_BYTE\)/);
  assert.match(source,/stateUpload=new Float32Array\(capacity\*4\)/);
  assert.match(source,/metaUpload=new Float32Array\(capacity\*4\)/);
- assert.match(source,/pairMaskBytes:this\.capacity\*this\.capacity/);
- assert.match(source,/gpuAllocationBytes:this\.capacity\*this\.capacity\+this\.capacity\*48/);
+ assert.match(source,/pairMaskBytes:this\.pairs\?this\.capacity\*this\.capacity:0/);
+ assert.match(source,/gpuAllocationBytes:\(this\.pairs\?this\.capacity\*this\.capacity:0\)\+this\.capacity\*48/);
+ assert.match(source,/this\.spatialIndex=WebGL2BitonicSpatialIndex\.create/);
 });
 
 test('runtime constructor cleans partial allocations after a failed setup',async()=>{
