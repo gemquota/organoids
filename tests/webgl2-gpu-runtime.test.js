@@ -165,3 +165,8 @@ test('resident metadata can be refreshed without reuploading GPU position state'
  assert.match(page,/gpuResidentMetadata=data/);
  assert.match(page,/Number\(p\.heatCapacity\)/);
 });
+
+
+test('resident GPU renderer scales particle size with camera zoom',()=>{
+ assert.match(DRAW_VERTEX,/gl_PointSize=clamp\(6\.\*sqrt\(max\(\.01,m\.y\)\)\*uCamera\.z\*uPixelRatio/);
+});
