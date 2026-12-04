@@ -1,5 +1,3 @@
-import {VERTEX_SHADER} from './webgl2-shaders.js';
-
 const KEY_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
@@ -22,7 +20,6 @@ const SORT_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uSource;
-uniform int uSortCount;
 uniform int uK;
 uniform int uJ;
 out vec4 outKey;
@@ -56,12 +53,12 @@ export class WebGL2BitonicSpatialIndex{
    this.read=makeTarget(gl,sortCapacity);this.write=makeTarget(gl,sortCapacity);this.vao=gl.createVertexArray();if(!this.vao)throw Error('Spatial sort VAO allocation failed');
    this.keyProgram=makeProgram(gl,FULLSCREEN,KEY_FRAGMENT);this.sortProgram=makeProgram(gl,FULLSCREEN,SORT_FRAGMENT);
    this.keyLoc=Object.fromEntries(['uState','uStateWidth','uCount','uCellSize','uGridWidth','uGridHeight'].map(n=>[n,gl.getUniformLocation(this.keyProgram,n)]));
-   this.sortLoc=Object.fromEntries(['uSource','uSortCount','uK','uJ'].map(n=>[n,gl.getUniformLocation(this.sortProgram,n)]));
+   this.sortLoc=Object.fromEntries(['uSource','uK','uJ'].map(n=>[n,gl.getUniformLocation(this.sortProgram,n)]));
   }catch(e){this.destroy();throw e}
   finally{if(!gl.isContextLost?.()){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null)}}
  }
  build(stateTexture,{stateWidth,count,worldWidth,worldHeight,cellSize}={}){
-  const gl=this.gl;if(this.destroyed||gl.isContextLost?.()||!stateTexture||!Number.isInteger(count)||count<0||count>this.capacity||!Number.isFinite(cellSize)||cellSize<=0)return false;
+  const gl=this.gl;if(this.destroyed||gl.isContextLost?.()||!stateTexture||!Number.isInteger(count)||count<0||count>this.capacity||!Number.isFinite(worldWidth)||worldWidth<=0||!Number.isFinite(worldHeight)||worldHeight<=0||!Number.isFinite(cellSize)||cellSize<=0)return false;
   const gridWidth=Math.max(1,Math.ceil(worldWidth/cellSize)),gridHeight=Math.max(1,Math.ceil(worldHeight/cellSize));
   if(gridWidth*gridHeight>=16777216)return false;
   const prevFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),prevVp=gl.getParameter(gl.VIEWPORT),prevProgram=gl.getParameter(gl.CURRENT_PROGRAM),prevVao=gl.getParameter(gl.VERTEX_ARRAY_BINDING),prevActive=gl.getParameter(gl.ACTIVE_TEXTURE),prevBlend=gl.isEnabled(gl.BLEND),prevDepth=gl.isEnabled(gl.DEPTH_TEST),prevScissor=gl.isEnabled(gl.SCISSOR_TEST);
@@ -70,7 +67,7 @@ export class WebGL2BitonicSpatialIndex{
    gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.disable(gl.SCISSOR_TEST);gl.bindVertexArray(this.vao);gl.viewport(0,0,this.sortCapacity,1);
    gl.useProgram(this.keyProgram);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,stateTexture);gl.uniform1i(this.keyLoc.uState,0);gl.uniform1i(this.keyLoc.uStateWidth,stateWidth);gl.uniform1i(this.keyLoc.uCount,count);gl.uniform1f(this.keyLoc.uCellSize,cellSize);gl.uniform1i(this.keyLoc.uGridWidth,gridWidth);gl.uniform1i(this.keyLoc.uGridHeight,gridHeight);gl.bindFramebuffer(gl.FRAMEBUFFER,this.write.framebuffer);gl.drawArrays(gl.TRIANGLES,0,3);this.keyDispatches++;
    [this.read,this.write]=[this.write,this.read];
-   for(let k=2;k<=this.sortCapacity;k*=2){for(let j=k/2;j>0;j/=2){gl.useProgram(this.sortProgram);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.read.texture);gl.uniform1i(this.sortLoc.uSource,0);gl.uniform1i(this.sortLoc.uSortCount,this.sortCapacity);gl.uniform1i(this.sortLoc.uK,k);gl.uniform1i(this.sortLoc.uJ,j);gl.bindFramebuffer(gl.FRAMEBUFFER,this.write.framebuffer);gl.drawArrays(gl.TRIANGLES,0,3);[this.read,this.write]=[this.write,this.read];this.sortDispatches++}}
+   for(let k=2;k<=this.sortCapacity;k*=2){for(let j=k/2;j>0;j/=2){gl.useProgram(this.sortProgram);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.read.texture);gl.uniform1i(this.sortLoc.uSource,0);gl.uniform1i(this.sortLoc.uK,k);gl.uniform1i(this.sortLoc.uJ,j);gl.bindFramebuffer(gl.FRAMEBUFFER,this.write.framebuffer);gl.drawArrays(gl.TRIANGLES,0,3);[this.read,this.write]=[this.write,this.read];this.sortDispatches++}}
    this.builds++;this.lastGrid={gridWidth,gridHeight,cellSize,count};return true;
   }finally{
    gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,prevTexture);if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);if(prevScissor)gl.enable(gl.SCISSOR_TEST);else gl.disable(gl.SCISSOR_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive);
