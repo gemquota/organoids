@@ -95,6 +95,7 @@ precision highp float;
 precision highp int;
 uniform sampler2D uState;
 uniform sampler2D uMeta;
+uniform sampler2D uRenderMeta;
 uniform int uWidth;
 uniform vec2 uResolution;
 uniform vec4 uCamera;
@@ -217,7 +218,7 @@ export class WebGL2ResidentRuntime{
   const gl=this.gl,s=this.stateUpload,m=this.metaUpload;s.fill(0);m.fill(0);s.set(stateData.subarray(0,count*4));m.set(metaData.subarray(0,count*4));
   if(!this.state.uploadInitialState(s))return false;
   gl.bindTexture(gl.TEXTURE_2D,this.meta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,m);if(renderData instanceof Float32Array&&renderData.length>=count*4){this.renderUpload.fill(0);this.renderUpload.set(renderData.subarray(0,count*4));gl.bindTexture(gl.TEXTURE_2D,this.renderMeta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,this.renderUpload);this.renderMetadataUploadCount++;this.lastRenderMetadataUploadBytes=this.capacity*4*4}gl.bindTexture(gl.TEXTURE_2D,null);
-  this.readback?.cancel();this.pendingEntities=null;this.count=count;this.membership.length=count;for(let i=0;i<count;i++)this.membership[i]=identity[i];this.maxMass=1;for(let i=0;i<count;i++)this.maxMass=Math.max(this.maxMass,m[i*4+1]||1);this.generation++;this.steps=0;this.uploadCount++;this.lastUploadBytes=this.capacity*4*4*3;this.metadataUploadCount++;this.lastMetadataUploadBytes=this.capacity*4*4;return true;
+  this.readback?.cancel();this.pendingEntities=null;this.count=count;this.membership.length=count;for(let i=0;i<count;i++)this.membership[i]=identity[i];this.maxMass=1;for(let i=0;i<count;i++)this.maxMass=Math.max(this.maxMass,m[i*4+1]||1);this.generation++;this.steps=0;this.uploadCount++;this.lastUploadBytes=this.capacity*4*4*(renderData instanceof Float32Array&&renderData.length>=count*4?4:3);this.metadataUploadCount++;this.lastMetadataUploadBytes=this.capacity*4*4;return true;
  }
  uploadMetadata(metaData,count=this.count){
   if(this.destroyed||!(metaData instanceof Float32Array)||!Number.isInteger(count)||count!==this.count||count>this.capacity||metaData.length<count*4||this.gl.isContextLost?.())return false;
@@ -226,7 +227,7 @@ export class WebGL2ResidentRuntime{
  }
  uploadRenderMetadata(renderData,count=this.count){
   if(this.destroyed||!(renderData instanceof Float32Array)||!Number.isInteger(count)||count!==this.count||count>this.capacity||renderData.length<count*4||this.gl.isContextLost?.())return false;
-  const gl=this.gl,r=this.renderUpload;r.fill(0);r.set(renderData.subarray(0,count*4));gl.bindTexture(gl.TEXTURE_2D,this.renderMeta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,r);gl.bindTexture(gl.TEXTURE_2D,null);this.renderMetadataUploadCount++;this.lastRenderMetadataUploadBytes=this.capacity*4*4;return true;
+  const gl=this.gl,r=this.renderUpload,active=gl.getParameter(gl.ACTIVE_TEXTURE);gl.activeTexture(gl.TEXTURE0);const previous=gl.getParameter(gl.TEXTURE_BINDING_2D);r.fill(0);r.set(renderData.subarray(0,count*4));gl.bindTexture(gl.TEXTURE_2D,this.renderMeta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,r);gl.bindTexture(gl.TEXTURE_2D,previous);gl.activeTexture(active);this.renderMetadataUploadCount++;this.lastRenderMetadataUploadBytes=this.capacity*4*4;return true;
  }
  step(options={}){
   if(this.destroyed||!this.count||this.gl.isContextLost?.())return false;
