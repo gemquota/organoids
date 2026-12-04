@@ -1,6 +1,6 @@
 import {WebGL2StatePingPong} from './webgl2-state.js';
 import {WebGL2StateReadback} from './webgl2-state-readback.js';
-import {WebGL2BitonicSpatialIndex,buildGridPhysicsShader} from './webgl2-spatial-grid.js';
+import {WebGL2MergeSpatialIndex,buildGridPhysicsShader} from './webgl2-spatial-grid.js';
 
 const MAX_PARTICLES = 6144;
 const VERTEX = `#version 300 es
@@ -174,7 +174,7 @@ export class WebGL2ResidentRuntime{
    this.state=WebGL2StatePingPong.create(gl,capacity,1);
    if(!this.state)throw Error('RGBA32F ping-pong unavailable');
    this.meta=texture(gl,capacity,1);
-   this.spatialIndex=WebGL2BitonicSpatialIndex.create(gl,capacity);
+   this.spatialIndex=WebGL2MergeSpatialIndex.create(gl,capacity);
    if(this.spatialIndex){
     try{this.physicsProgram=program(gl,VERTEX,PHYSICS_GRID);this.physicsLoc=uniforms(gl,this.physicsProgram,GRID_PHYSICS_UNIFORMS);this.broadLoc=null}
     catch(error){this.spatialIndex.destroy();this.spatialIndex=null;console.warn('[Organoids] grid physics shader unavailable; using all-pairs fallback',error)}
