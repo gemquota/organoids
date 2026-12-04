@@ -317,6 +317,7 @@ test('physiology discovers membrane-valid substrate candidates and skips only GP
  const source=readFileSync(new URL('../src/emergence/physiology.js',import.meta.url),'utf8');
  assert.match(source,/collectNutrientTransportCandidates/);
  assert.match(source,/membrane\.properties\.selectivity/);
+ assert.match(source,/gradient<=0\|\|permeability<=0\|\|conductance<=0\)continue/);
  assert.match(source,/inside\.has\(nutrient\.id\)===inside\.has\(cell\.id\)/);
  assert.match(source,/!options\.skipTransport\?\.has\?\.\(cell\.id\)/);
 });
