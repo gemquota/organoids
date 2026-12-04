@@ -167,8 +167,8 @@ test('WebGL2 solver declines capacity beyond device texture limits before alloca
   const entities = Array.from({length: 300}, (_, i) => makeEntity(String(i).padStart(3, '0'), 'electron', i * 100, -1));
   const spatial = {rebuild(values) { this.values = values; }, query() { return this.values.slice(0, 1); }};
   const result = physics.apply(entities, {
-    dt: 1, electrostaticRadius: 1, nuclearRadius: 1, strength: 0,
-    softening: 2, maxAcceleration: 0, nuclearStrength: 0,
+    dt: 1, electrostaticRadius: 1, nuclearRadius: 1, strength: 1,
+    softening: 2, maxAcceleration: 1, nuclearStrength: 0,
     nuclearRange: 4, nuclearMaxForce: 0
   }, spatial);
   assert.equal(result, null);
@@ -192,8 +192,8 @@ test('WebGL2 state texture dimensions respect the device texture-size limit', ()
   const b = makeEntity('b', 'electron', 100, -1);
   const spatial = {rebuild(values) { this.values = values; }, query() { return this.values.slice(0, 1); }};
   physics.apply([a, b], {
-    dt: 1, electrostaticRadius: 1, nuclearRadius: 1, strength: 0,
-    softening: 2, maxAcceleration: 0, nuclearStrength: 0,
+    dt: 1, electrostaticRadius: 1, nuclearRadius: 1, strength: 1,
+    softening: 2, maxAcceleration: 1, nuclearStrength: 0,
     nuclearRange: 4, nuclearMaxForce: 0
   }, spatial);
   assert.equal(physics.stateWidth, 256);
@@ -256,8 +256,8 @@ test('WebGL2 uploads only active texture slices and skips empty neighbour-index 
   const b = makeEntity('b', 'electron', 1000, 0);
   const spatial = {rebuild(values) { this.values = values; }, query() { return []; }};
   const options = {
-    dt: 1, electrostaticRadius: 1, nuclearRadius: 1, strength: 0,
-    softening: 2, maxAcceleration: 0, nuclearStrength: 0,
+    dt: 1, electrostaticRadius: 1, nuclearRadius: 1, strength: 1,
+    softening: 2, maxAcceleration: 1, nuclearStrength: 0,
     nuclearRange: 4, nuclearMaxForce: 0
   };
 
@@ -334,8 +334,8 @@ test('WebGL2 uploads stable metadata only when membership or metadata changes', 
   const b = makeEntity('b', 'electron', 100, -1);
   const spatial = {rebuild(values) { this.values = values; }, query() { return this.values.slice(0, 1); }};
   const options = {
-    dt: 1, electrostaticRadius: 1, nuclearRadius: 1, strength: 0,
-    softening: 2, maxAcceleration: 0, nuclearStrength: 0,
+    dt: 1, electrostaticRadius: 1, nuclearRadius: 1, strength: 1,
+    softening: 2, maxAcceleration: 1, nuclearStrength: 0,
     nuclearRange: 4, nuclearMaxForce: 0
   };
 
