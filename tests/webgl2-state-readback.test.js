@@ -151,3 +151,25 @@ test('failed fence allocation does not leave a pending request',()=>{
   assert.equal(readback.getDiagnostics().failedCount,1);
   readback.destroy();
 });
+
+test('request rejects changed texture extents even when capacity is unchanged',()=>{
+  const {gl,state,calls}=fixture();
+  const readback=WebGL2StateReadback.create(gl,state);
+  state.width=8;
+  state.height=2;
+  assert.equal(state.capacity,readback.capacity);
+  assert.equal(readback.request(),null);
+  assert.equal(calls.reads,0);
+  readback.destroy();
+});
+
+test('destroy after context loss abandons pending sync without deleting it',()=>{
+  const {gl,state,calls}=fixture();
+  const readback=WebGL2StateReadback.create(gl,state);
+  readback.request();
+  gl.isContextLost=()=>true;
+  readback.destroy();
+  assert.equal(calls.deletedSyncs,0);
+  assert.equal(calls.deletedBuffers,0);
+  assert.equal(readback.getDiagnostics().pending,false);
+});
