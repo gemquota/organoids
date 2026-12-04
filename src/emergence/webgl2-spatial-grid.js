@@ -20,17 +20,26 @@ const SORT_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uSource;
-uniform int uK;
-uniform int uJ;
+uniform int uWidth;
 out vec4 outKey;
 bool lessKey(vec4 a,vec4 b){return a.x<b.x||(a.x==b.x&&a.y<b.y);}
 void main(){
- int i=int(gl_FragCoord.x),partner=i^uJ;
- vec4 a=texelFetch(uSource,ivec2(i,0),0);
- vec4 b=texelFetch(uSource,ivec2(partner,0),0);
- bool ascending=(i&uK)==0,lower=(i&uJ)==0;
- bool takePartner=(lower==ascending)?lessKey(b,a):lessKey(a,b);
- outKey=takePartner?b:a;
+ int idx=int(gl_FragCoord.x),blockStart=(idx/(uWidth*2))*(uWidth*2);
+ int rank=idx-blockStart+1,lo=max(0,rank-uWidth),hi=min(rank,uWidth);
+ vec4 chosen=vec4(1e30,0.,0.,0.);bool found=false;
+ for(int search=0;search<13;search++){
+  if(lo<=hi){
+   int ai=(lo+hi)/2,bj=rank-ai;
+   vec4 aPrev=ai>0?texelFetch(uSource,ivec2(blockStart+ai-1,0),0):vec4(-1e30,0.,0.,0.);
+   vec4 bNext=bj<uWidth?texelFetch(uSource,ivec2(blockStart+uWidth+bj,0),0):vec4(1e30,0.,0.,0.);
+   vec4 bPrev=bj>0?texelFetch(uSource,ivec2(blockStart+uWidth+bj-1,0),0):vec4(-1e30,0.,0.,0.);
+   vec4 aNext=ai<uWidth?texelFetch(uSource,ivec2(blockStart+ai,0),0):vec4(1e30,0.,0.,0.);
+   if(ai>0&&bj<uWidth&&lessKey(bNext,aPrev))hi=ai-1;
+   else if(bj>0&&ai<uWidth&&!lessKey(bPrev,aNext))lo=ai+1;
+   else{if(ai==0)chosen=bPrev;else if(bj==0)chosen=aPrev;else chosen=lessKey(aPrev,bPrev)?bPrev:aPrev;found=true;break;}
+  }
+ }
+ outKey=found?chosen:vec4(1e30,0.,0.,0.);
 }`;
 function nextPowerOfTwo(n){let p=1;while(p<n)p*=2;return p}
 function compile(gl,type,source){const shader=gl.createShader(type);if(!shader)throw Error('Spatial sort shader allocation failed');try{gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader)||'Spatial sort shader compile failed');return shader}catch(e){gl.deleteShader(shader);throw e}}
@@ -40,7 +49,7 @@ const FULLSCREEN=`#version 300 es
 precision highp float;
 void main(){vec2 p=gl_VertexID==0?vec2(-1.,-1.):(gl_VertexID==1?vec2(3.,-1.):vec2(-1.,3.));gl_Position=vec4(p,0.,1.);}`;
 
-export class WebGL2BitonicSpatialIndex{
+export class WebGL2MergeSpatialIndex{
  static create(gl,capacity){
   if(!gl||!gl.getExtension?.('EXT_color_buffer_float')||!Number.isInteger(capacity)||capacity<2)return null;
   const sortCapacity=nextPowerOfTwo(capacity),max=gl.getParameter(gl.MAX_TEXTURE_SIZE);
@@ -53,7 +62,7 @@ export class WebGL2BitonicSpatialIndex{
    this.read=makeTarget(gl,sortCapacity);this.write=makeTarget(gl,sortCapacity);this.vao=gl.createVertexArray();if(!this.vao)throw Error('Spatial sort VAO allocation failed');
    this.keyProgram=makeProgram(gl,FULLSCREEN,KEY_FRAGMENT);this.sortProgram=makeProgram(gl,FULLSCREEN,SORT_FRAGMENT);
    this.keyLoc=Object.fromEntries(['uState','uStateWidth','uCount','uCellSize','uGridWidth','uGridHeight'].map(n=>[n,gl.getUniformLocation(this.keyProgram,n)]));
-   this.sortLoc=Object.fromEntries(['uSource','uK','uJ'].map(n=>[n,gl.getUniformLocation(this.sortProgram,n)]));
+   this.sortLoc=Object.fromEntries(['uSource','uWidth'].map(n=>[n,gl.getUniformLocation(this.sortProgram,n)]));
   }catch(e){this.destroy();throw e}
   finally{if(!gl.isContextLost?.()){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null)}}
  }
@@ -67,14 +76,14 @@ export class WebGL2BitonicSpatialIndex{
    gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.disable(gl.SCISSOR_TEST);gl.bindVertexArray(this.vao);gl.viewport(0,0,this.sortCapacity,1);
    gl.useProgram(this.keyProgram);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,stateTexture);gl.uniform1i(this.keyLoc.uState,0);gl.uniform1i(this.keyLoc.uStateWidth,stateWidth);gl.uniform1i(this.keyLoc.uCount,count);gl.uniform1f(this.keyLoc.uCellSize,cellSize);gl.uniform1i(this.keyLoc.uGridWidth,gridWidth);gl.uniform1i(this.keyLoc.uGridHeight,gridHeight);gl.bindFramebuffer(gl.FRAMEBUFFER,this.write.framebuffer);gl.drawArrays(gl.TRIANGLES,0,3);this.keyDispatches++;
    [this.read,this.write]=[this.write,this.read];
-   for(let k=2;k<=this.sortCapacity;k*=2){for(let j=k/2;j>0;j/=2){gl.useProgram(this.sortProgram);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.read.texture);gl.uniform1i(this.sortLoc.uSource,0);gl.uniform1i(this.sortLoc.uK,k);gl.uniform1i(this.sortLoc.uJ,j);gl.bindFramebuffer(gl.FRAMEBUFFER,this.write.framebuffer);gl.drawArrays(gl.TRIANGLES,0,3);[this.read,this.write]=[this.write,this.read];this.sortDispatches++}}
+   for(let width=1;width<this.sortCapacity;width*=2){gl.useProgram(this.sortProgram);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.read.texture);gl.uniform1i(this.sortLoc.uSource,0);gl.uniform1i(this.sortLoc.uWidth,width);gl.bindFramebuffer(gl.FRAMEBUFFER,this.write.framebuffer);gl.drawArrays(gl.TRIANGLES,0,3);[this.read,this.write]=[this.write,this.read];this.sortDispatches++}
    this.builds++;this.lastGrid={gridWidth,gridHeight,cellSize,count};return true;
   }finally{
    gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,prevTexture);if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);if(prevScissor)gl.enable(gl.SCISSOR_TEST);else gl.disable(gl.SCISSOR_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive);
   }
  }
  getSortedTexture(){return this.destroyed?null:this.read?.texture||null}
- getDiagnostics(){return Object.freeze({backend:'webgl2-bitonic-grid-index',capacity:this.capacity,sortCapacity:this.sortCapacity,sortPassesPerBuild:Math.log2(this.sortCapacity)*(Math.log2(this.sortCapacity)+1)/2,keyDispatches:this.keyDispatches,sortDispatches:this.sortDispatches,builds:this.builds,lastGrid:this.lastGrid?Object.freeze({...this.lastGrid}):null,sortedTextureAvailable:!!this.getSortedTexture(),destroyed:this.destroyed})}
+ getDiagnostics(){return Object.freeze({backend:'webgl2-merge-grid-index',capacity:this.capacity,sortCapacity:this.sortCapacity,sortPassesPerBuild:Math.log2(this.sortCapacity),keyDispatches:this.keyDispatches,sortDispatches:this.sortDispatches,builds:this.builds,lastGrid:this.lastGrid?Object.freeze({...this.lastGrid}):null,sortedTextureAvailable:!!this.getSortedTexture(),destroyed:this.destroyed})}
  destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){for(const target of [this.read,this.write])if(target){gl.deleteFramebuffer(target.framebuffer);gl.deleteTexture(target.texture)}for(const p of [this.keyProgram,this.sortProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}this.read=this.write=this.keyProgram=this.sortProgram=this.vao=null}
 }
 export {KEY_FRAGMENT,SORT_FRAGMENT,nextPowerOfTwo};
