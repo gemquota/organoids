@@ -108,7 +108,7 @@ void main(){
  gl_Position=vec4(clip,0.,1.);
  gl_PointSize=clamp(6.*sqrt(max(.01,m.y))*uCamera.z*uPixelRatio,1.,64.);
  float q=clamp(abs(m.x),0.,1.);
- vColour=m.z>.5?vec4(.95,.72,.35,.94):(q>.01?vec4(.42,.78,1.,.88):vec4(.45,.86,.78,.82));
+ vec4 custom=texelFetch(uRenderMeta,c,0);vColour=custom.a>0.?custom:(m.z>.5?vec4(.95,.72,.35,.94):(q>.01?vec4(.42,.78,1.,.88):vec4(.45,.86,.78,.82)));
 }`;
 const DRAW_FRAGMENT = `#version 300 es
 precision highp float;
@@ -165,15 +165,15 @@ export class WebGL2ResidentRuntime{
   this.gl=gl;this.capacity=capacity;this.width=capacity;this.height=1;this.count=0;
   this.destroyed=false;this.generation=1;this.steps=0;this.broadphaseDispatches=0;this.renderDispatches=0;
   this.membership=[];this.readback=null;this.pendingEntities=null;this.lastSyncFrame=0;
-  this.stateUpload=new Float32Array(capacity*4);this.metaUpload=new Float32Array(capacity*4);
-  this.uploadCount=0;this.lastUploadBytes=0;this.metadataUploadCount=0;this.lastMetadataUploadBytes=0;
+  this.stateUpload=new Float32Array(capacity*4);this.metaUpload=new Float32Array(capacity*4);this.renderUpload=new Float32Array(capacity*4);
+  this.uploadCount=0;this.lastUploadBytes=0;this.metadataUploadCount=0;this.lastMetadataUploadBytes=0;this.renderMetadataUploadCount=0;this.lastRenderMetadataUploadBytes=0;
   this.timerExt=gl.getExtension('EXT_disjoint_timer_query_webgl2');this.timerPending=[];this.timerActive=null;this.gpuTimings={broadphase:{lastMs:0,averageMs:0,maxMs:0,samples:0},physics:{lastMs:0,averageMs:0,maxMs:0,samples:0},render:{lastMs:0,averageMs:0,maxMs:0,samples:0}};
-  this.state=null;this.meta=null;this.pairs=null;this.pairFbo=null;this.spatialIndex=null;this.maxMass=1;this.vao=null;
+  this.state=null;this.meta=null;this.renderMeta=null;this.pairs=null;this.pairFbo=null;this.spatialIndex=null;this.maxMass=1;this.vao=null;
   this.broadProgram=null;this.physicsProgram=null;this.drawProgram=null;this.readback=null;
   try{
    this.state=WebGL2StatePingPong.create(gl,capacity,1);
    if(!this.state)throw Error('RGBA32F ping-pong unavailable');
-   this.meta=texture(gl,capacity,1);
+   this.meta=texture(gl,capacity,1);this.renderMeta=texture(gl,capacity,1);
    this.spatialIndex=WebGL2MergeSpatialIndex.create(gl,capacity);
    if(this.spatialIndex){
     try{this.physicsProgram=program(gl,VERTEX,PHYSICS_GRID);this.physicsLoc=uniforms(gl,this.physicsProgram,GRID_PHYSICS_UNIFORMS);this.broadLoc=null}
@@ -195,7 +195,7 @@ export class WebGL2ResidentRuntime{
    this.vao=gl.createVertexArray();
    if(!this.vao)throw Error('GPU runtime vertex array allocation failed');
    this.drawProgram=program(gl,DRAW_VERTEX,DRAW_FRAGMENT);
-   this.drawLoc=uniforms(gl,this.drawProgram,['uState','uMeta','uWidth','uResolution','uCamera','uPixelRatio']);
+   this.drawLoc=uniforms(gl,this.drawProgram,['uState','uMeta','uRenderMeta','uWidth','uResolution','uCamera','uPixelRatio']);
    this.readback=WebGL2StateReadback.create(gl,this.state);
   }catch(error){
    this.destroy();
@@ -211,18 +211,22 @@ export class WebGL2ResidentRuntime{
  }
  _beginTimer(stage){const gl=this.gl,ext=this.timerExt;if(!ext||this.timerActive||this.timerPending.length>=12||gl.isContextLost?.())return null;const query=gl.createQuery();if(!query)return null;try{gl.beginQuery(ext.TIME_ELAPSED_EXT,query);this.timerActive={stage,query};return query}catch{gl.deleteQuery(query);return null}}
  _endTimer(query){if(!query||!this.timerActive||this.timerActive.query!==query)return;try{this.gl.endQuery(this.timerExt.TIME_ELAPSED_EXT);this.timerPending.push(this.timerActive)}catch{this.gl.deleteQuery(query)}finally{this.timerActive=null}}
- upload(stateData,metaData,count,identity=[]){
+ upload(stateData,metaData,count,identity=[],renderData=null){
   if(this.destroyed||!(stateData instanceof Float32Array)||!(metaData instanceof Float32Array)||!Number.isInteger(count)||count<0||count>this.capacity||stateData.length<count*4||metaData.length<count*4)return false;
   if(this.gl.isContextLost?.())return false;
   const gl=this.gl,s=this.stateUpload,m=this.metaUpload;s.fill(0);m.fill(0);s.set(stateData.subarray(0,count*4));m.set(metaData.subarray(0,count*4));
   if(!this.state.uploadInitialState(s))return false;
-  gl.bindTexture(gl.TEXTURE_2D,this.meta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,m);gl.bindTexture(gl.TEXTURE_2D,null);
+  gl.bindTexture(gl.TEXTURE_2D,this.meta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,m);if(renderData instanceof Float32Array&&renderData.length>=count*4){this.renderUpload.fill(0);this.renderUpload.set(renderData.subarray(0,count*4));gl.bindTexture(gl.TEXTURE_2D,this.renderMeta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,this.renderUpload);this.renderMetadataUploadCount++;this.lastRenderMetadataUploadBytes=this.capacity*4*4}gl.bindTexture(gl.TEXTURE_2D,null);
   this.readback?.cancel();this.pendingEntities=null;this.count=count;this.membership.length=count;for(let i=0;i<count;i++)this.membership[i]=identity[i];this.maxMass=1;for(let i=0;i<count;i++)this.maxMass=Math.max(this.maxMass,m[i*4+1]||1);this.generation++;this.steps=0;this.uploadCount++;this.lastUploadBytes=this.capacity*4*4*3;this.metadataUploadCount++;this.lastMetadataUploadBytes=this.capacity*4*4;return true;
  }
  uploadMetadata(metaData,count=this.count){
   if(this.destroyed||!(metaData instanceof Float32Array)||!Number.isInteger(count)||count!==this.count||count>this.capacity||metaData.length<count*4||this.gl.isContextLost?.())return false;
   const gl=this.gl,m=this.metaUpload;m.fill(0);m.set(metaData.subarray(0,count*4));gl.bindTexture(gl.TEXTURE_2D,this.meta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,m);gl.bindTexture(gl.TEXTURE_2D,null);
   this.maxMass=1;for(let i=0;i<count;i++)this.maxMass=Math.max(this.maxMass,m[i*4+1]||1);this.metadataUploadCount++;this.lastMetadataUploadBytes=this.capacity*4*4;return true;
+ }
+ uploadRenderMetadata(renderData,count=this.count){
+  if(this.destroyed||!(renderData instanceof Float32Array)||!Number.isInteger(count)||count!==this.count||count>this.capacity||renderData.length<count*4||this.gl.isContextLost?.())return false;
+  const gl=this.gl,r=this.renderUpload;r.fill(0);r.set(renderData.subarray(0,count*4));gl.bindTexture(gl.TEXTURE_2D,this.renderMeta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,r);gl.bindTexture(gl.TEXTURE_2D,null);this.renderMetadataUploadCount++;this.lastRenderMetadataUploadBytes=this.capacity*4*4;return true;
  }
  step(options={}){
   if(this.destroyed||!this.count||this.gl.isContextLost?.())return false;
@@ -275,12 +279,12 @@ export class WebGL2ResidentRuntime{
  }
  draw({resolution,camera,pixelRatio=1,clear=true}){
   if(this.destroyed||!this.count||this.gl.isContextLost?.())return false;
-  const gl=this.gl,prevFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),prevVp=gl.getParameter(gl.VIEWPORT),prevProgram=gl.getParameter(gl.CURRENT_PROGRAM),prevVao=gl.getParameter(gl.VERTEX_ARRAY_BINDING),prevActive=gl.getParameter(gl.ACTIVE_TEXTURE),prevBlend=gl.isEnabled(gl.BLEND),prevDepth=gl.isEnabled(gl.DEPTH_TEST),prev0=gl.getParameter(gl.TEXTURE_BINDING_2D),prev1=(()=>{gl.activeTexture(gl.TEXTURE1);return gl.getParameter(gl.TEXTURE_BINDING_2D)})();
-  try{this._pollTimers();gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);if(clear){gl.clearColor(5/255,9/255,12/255,1);gl.clear(gl.COLOR_BUFFER_BIT)}gl.useProgram(this.drawProgram);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.state.readTexture);gl.uniform1i(this.drawLoc.uState,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.meta);gl.uniform1i(this.drawLoc.uMeta,1);gl.uniform1i(this.drawLoc.uWidth,this.width);gl.uniform2f(this.drawLoc.uResolution,resolution[0],resolution[1]);gl.uniform4f(this.drawLoc.uCamera,camera[0],camera[1],camera[2],camera[3]);gl.uniform1f(this.drawLoc.uPixelRatio,pixelRatio);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.DEPTH_TEST);const renderTimer=this._beginTimer('render');gl.drawArrays(gl.POINTS,0,this.count);this._endTimer(renderTimer);this.renderDispatches++;return true}
-  finally{if(this.timerActive)this._endTimer(this.timerActive.query);gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,prev0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,prev1);if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive)}
+  const gl=this.gl,prevFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),prevVp=gl.getParameter(gl.VIEWPORT),prevProgram=gl.getParameter(gl.CURRENT_PROGRAM),prevVao=gl.getParameter(gl.VERTEX_ARRAY_BINDING),prevActive=gl.getParameter(gl.ACTIVE_TEXTURE),prevBlend=gl.isEnabled(gl.BLEND),prevDepth=gl.isEnabled(gl.DEPTH_TEST),prev0=gl.getParameter(gl.TEXTURE_BINDING_2D),prev1=(()=>{gl.activeTexture(gl.TEXTURE1);return gl.getParameter(gl.TEXTURE_BINDING_2D)})(),prev2=(()=>{gl.activeTexture(gl.TEXTURE2);return gl.getParameter(gl.TEXTURE_BINDING_2D)})();
+  try{this._pollTimers();gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);if(clear){gl.clearColor(5/255,9/255,12/255,1);gl.clear(gl.COLOR_BUFFER_BIT)}gl.useProgram(this.drawProgram);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.state.readTexture);gl.uniform1i(this.drawLoc.uState,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.meta);gl.uniform1i(this.drawLoc.uMeta,1);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,this.renderMeta);gl.uniform1i(this.drawLoc.uRenderMeta,2);gl.uniform1i(this.drawLoc.uWidth,this.width);gl.uniform2f(this.drawLoc.uResolution,resolution[0],resolution[1]);gl.uniform4f(this.drawLoc.uCamera,camera[0],camera[1],camera[2],camera[3]);gl.uniform1f(this.drawLoc.uPixelRatio,pixelRatio);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.DEPTH_TEST);const renderTimer=this._beginTimer('render');gl.drawArrays(gl.POINTS,0,this.count);this._endTimer(renderTimer);this.renderDispatches++;return true}
+  finally{if(this.timerActive)this._endTimer(this.timerActive.query);gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,prev0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,prev1);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,prev2);if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive)}
  }
  pollGpuTimings(){this._pollTimers();return this.getDiagnostics()}
- getDiagnostics(){return Object.freeze({backend:'webgl2-resident-fragment',spatialIndex:this.spatialIndex?.getDiagnostics()||null,gpuTimerQueries:!!this.timerExt,gpuTimerPending:this.timerPending.length,gpuTimings:Object.freeze(Object.fromEntries(Object.entries(this.gpuTimings).map(([k,v])=>[k,Object.freeze({...v})]))),capacity:this.capacity,activeCount:this.count,generation:this.generation,steps:this.steps,broadphase:this.spatialIndex?'gpu-merge-sorted-grid':'gpu-all-pairs-mask-r8',pairMaskBytes:this.pairs?this.capacity*this.capacity:0,stateBytes:this.capacity*2*4*4,metadataBytes:this.capacity*4*4,gpuAllocationBytes:(this.pairs?this.capacity*this.capacity:0)+this.capacity*48+(this.spatialIndex?this.spatialIndex.sortCapacity*32:0),broadphaseDispatches:this.broadphaseDispatches,renderPath:'gpu-state-texture-vertex-fetch',renderDispatches:this.renderDispatches,uploadCount:this.uploadCount,lastUploadBytes:this.lastUploadBytes,metadataUploadCount:this.metadataUploadCount,lastMetadataUploadBytes:this.lastMetadataUploadBytes,readbackBytes:0,destroyed:this.destroyed,contextLost:!!this.gl.isContextLost?.()})}
- destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){this.readback?.destroy();this.state?.destroy();this.spatialIndex?.destroy();for(const t of [this.meta,this.pairs])if(t)gl.deleteTexture(t);if(this.pairFbo)gl.deleteFramebuffer(this.pairFbo);for(const p of [this.broadProgram,this.physicsProgram,this.drawProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}if(!gl.isContextLost?.()){if(this.timerActive){try{gl.endQuery(this.timerExt.TIME_ELAPSED_EXT)}catch{}gl.deleteQuery(this.timerActive.query)}for(const item of this.timerPending)gl.deleteQuery(item.query)}this.timerActive=null;this.timerPending.length=0;this.membership.length=0;this.pendingEntities=null;this.readback=null;this.spatialIndex=null;this.count=0;this.meta=this.pairs=this.pairFbo=this.vao=this.broadProgram=this.physicsProgram=this.drawProgram=null}
+ getDiagnostics(){return Object.freeze({backend:'webgl2-resident-fragment',spatialIndex:this.spatialIndex?.getDiagnostics()||null,gpuTimerQueries:!!this.timerExt,gpuTimerPending:this.timerPending.length,gpuTimings:Object.freeze(Object.fromEntries(Object.entries(this.gpuTimings).map(([k,v])=>[k,Object.freeze({...v})]))),capacity:this.capacity,activeCount:this.count,generation:this.generation,steps:this.steps,broadphase:this.spatialIndex?'gpu-merge-sorted-grid':'gpu-all-pairs-mask-r8',pairMaskBytes:this.pairs?this.capacity*this.capacity:0,stateBytes:this.capacity*2*4*4,metadataBytes:this.capacity*4*4,renderMetadataBytes:this.capacity*4*4,gpuAllocationBytes:(this.pairs?this.capacity*this.capacity:0)+this.capacity*64+(this.spatialIndex?this.spatialIndex.sortCapacity*32:0),broadphaseDispatches:this.broadphaseDispatches,renderPath:'gpu-state-texture-vertex-fetch',renderDispatches:this.renderDispatches,uploadCount:this.uploadCount,lastUploadBytes:this.lastUploadBytes,metadataUploadCount:this.metadataUploadCount,lastMetadataUploadBytes:this.lastMetadataUploadBytes,renderMetadataUploadCount:this.renderMetadataUploadCount,lastRenderMetadataUploadBytes:this.lastRenderMetadataUploadBytes,readbackBytes:0,destroyed:this.destroyed,contextLost:!!this.gl.isContextLost?.()})}
+ destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){this.readback?.destroy();this.state?.destroy();this.spatialIndex?.destroy();for(const t of [this.meta,this.renderMeta,this.pairs])if(t)gl.deleteTexture(t);if(this.pairFbo)gl.deleteFramebuffer(this.pairFbo);for(const p of [this.broadProgram,this.physicsProgram,this.drawProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}if(!gl.isContextLost?.()){if(this.timerActive){try{gl.endQuery(this.timerExt.TIME_ELAPSED_EXT)}catch{}gl.deleteQuery(this.timerActive.query)}for(const item of this.timerPending)gl.deleteQuery(item.query)}this.timerActive=null;this.timerPending.length=0;this.membership.length=0;this.pendingEntities=null;this.readback=null;this.spatialIndex=null;this.count=0;this.meta=this.renderMeta=this.pairs=this.pairFbo=this.vao=this.broadProgram=this.physicsProgram=this.drawProgram=null}
 }
 export {MAX_PARTICLES, BROADPHASE, PHYSICS, DRAW_VERTEX};
