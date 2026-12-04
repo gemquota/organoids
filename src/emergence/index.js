@@ -11,3 +11,6 @@ export {createEmergence} from './factory.js';
 export {DependencyEventIndex} from './events.js';
 export {RuntimeTickTransaction} from './transactions.js';
 export {GeneRegulatoryEngine} from './genetics.js';
+export {WebGL2StatePingPong} from './webgl2-state.js';
+export {WebGL2ParticleStatePass} from './webgl2-state-pass.js';
+export {WebGL2StateReadback} from './webgl2-state-readback.js';
