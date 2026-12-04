@@ -2,7 +2,7 @@ name: Deploy Organoids to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, webgl2/totality-50]
     paths:
       - 'accretion.html'
       - 'hitchhikers-guide.html'
