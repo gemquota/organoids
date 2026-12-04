@@ -170,3 +170,15 @@ test('resident metadata can be refreshed without reuploading GPU position state'
 test('resident GPU renderer scales particle size with camera zoom',()=>{
  assert.match(DRAW_VERTEX,/gl_PointSize=clamp\(6\.\*sqrt\(max\(\.01,m\.y\)\)\*uCamera\.z\*uPixelRatio/);
 });
+
+
+test('resident renderer reads GPU-resident color and opacity metadata',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js',import.meta.url),'utf8');
+ assert.match(DRAW_VERTEX,/uniform sampler2D uRenderMeta/);
+ assert.match(DRAW_VERTEX,/texelFetch\(uRenderMeta/);
+ assert.match(source,/uploadRenderMetadata\(renderData,count=this\.count\)/);
+ const page=readFileSync(new URL('../accretion.html',import.meta.url),'utf8');
+ assert.match(page,/packResidentRenderMetadata/);
+ assert.match(page,/syncResidentRenderMetadata\(residentEntities\)/);
+});
