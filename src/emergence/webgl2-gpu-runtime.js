@@ -143,10 +143,20 @@ const BROAD_UNIFORMS=['uState','uMeta','uWidth','uCount','uElectroRadius','uNucl
 
 export class WebGL2ResidentRuntime{
  static create(gl,options={}){
-  if(!gl||!gl.getExtension?.('EXT_color_buffer_float')||typeof gl.drawArrays!=='function')return null;
+  const result=WebGL2ResidentRuntime.createWithDiagnostics(gl,options);
+  if(!result.runtime&&result.error)console.warn('[Organoids] resident GPU runtime unavailable',result.error);
+  return result.runtime;
+ }
+ static createWithDiagnostics(gl,options={}){
+  if(!gl)return{runtime:null,error:'WebGL2 context unavailable'};
+  if(!gl.getExtension?.('EXT_color_buffer_float'))return{runtime:null,error:'EXT_color_buffer_float unavailable'};
+  if(typeof gl.drawArrays!=='function')return{runtime:null,error:'WebGL2 drawArrays unavailable'};
   const max=Math.min(MAX_PARTICLES,Number(options.maxParticles)||MAX_PARTICLES);
-  if(!Number.isInteger(max)||max<2||gl.getParameter(gl.MAX_TEXTURE_SIZE)<max)return null;
-  try{return new WebGL2ResidentRuntime(gl,max)}catch(e){console.warn('[Organoids] resident GPU runtime unavailable',e);return null}
+  if(!Number.isInteger(max)||max<2)return{runtime:null,error:'Requested particle capacity is invalid'};
+  const maxTexture=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  if(maxTexture<max)return{runtime:null,error:'MAX_TEXTURE_SIZE '+maxTexture+' is below requested capacity '+max};
+  try{return{runtime:new WebGL2ResidentRuntime(gl,max),error:null,capacity:max,maxTexture}}
+  catch(e){return{runtime:null,error:String(e?.message||e),capacity:max,maxTexture}}
  }
  constructor(gl,capacity){
   this.gl=gl;this.capacity=capacity;this.width=capacity;this.height=1;this.count=0;
