@@ -11,3 +11,5 @@ export {createEmergence} from './factory.js';
 export {DependencyEventIndex} from './events.js';
 export {RuntimeTickTransaction} from './transactions.js';
 export {GeneRegulatoryEngine} from './genetics.js';
+
+export {WebGL2SimulationBackend,WEBGL2_STATE_LAYOUT} from './webgl2-backend.js';
