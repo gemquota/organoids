@@ -146,14 +146,39 @@ export class WebGL2ResidentRuntime{
   try{return new WebGL2ResidentRuntime(gl,max)}catch(e){console.warn('[Organoids] resident GPU runtime unavailable',e);return null}
  }
  constructor(gl,capacity){
-  this.gl=gl;this.capacity=capacity;this.width=capacity;this.height=1;this.count=0;this.destroyed=false;this.generation=1;this.steps=0;this.broadphaseDispatches=0;this.renderDispatches=0;this.membership=[];this.readback= null;this.pendingEntities=null;this.lastSyncFrame=0;this.stateUpload=new Float32Array(capacity*4);this.metaUpload=new Float32Array(capacity*4);this.uploadCount=0;this.lastUploadBytes=0;
-  this.state=WebGL2StatePingPong.create(gl,capacity,1);if(!this.state)throw Error('RGBA32F ping-pong unavailable');
-  this.meta=texture(gl,capacity,1);this.pairs=maskTexture(gl,capacity,capacity);this.pairFbo=gl.createFramebuffer();if(!this.pairFbo)throw Error('Broadphase framebuffer allocation failed');
-  gl.bindFramebuffer(gl.FRAMEBUFFER,this.pairFbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.pairs,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0]);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('GPU broadphase framebuffer incomplete');
-  this.vao=gl.createVertexArray();this.broadProgram=program(gl,VERTEX,BROADPHASE);this.physicsProgram=program(gl,VERTEX,PHYSICS);this.drawProgram=program(gl,DRAW_VERTEX,DRAW_FRAGMENT);
-  this.broadLoc=uniforms(gl,this.broadProgram,BROAD_UNIFORMS);this.physicsLoc=uniforms(gl,this.physicsProgram,PHYSICS_UNIFORMS);this.drawLoc=uniforms(gl,this.drawProgram,['uState','uMeta','uWidth','uResolution','uCamera','uPixelRatio']);
-  this.readback=WebGL2StateReadback.create(gl,this.state);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null);
+  this.gl=gl;this.capacity=capacity;this.width=capacity;this.height=1;this.count=0;
+  this.destroyed=false;this.generation=1;this.steps=0;this.broadphaseDispatches=0;this.renderDispatches=0;
+  this.membership=[];this.readback=null;this.pendingEntities=null;this.lastSyncFrame=0;
+  this.stateUpload=new Float32Array(capacity*4);this.metaUpload=new Float32Array(capacity*4);
+  this.uploadCount=0;this.lastUploadBytes=0;
+  this.state=null;this.meta=null;this.pairs=null;this.pairFbo=null;this.vao=null;
+  this.broadProgram=null;this.physicsProgram=null;this.drawProgram=null;this.readback=null;
+  try{
+   this.state=WebGL2StatePingPong.create(gl,capacity,1);
+   if(!this.state)throw Error('RGBA32F ping-pong unavailable');
+   this.meta=texture(gl,capacity,1);
+   this.pairs=texture(gl,capacity,capacity,gl.R8,gl.RED,gl.UNSIGNED_BYTE);
+   this.pairFbo=gl.createFramebuffer();
+   if(!this.pairFbo)throw Error('Broadphase framebuffer allocation failed');
+   gl.bindFramebuffer(gl.FRAMEBUFFER,this.pairFbo);
+   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.pairs,0);
+   gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('GPU broadphase framebuffer incomplete');
+   this.vao=gl.createVertexArray();
+   if(!this.vao)throw Error('GPU runtime vertex array allocation failed');
+   this.broadProgram=program(gl,VERTEX,BROADPHASE);
+   this.physicsProgram=program(gl,VERTEX,PHYSICS);
+   this.drawProgram=program(gl,DRAW_VERTEX,DRAW_FRAGMENT);
+   this.broadLoc=uniforms(gl,this.broadProgram,BROAD_UNIFORMS);
+   this.physicsLoc=uniforms(gl,this.physicsProgram,PHYSICS_UNIFORMS);
+   this.drawLoc=uniforms(gl,this.drawProgram,['uState','uMeta','uWidth','uResolution','uCamera','uPixelRatio']);
+   this.readback=WebGL2StateReadback.create(gl,this.state);
+  }catch(error){
+   this.destroy();
+   throw error;
+  }finally{
+   if(!gl.isContextLost?.()){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null)}
+  }
  }
  upload(stateData,metaData,count,identity=[]){
   if(this.destroyed||!(stateData instanceof Float32Array)||!(metaData instanceof Float32Array)||!Number.isInteger(count)||count<0||count>this.capacity||stateData.length<count*4||metaData.length<count*4)return false;
