@@ -277,16 +277,20 @@ export class WebGL2ResidentRuntime{
    if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);if(prevScissor)gl.enable(gl.SCISSOR_TEST);else gl.disable(gl.SCISSOR_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive);
   }
  }
- syncThermalEnergy(entities){
+ syncThermalEnergy(entities,transferEnergy=null){
   if(this.destroyed||!this.thermal||!Array.isArray(entities))return{status:'unavailable'};
   if(!this.thermal.readbackPending)return{status:'idle'};
   const result=this.thermal.pollEnergyReadback();
   if(result.status==='failed'||result.status==='context-lost'){this.thermal.destroy();this.thermal=null;this.thermalSnapshot=null;this.thermalEntities=null;return result}
   if(result.status!=='ready')return result;
-  const snapshot=this.thermalSnapshot,owners=this.thermalEntities,generation=this.thermalGeneration;this.thermalSnapshot=null;this.thermalEntities=null;
+  const snapshot=this.thermalSnapshot,owners=this.thermalEntities;this.thermalSnapshot=null;this.thermalEntities=null;
   if(!snapshot||!owners||owners.length!==snapshot.length)return{status:'stale'};
-  let delta=0;for(let i=0;i<owners.length;i++){const change=result.data[i*4]-snapshot[i];if(Number.isFinite(change)&&Math.abs(change)>1e-12){owners[i].energy=Math.max(0,(Number(owners[i].energy)||0)+change);delta+=change}}
-  return{status:'applied',particles:entities.length,netDelta:delta,bytes:result.bytes};
+  const donors=[],receivers=[];let requestedOut=0,requestedIn=0;
+  for(let i=0;i<owners.length;i++){const delta=result.data[i*4]-snapshot[i];if(!Number.isFinite(delta)||Math.abs(delta)<1e-10)continue;if(delta<0){donors.push({entity:owners[i],amount:-delta});requestedOut-=delta}else{receivers.push({entity:owners[i],amount:delta});requestedIn+=delta}}
+  if(typeof transferEnergy!=='function')return{status:'ready',deltas:owners.map((entity,i)=>({entity,delta:result.data[i*4]-snapshot[i]})),requestedOut,requestedIn,bytes:result.bytes};
+  let d=0,r=0,applied=0;
+  while(d<donors.length&&r<receivers.length){const donor=donors[d],receiver=receivers[r],available=Math.max(0,Number(donor.entity.energy)||0),amount=Math.min(donor.amount,receiver.amount,available);if(amount>1e-12){transferEnergy(donor.entity,receiver.entity,amount);donor.amount-=amount;receiver.amount-=amount;applied+=amount}if(donor.amount<=1e-10||available<=amount+1e-12)d++;if(receiver.amount<=1e-10)r++;if(amount<=1e-12&&available>1e-12)break}
+  return{status:'applied',particles:owners.length,requestedOut,requestedIn,transferred:applied,bytes:result.bytes};
  }
  syncEntities(entities,frame,interval=8){
   if(this.destroyed||!this.readback||!Array.isArray(entities)||entities.length!==this.count)return false;
