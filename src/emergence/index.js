@@ -19,3 +19,5 @@ export {stepResidentReference} from './webgl2-gpu-reference.js';
 export {WebGL2MergeSpatialIndex,buildGridPhysicsShader} from './webgl2-spatial-grid.js';
 
 export {WebGL2ThermalPass,conservativeThermalReference} from './webgl2-thermal.js';
+
+export {WebGL2MetabolismPass,metabolicReference} from './webgl2-metabolism.js';
