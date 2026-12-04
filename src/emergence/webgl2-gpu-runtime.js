@@ -51,6 +51,9 @@ uniform float uNuclearMaxForce;
 uniform float uCollisionRadius;
 uniform float uRestitution;
 uniform float uMaxCorrection;
+uniform vec2 uWorldSize;
+uniform float uBoundaryBounce;
+uniform float uVelocityDamping;
 out vec4 outState;
 void main(){
  ivec2 coord=ivec2(gl_FragCoord.xy);int i=coord.y*uWidth+coord.x;
@@ -82,7 +85,7 @@ void main(){
   }
  }
  float l=length(dp);if(l>uMaxCorrection)dp*=uMaxCorrection/l;
- vel+=acc*uDt+dv;pos+=acc*(uDt*uDt)+dp;
+ vec2 nextPos=pos+vel*uDt+acc*(uDt*uDt)+dp;vel=(vel+acc*uDt+dv)*uVelocityDamping;if(nextPos.x<0.||nextPos.x>uWorldSize.x)vel.x=-vel.x*uBoundaryBounce;if(nextPos.y<0.||nextPos.y>uWorldSize.y)vel.y=-vel.y*uBoundaryBounce;pos=clamp(nextPos,vec2(0.),uWorldSize);
  outState=vec4(pos,vel);
 }`;
 const DRAW_VERTEX = `#version 300 es
@@ -135,7 +138,7 @@ function maskTexture(gl,w,h){
  gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,w,h,0,gl.RED,gl.UNSIGNED_BYTE,null);return t;
 }
 function uniforms(gl,p,names){return Object.fromEntries(names.map(n=>[n,gl.getUniformLocation(p,n)]))}
-const PHYSICS_UNIFORMS=['uState','uMeta','uPairs','uWidth','uCount','uDt','uElectroRadius','uNuclearRadius','uStrength','uSoftening','uMaxAcceleration','uNuclearStrength','uNuclearRange','uNuclearMaxForce','uCollisionRadius','uRestitution','uMaxCorrection'];
+const PHYSICS_UNIFORMS=['uState','uMeta','uPairs','uWidth','uCount','uDt','uElectroRadius','uNuclearRadius','uStrength','uSoftening','uMaxAcceleration','uNuclearStrength','uNuclearRange','uNuclearMaxForce','uCollisionRadius','uRestitution','uMaxCorrection','uWorldSize','uBoundaryBounce','uVelocityDamping'];
 const BROAD_UNIFORMS=['uState','uMeta','uWidth','uCount','uElectroRadius','uNuclearRadius','uCollisionRadius'];
 
 export class WebGL2ResidentRuntime{
@@ -201,7 +204,7 @@ export class WebGL2ResidentRuntime{
    f(this.broadLoc,'uElectroRadius',options.electrostaticRadius);f(this.broadLoc,'uNuclearRadius',options.nuclearRadius);f(this.broadLoc,'uCollisionRadius',options.collisionRadius);
    gl.bindFramebuffer(gl.FRAMEBUFFER,this.pairFbo);gl.viewport(0,0,n,n);gl.drawArrays(gl.TRIANGLES,0,3);this.broadphaseDispatches++;
    bind(this.physicsProgram,this.physicsLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta'],[2,this.pairs,'uPairs']]);i(this.physicsLoc,'uWidth',w);i(this.physicsLoc,'uCount',n);
-   for(const [name,value]of Object.entries({uDt:options.dt,uElectroRadius:options.electrostaticRadius,uNuclearRadius:options.nuclearRadius,uStrength:options.strength,uSoftening:options.softening,uMaxAcceleration:options.maxAcceleration,uNuclearStrength:options.nuclearStrength,uNuclearRange:options.nuclearRange,uNuclearMaxForce:options.nuclearMaxForce,uCollisionRadius:options.collisionRadius,uRestitution:options.restitution,uMaxCorrection:options.maxCorrection}))f(this.physicsLoc,name,value);
+   for(const [name,value]of Object.entries({uDt:options.dt,uWorldSize:[options.worldWidth,options.worldHeight],uElectroRadius:options.electrostaticRadius,uNuclearRadius:options.nuclearRadius,uStrength:options.strength,uSoftening:options.softening,uMaxAcceleration:options.maxAcceleration,uNuclearStrength:options.nuclearStrength,uNuclearRange:options.nuclearRange,uNuclearMaxForce:options.nuclearMaxForce,uCollisionRadius:options.collisionRadius,uRestitution:options.restitution,uMaxCorrection:options.maxCorrection,uBoundaryBounce:options.boundaryBounce,uVelocityDamping:options.velocityDamping}))if(name==='uWorldSize')gl.uniform2f(this.physicsLoc[name],Number.isFinite(Number(value?.[0]))?Number(value[0]):1,Number.isFinite(Number(value?.[1]))?Number(value[1]):1);else f(this.physicsLoc,name,value);
    this.state.bindWrite();gl.viewport(0,0,w,1);gl.drawArrays(gl.TRIANGLES,0,3);gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);if(!this.state.swap())return false;this.steps++;return true;
   }finally{
    gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);for(let unit=0;unit<3;unit++){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,bindings[unit])}
