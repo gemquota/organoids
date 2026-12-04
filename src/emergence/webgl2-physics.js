@@ -28,13 +28,14 @@ uniform float u_attraction;
 uniform float u_repulsion;
 uniform float u_collisionRadius;
 uniform float u_restitution;
+uniform float u_maxAcceleration;
 uniform vec2 u_worldSize;
 layout(location=0) out vec4 outState;
 ivec2 coord(int i, ivec2 size){return ivec2(i%size.x,i/size.x);}
 vec4 sortedAt(int i){return texelFetch(u_sorted,coord(i,u_sortSize),0);}
 int lowerBound(float key){
  int lo=0,hi=u_count;
- for(int n=0;n<24;n++){if(lo>=hi)break;int mid=(lo+hi)/2;if(sortedAt(mid).x<key)lo=mid+1;else hi=mid;}
+ for(int n=0;n<32;n++){if(lo>=hi)break;int mid=(lo+hi)/2;if(sortedAt(mid).x<key)lo=mid+1;else hi=mid;}
  return lo;
 }
 void main(){
@@ -65,6 +66,8 @@ void main(){
    force+=dir*(attract-repulse);
   }
  }
+ float forceLength=length(force);
+ if(forceLength>u_maxAcceleration)force*=u_maxAcceleration/forceLength;
  vec2 velocity=(self.zw+force*u_dt)*u_damping;
  vec2 position=self.xy+velocity*u_dt;
  if(position.x<0.){position.x=0.;velocity.x=abs(velocity.x)*u_restitution;}
@@ -92,15 +95,15 @@ function makeTarget(gl,w,h){
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,w,h,0,gl.RGBA,gl.FLOAT,null);return texture;
 }
 export class WebGL2NeighbourPhysics {
- constructor(gl,{count,width,height,worldWidth,worldHeight,cellSize,maxPerCell=64,attraction=0.02,repulsion=0.08,collisionRadius=1.5,damping=0.998,restitution=0.8}){
+ constructor(gl,{count,width,height,worldWidth,worldHeight,cellSize,maxPerCell=64,attraction=0.02,repulsion=0.08,collisionRadius=1.5,damping=0.998,restitution=0.8,maxAcceleration=250}){
   if(!gl.getExtension('EXT_color_buffer_float'))throw Error('EXT_color_buffer_float required');
   this.gl=gl;this.count=count;this.width=width;this.height=height;this.worldWidth=worldWidth;this.worldHeight=worldHeight;
   this.cellSize=cellSize;this.maxPerCell=Math.max(1,Math.min(128,maxPerCell));this.attraction=attraction;this.repulsion=repulsion;
-  this.collisionRadius=collisionRadius;this.damping=damping;this.restitution=restitution;
+  this.collisionRadius=collisionRadius;this.damping=damping;this.restitution=restitution;this.maxAcceleration=Math.max(0,Number(maxAcceleration)||0);
   this.gridWidth=Math.max(1,Math.ceil(worldWidth/cellSize));this.gridHeight=Math.max(1,Math.ceil(worldHeight/cellSize));
   this.targets=[makeTarget(gl,width,height),makeTarget(gl,width,height)];this.current=0;
   this.framebuffer=gl.createFramebuffer();this.vao=gl.createVertexArray();this.program=link(gl);
-  this.uniforms=Object.fromEntries(['u_state','u_sorted','u_stateSize','u_sortSize','u_count','u_gridWidth','u_gridHeight','u_maxPerCell','u_cellSize','u_dt','u_damping','u_attraction','u_repulsion','u_collisionRadius','u_restitution','u_worldSize'].map(n=>[n,gl.getUniformLocation(this.program,n)]));
+  this.uniforms=Object.fromEntries(['u_state','u_sorted','u_stateSize','u_sortSize','u_count','u_gridWidth','u_gridHeight','u_maxPerCell','u_cellSize','u_dt','u_damping','u_attraction','u_repulsion','u_collisionRadius','u_restitution','u_maxAcceleration','u_worldSize'].map(n=>[n,gl.getUniformLocation(this.program,n)]));
   this.disposed=false;
  }
  step(stateTexture,sortedTexture,dt,sortWidth,sortHeight){
@@ -117,7 +120,7 @@ export class WebGL2NeighbourPhysics {
   g.uniform1i(u.u_maxPerCell,this.maxPerCell);g.uniform1f(u.u_cellSize,this.cellSize);
   g.uniform1f(u.u_dt,Math.max(0,Math.min(.05,Number(dt)||0)));g.uniform1f(u.u_damping,this.damping);
   g.uniform1f(u.u_attraction,this.attraction);g.uniform1f(u.u_repulsion,this.repulsion);g.uniform1f(u.u_collisionRadius,this.collisionRadius);
-  g.uniform1f(u.u_restitution,this.restitution);g.uniform2f(u.u_worldSize,this.worldWidth,this.worldHeight);
+  g.uniform1f(u.u_restitution,this.restitution);g.uniform1f(u.u_maxAcceleration,this.maxAcceleration);g.uniform2f(u.u_worldSize,this.worldWidth,this.worldHeight);
   g.drawArrays(g.TRIANGLES,0,3);this.current=next;g.bindFramebuffer(g.FRAMEBUFFER,null);return target;
  }
  dispose(){if(this.disposed)return;const g=this.gl;for(const t of this.targets)g.deleteTexture(t);g.deleteFramebuffer(this.framebuffer);g.deleteVertexArray(this.vao);g.deleteProgram(this.program);this.disposed=true;}
