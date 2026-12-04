@@ -279,7 +279,7 @@ test('resident runtime reconciles GPU metabolism through the biology ledger call
 test('cellular physiology leaves metabolism to GPU when explicitly requested',async()=>{
  const {readFileSync}=await import('node:fs');
  const source=readFileSync(new URL('../src/emergence/physiology.js',import.meta.url),'utf8');
- assert.match(source,/available>0&&!options\.skipMetabolism/);
+ assert.match(source,/options\.skipMetabolism\?\.has\?\.\(cell\.id\)/);
  assert.match(source,/this\.metabolize\(cell\.id/);
 });
 
