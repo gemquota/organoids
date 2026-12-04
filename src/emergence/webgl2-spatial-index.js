@@ -82,6 +82,8 @@ export class WebGL2SpatialIndex {
  constructor(gl,{count,stateWidth,stateHeight,worldWidth,worldHeight,cellSize}){
   if(!gl.getExtension('EXT_color_buffer_float'))throw Error('EXT_color_buffer_float required');
   if(!Number.isInteger(count)||count<1)throw RangeError('count must be positive');
+  if(count>16777216)throw RangeError('float-backed entity indices are exact only through 2^24 slots');
+  if(!Number.isFinite(cellSize)||cellSize<=0||!Number.isFinite(worldWidth)||worldWidth<=0||!Number.isFinite(worldHeight)||worldHeight<=0)throw RangeError('world dimensions and cellSize must be finite and positive');
   this.gl=gl;this.count=count;this.capacity=nextPow2(count);
   const max=gl.getParameter(gl.MAX_TEXTURE_SIZE);
   if(this.capacity>max*max)throw RangeError('spatial index exceeds WebGL2 texture capacity');
@@ -89,6 +91,7 @@ export class WebGL2SpatialIndex {
   this.stateWidth=stateWidth;this.stateHeight=stateHeight;
   this.gridWidth=Math.max(1,Math.ceil(worldWidth/cellSize));
   this.gridHeight=Math.max(1,Math.ceil(worldHeight/cellSize));
+  if(this.gridWidth*this.gridHeight>16777216)throw RangeError('float-backed cell keys exceed exact integer precision');
   this.cellSize=cellSize;this.worldWidth=worldWidth;this.worldHeight=worldHeight;
   this.textures=[texture(gl,this.width,this.height),texture(gl,this.width,this.height)];
   this.framebuffer=gl.createFramebuffer();this.vao=gl.createVertexArray();
