@@ -331,3 +331,18 @@ test('resident page commits GPU nutrient flux via biology transport and preserve
  assert.match(page,/skipTransport:gpuTransportIds/);
  assert.match(page,/GPU nutrient transport dispatch unavailable; CPU transport retained/);
 });
+
+
+test('GPU metabolism constructor rolls back partially allocated resources on setup failure',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/webgl2-metabolism.js',import.meta.url),'utf8');
+ assert.match(source,/catch\(error\)\{this\.destroy\(\);throw error\}/);
+ assert.match(source,/destroy\(\)\{if\(this\.destroyed\)return/);
+});
+
+test('GPU nutrient transport constructor rolls back partially allocated resources on setup failure',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/webgl2-transport.js',import.meta.url),'utf8');
+ assert.match(source,/catch\(error\)\{this\.destroy\(\);throw error\}/);
+ assert.match(source,/destroy\(\)\{if\(this\.destroyed\)return/);
+});
