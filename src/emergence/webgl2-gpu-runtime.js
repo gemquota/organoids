@@ -274,6 +274,7 @@ export class WebGL2ResidentRuntime{
   if(this.destroyed||!this.thermal||!Array.isArray(entities))return{status:'unavailable'};
   if(!this.thermal.readbackPending)return{status:'idle'};
   const result=this.thermal.pollEnergyReadback();
+  if(result.status==='failed'||result.status==='context-lost'){this.thermal.destroy();this.thermal=null;this.thermalSnapshot=null;this.thermalEntities=null;return result}
   if(result.status!=='ready')return result;
   const snapshot=this.thermalSnapshot,owners=this.thermalEntities,generation=this.thermalGeneration;this.thermalSnapshot=null;this.thermalEntities=null;
   if(!snapshot||!owners||owners.length!==snapshot.length)return{status:'stale'};
