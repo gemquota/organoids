@@ -1,0 +1,183 @@
+import {WebGL2StatePingPong} from './webgl2-state.js';
+
+const MAX_PARTICLES = 2048;
+const VERTEX = `#version 300 es
+precision highp float;
+void main(){vec2 p=gl_VertexID==0?vec2(-1.,-1.):(gl_VertexID==1?vec2(3.,-1.):vec2(-1.,3.));gl_Position=vec4(p,0.,1.);}`;
+const BROADPHASE = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uState;
+uniform sampler2D uMeta;
+uniform int uWidth;
+uniform int uCount;
+uniform float uElectroRadius;
+uniform float uNuclearRadius;
+uniform float uCollisionRadius;
+out vec4 outPair;
+void main(){
+ ivec2 pair=ivec2(gl_FragCoord.xy);
+ int i=pair.y,j=pair.x;
+ if(i>=uCount||j>=uCount||i==j){outPair=vec4(0.);return;}
+ vec4 a=texelFetch(uState,ivec2(i%uWidth,i/uWidth),0);
+ vec4 b=texelFetch(uState,ivec2(j%uWidth,j/uWidth),0);
+ vec4 ma=texelFetch(uMeta,ivec2(i%uWidth,i/uWidth),0);
+ vec4 mb=texelFetch(uMeta,ivec2(j%uWidth,j/uWidth),0);
+ float d2=dot(b.xy-a.xy,b.xy-a.xy);
+ float chargePair=abs(ma.x)>1e-8&&abs(mb.x)>1e-8&&d2<=uElectroRadius*uElectroRadius?1.:0.;
+ float nuclearPair=ma.z>.5&&mb.z>.5&&d2<=uNuclearRadius*uNuclearRadius?1.:0.;
+ float target=uCollisionRadius*(sqrt(max(.01,ma.y))+sqrt(max(.01,mb.y)));
+ float collisionPair=uCollisionRadius>0.&&d2<target*target?1.:0.;
+ outPair=vec4(max(chargePair,max(nuclearPair,collisionPair)),0.,0.,1.);
+}`;
+const PHYSICS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uState;
+uniform sampler2D uMeta;
+uniform sampler2D uPairs;
+uniform int uWidth;
+uniform int uCount;
+uniform float uDt;
+uniform float uElectroRadius;
+uniform float uNuclearRadius;
+uniform float uStrength;
+uniform float uSoftening;
+uniform float uMaxAcceleration;
+uniform float uNuclearStrength;
+uniform float uNuclearRange;
+uniform float uNuclearMaxForce;
+uniform float uCollisionRadius;
+uniform float uRestitution;
+uniform float uMaxCorrection;
+out vec4 outState;
+void main(){
+ ivec2 coord=ivec2(gl_FragCoord.xy);int i=coord.y*uWidth+coord.x;
+ if(i>=uCount){outState=vec4(0.);return;}
+ vec4 s=texelFetch(uState,coord,0),m=texelFetch(uMeta,coord,0);
+ vec2 pos=s.xy,vel=s.zw,acc=vec2(0.),dp=vec2(0.),dv=vec2(0.);
+ for(int j=0;j<2048;j++){
+  if(j>=uCount)break;
+  if(j==i||texelFetch(uPairs,ivec2(j,i),0).r<.5)continue;
+  ivec2 q=ivec2(j%uWidth,j/uWidth);
+  vec4 o=texelFetch(uState,q,0),om=texelFetch(uMeta,q,0);
+  vec2 delta=o.xy-pos;float d2=dot(delta,delta);if(d2<1e-8)continue;
+  float d=sqrt(d2);vec2 n=delta/d;
+  if(d<=uElectroRadius&&abs(m.x)>1e-8&&abs(om.x)>1e-8){
+   float f=uStrength*m.x*om.x/(d2+uSoftening*uSoftening);
+   f=sign(f)*min(uMaxAcceleration*min(m.y,om.y),abs(f));
+   acc-=n*(f/max(.001,m.y));
+  }
+  if(d<=uNuclearRadius&&m.z>.5&&om.z>.5&&uNuclearStrength>0.){
+   float f=min(uNuclearMaxForce*min(m.y,om.y),uNuclearStrength*exp(-d/max(.001,uNuclearRange)));
+   acc+=n*(f/max(.001,m.y));
+  }
+  float target=uCollisionRadius*(sqrt(max(.01,m.y))+sqrt(max(.01,om.y)));
+  if(uCollisionRadius>0.&&d2<target*target){
+   float invA=1./max(.001,m.y),invB=1./max(.001,om.y),sum=invA+invB;
+   dp-=n*min(uMaxCorrection,(target-d)*invA/sum);
+   float vn=dot(o.zw-vel,n);
+   if(vn<0.)dv+=n*((1.+uRestitution)*vn/sum)*invA;
+  }
+ }
+ float l=length(dp);if(l>uMaxCorrection)dp*=uMaxCorrection/l;
+ vel+=acc*uDt+dv;pos+=acc*(uDt*uDt)+dp;
+ outState=vec4(pos,vel);
+}`;
+const DRAW_VERTEX = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uState;
+uniform sampler2D uMeta;
+uniform int uWidth;
+uniform vec2 uResolution;
+uniform vec4 uCamera;
+uniform float uPixelRatio;
+out vec4 vColour;
+void main(){
+ int i=gl_VertexID;ivec2 c=ivec2(i%uWidth,i/uWidth);
+ vec4 s=texelFetch(uState,c,0),m=texelFetch(uMeta,c,0);
+ vec2 screen=s.xy*uCamera.z+uCamera.xy;
+ vec2 clip=vec2(screen.x/uResolution.x*2.-1.,1.-screen.y/uResolution.y*2.);
+ gl_Position=vec4(clip,0.,1.);
+ gl_PointSize=clamp(2.2*sqrt(max(.01,m.y))*uCamera.w*uPixelRatio,1.,64.);
+ float q=clamp(abs(m.x),0.,1.);
+ vColour=m.z>.5?vec4(.95,.72,.35,.94):(q>.01?vec4(.42,.78,1.,.88):vec4(.45,.86,.78,.82));
+}`;
+const DRAW_FRAGMENT = `#version 300 es
+precision highp float;
+in vec4 vColour;out vec4 outColour;
+void main(){vec2 p=gl_PointCoord-.5;if(dot(p,p)>.25)discard;outColour=vColour;}`;
+
+function compile(gl,type,source){
+ const shader=gl.createShader(type);if(!shader)throw Error('GPU runtime shader allocation failed');
+ try{gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader)||'GPU runtime shader compile failed');return shader}
+ catch(e){gl.deleteShader(shader);throw e}
+}
+function program(gl,vs,fs){
+ const v=compile(gl,gl.VERTEX_SHADER,vs),f=compile(gl,gl.FRAGMENT_SHADER,fs),p=gl.createProgram();
+ try{gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'GPU runtime program link failed');return p}
+ catch(e){gl.deleteProgram(p);throw e}finally{gl.deleteShader(v);gl.deleteShader(f)}
+}
+function texture(gl,w,h,format=gl.RGBA32F,channel=gl.RGBA){
+ const t=gl.createTexture();if(!t)throw Error('GPU runtime texture allocation failed');
+ gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,format,w,h,0,channel,gl.FLOAT,null);return t;
+}
+function uniforms(gl,p,names){return Object.fromEntries(names.map(n=>[n,gl.getUniformLocation(p,n)]))}
+const PHYSICS_UNIFORMS=['uState','uMeta','uPairs','uWidth','uCount','uDt','uElectroRadius','uNuclearRadius','uStrength','uSoftening','uMaxAcceleration','uNuclearStrength','uNuclearRange','uNuclearMaxForce','uCollisionRadius','uRestitution','uMaxCorrection'];
+const BROAD_UNIFORMS=['uState','uMeta','uWidth','uCount','uElectroRadius','uNuclearRadius','uCollisionRadius'];
+
+export class WebGL2ResidentRuntime{
+ static create(gl,options={}){
+  if(!gl||!gl.getExtension?.('EXT_color_buffer_float')||typeof gl.drawArrays!=='function')return null;
+  const max=Math.min(MAX_PARTICLES,Number(options.maxParticles)||MAX_PARTICLES);
+  if(!Number.isInteger(max)||max<2||gl.getParameter(gl.MAX_TEXTURE_SIZE)<max)return null;
+  try{return new WebGL2ResidentRuntime(gl,max)}catch(e){console.warn('[Organoids] resident GPU runtime unavailable',e);return null}
+ }
+ constructor(gl,capacity){
+  this.gl=gl;this.capacity=capacity;this.width=capacity;this.height=1;this.count=0;this.destroyed=false;this.generation=1;this.steps=0;this.broadphaseDispatches=0;this.renderDispatches=0;this.membership=[];
+  this.state=WebGL2StatePingPong.create(gl,capacity,1);if(!this.state)throw Error('RGBA32F ping-pong unavailable');
+  this.meta=texture(gl,capacity,1);this.pairs=texture(gl,capacity,capacity);this.pairFbo=gl.createFramebuffer();if(!this.pairFbo)throw Error('Broadphase framebuffer allocation failed');
+  gl.bindFramebuffer(gl.FRAMEBUFFER,this.pairFbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.pairs,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0]);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('GPU broadphase framebuffer incomplete');
+  this.vao=gl.createVertexArray();this.broadProgram=program(gl,VERTEX,BROADPHASE);this.physicsProgram=program(gl,VERTEX,PHYSICS);this.drawProgram=program(gl,DRAW_VERTEX,DRAW_FRAGMENT);
+  this.broadLoc=uniforms(gl,this.broadProgram,BROAD_UNIFORMS);this.physicsLoc=uniforms(gl,this.physicsProgram,PHYSICS_UNIFORMS);this.drawLoc=uniforms(gl,this.drawProgram,['uState','uMeta','uWidth','uResolution','uCamera','uPixelRatio']);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null);
+ }
+ upload(stateData,metaData,count,identity=[]){
+  if(this.destroyed||!(stateData instanceof Float32Array)||!(metaData instanceof Float32Array)||!Number.isInteger(count)||count<0||count>this.capacity||stateData.length<count*4||metaData.length<count*4)return false;
+  if(this.gl.isContextLost?.())return false;
+  const gl=this.gl;const s=new Float32Array(this.capacity*4),m=new Float32Array(this.capacity*4);s.set(stateData.subarray(0,count*4));m.set(metaData.subarray(0,count*4));
+  if(!this.state.uploadInitialState(s))return false;
+  gl.bindTexture(gl.TEXTURE_2D,this.meta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,m);gl.bindTexture(gl.TEXTURE_2D,null);
+  this.count=count;this.membership=identity.slice(0,count);this.generation++;this.steps=0;return true;
+ }
+ step(options={}){
+  if(this.destroyed||!this.count||this.gl.isContextLost?.())return false;
+  const gl=this.gl,w=this.width,n=this.count,prevFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),prevVp=gl.getParameter(gl.VIEWPORT),prevProgram=gl.getParameter(gl.CURRENT_PROGRAM),prevVao=gl.getParameter(gl.VERTEX_ARRAY_BINDING),prevActive=gl.getParameter(gl.ACTIVE_TEXTURE),prevBlend=gl.isEnabled(gl.BLEND),prevDepth=gl.isEnabled(gl.DEPTH_TEST);
+  const bindings=[];for(let i=0;i<3;i++){gl.activeTexture(gl.TEXTURE0+i);bindings.push(gl.getParameter(gl.TEXTURE_BINDING_2D))}
+  const bind=(p,loc,items)=>{gl.useProgram(p);for(const [unit,t,name]of items){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(loc[name],unit)}};
+  const f=(loc,name,value)=>gl.uniform1f(loc[name],Number.isFinite(Number(value))?Number(value):0);
+  const i=(loc,name,value)=>gl.uniform1i(loc[name],value);
+  try{
+   gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(this.vao);
+   bind(this.broadProgram,this.broadLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta']]);i(this.broadLoc,'uWidth',w);i(this.broadLoc,'uCount',n);
+   f(this.broadLoc,'uElectroRadius',options.electrostaticRadius);f(this.broadLoc,'uNuclearRadius',options.nuclearRadius);f(this.broadLoc,'uCollisionRadius',options.collisionRadius);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,this.pairFbo);gl.viewport(0,0,n,n);gl.drawArrays(gl.TRIANGLES,0,3);this.broadphaseDispatches++;
+   bind(this.physicsProgram,this.physicsLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta'],[2,this.pairs,'uPairs']]);i(this.physicsLoc,'uWidth',w);i(this.physicsLoc,'uCount',n);
+   for(const [name,value]of Object.entries({uDt:options.dt,uElectroRadius:options.electrostaticRadius,uNuclearRadius:options.nuclearRadius,uStrength:options.strength,uSoftening:options.softening,uMaxAcceleration:options.maxAcceleration,uNuclearStrength:options.nuclearStrength,uNuclearRange:options.nuclearRange,uNuclearMaxForce:options.nuclearMaxForce,uCollisionRadius:options.collisionRadius,uRestitution:options.restitution,uMaxCorrection:options.maxCorrection}))f(this.physicsLoc,name,value);
+   this.state.bindWrite();gl.viewport(0,0,w,1);gl.drawArrays(gl.TRIANGLES,0,3);gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);if(!this.state.swap())return false;this.steps++;return true;
+  }finally{
+   gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);for(let unit=0;unit<3;unit++){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,bindings[unit])}
+   if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive);
+  }
+ }
+ draw({resolution,camera,pixelRatio=1,clear=true}){
+  if(this.destroyed||!this.count||this.gl.isContextLost?.())return false;
+  const gl=this.gl,prevFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),prevVp=gl.getParameter(gl.VIEWPORT),prevProgram=gl.getParameter(gl.CURRENT_PROGRAM),prevVao=gl.getParameter(gl.VERTEX_ARRAY_BINDING),prevActive=gl.getParameter(gl.ACTIVE_TEXTURE),prevBlend=gl.isEnabled(gl.BLEND),prevDepth=gl.isEnabled(gl.DEPTH_TEST),prev0=gl.getParameter(gl.TEXTURE_BINDING_2D),prev1=(()=>{gl.activeTexture(gl.TEXTURE1);return gl.getParameter(gl.TEXTURE_BINDING_2D)})();
+  try{gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);if(clear){gl.clearColor(5/255,9/255,12/255,1);gl.clear(gl.COLOR_BUFFER_BIT)}gl.useProgram(this.drawProgram);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.state.readTexture);gl.uniform1i(this.drawLoc.uState,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.meta);gl.uniform1i(this.drawLoc.uMeta,1);gl.uniform1i(this.drawLoc.uWidth,this.width);gl.uniform2f(this.drawLoc.uResolution,resolution[0],resolution[1]);gl.uniform4f(this.drawLoc.uCamera,camera[0],camera[1],camera[2],camera[3]);gl.uniform1f(this.drawLoc.uPixelRatio,pixelRatio);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.DEPTH_TEST);gl.drawArrays(gl.POINTS,0,this.count);this.renderDispatches++;return true}
+  finally{gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,prev0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,prev1);if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive)}
+ }
+ getDiagnostics(){return Object.freeze({backend:'webgl2-resident-fragment',capacity:this.capacity,activeCount:this.count,generation:this.generation,steps:this.steps,broadphase:'gpu-all-pairs-mask',broadphaseDispatches:this.broadphaseDispatches,renderPath:'gpu-state-texture-vertex-fetch',renderDispatches:this.renderDispatches,readbackBytes:0,destroyed:this.destroyed,contextLost:!!this.gl.isContextLost?.()})}
+ destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){this.state?.destroy();for(const t of [this.meta,this.pairs])if(t)gl.deleteTexture(t);if(this.pairFbo)gl.deleteFramebuffer(this.pairFbo);for(const p of [this.broadProgram,this.physicsProgram,this.drawProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}this.membership.length=0;this.count=0;this.meta=this.pairs=this.pairFbo=this.vao=this.broadProgram=this.physicsProgram=this.drawProgram=null}
+}
+export {MAX_PARTICLES, BROADPHASE, PHYSICS, DRAW_VERTEX};
