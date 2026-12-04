@@ -191,7 +191,7 @@ test('resident GPU draw restores blend and clear-color state',()=>{
  assert.match(draw,/COLOR_CLEAR_VALUE/);
 });
 
-import {WebGL2ThermalPass} from '../src/emergence/webgl2-thermal.js';
+import {WebGL2ThermalPass,conservativeThermalReference} from '../src/emergence/webgl2-thermal.js';
 
 test('GPU thermal migration uses conservative two-pass outgoing demand scaling',async()=>{
  const {readFileSync}=await import('node:fs');
@@ -216,4 +216,29 @@ test('GPU thermal exchange uses the existing sorted 3x3 spatial index',async()=>
  assert.match(source,/for\(int s=0;s<13;s\+\+\)/);
  assert.match(source,/energyRead/);
  assert.match(source,/energyWrite/);
+});
+
+test('conservative thermal reference conserves energy with many hot neighbours',()=>{
+ const before=new Float32Array([100,0,0,0,0]);
+ const after=conservativeThermalReference(before,new Float32Array([1,1,1,1,1]),[[0,1],[0,2],[0,3],[0,4]],1);
+ const total=values=>values.reduce((sum,value)=>sum+value,0);
+ assert.ok(Math.abs(total(after)-total(before))<1e-5);
+ assert.equal(after[0],0);
+ assert.ok(after.slice(1).every(value=>value>0));
+});
+
+test('conservative thermal reference scales total outgoing demand instead of overdraw',()=>{
+ const after=conservativeThermalReference(new Float32Array([10,0,0]),new Float32Array([1,1,1]),[[0,1],[0,2]],1);
+ assert.equal(after[0],0);
+ assert.ok(Math.abs(after[1]-5)<1e-6);
+ assert.ok(Math.abs(after[2]-5)<1e-6);
+});
+
+test('resident runtime owns thermal dispatch and asynchronous energy reconciliation',()=>{
+ const source=WebGL2ResidentRuntime.prototype.step.toString();
+ const sync=WebGL2ResidentRuntime.prototype.syncThermalEnergy.toString();
+ assert.match(source,/this\.thermal\.step/);
+ assert.match(source,/requestEnergyReadback/);
+ assert.match(sync,/pollEnergyReadback/);
+ assert.match(sync,/result\.data\[i\*4\]-snapshot\[i\]/);
 });
