@@ -177,8 +177,9 @@ export class WebGL2ResidentRuntime{
    this.spatialIndex=WebGL2BitonicSpatialIndex.create(gl,capacity);
    if(this.spatialIndex){
     try{this.physicsProgram=program(gl,VERTEX,PHYSICS_GRID);this.physicsLoc=uniforms(gl,this.physicsProgram,GRID_PHYSICS_UNIFORMS);this.broadLoc=null}
-    catch(error){this.spatialIndex.destroy();this.spatialIndex=null;throw error}
-   }else{
+    catch(error){this.spatialIndex.destroy();this.spatialIndex=null;console.warn('[Organoids] grid physics shader unavailable; using all-pairs fallback',error)}
+   }
+   if(!this.spatialIndex){
     this.pairs=texture(gl,capacity,capacity,gl.R8,gl.RED,gl.UNSIGNED_BYTE);
     this.pairFbo=gl.createFramebuffer();
     if(!this.pairFbo)throw Error('Broadphase framebuffer allocation failed');
