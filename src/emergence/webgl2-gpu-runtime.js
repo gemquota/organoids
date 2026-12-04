@@ -106,7 +106,7 @@ void main(){
  vec2 screen=s.xy*uCamera.z+uCamera.xy;
  vec2 clip=vec2(screen.x/uResolution.x*2.-1.,1.-screen.y/uResolution.y*2.);
  gl_Position=vec4(clip,0.,1.);
- gl_PointSize=clamp(2.2*sqrt(max(.01,m.y))*uCamera.w*uPixelRatio,1.,64.);
+ gl_PointSize=clamp(6.*sqrt(max(.01,m.y))*uCamera.z*uPixelRatio,1.,64.);
  float q=clamp(abs(m.x),0.,1.);
  vColour=m.z>.5?vec4(.95,.72,.35,.94):(q>.01?vec4(.42,.78,1.,.88):vec4(.45,.86,.78,.82));
 }`;
