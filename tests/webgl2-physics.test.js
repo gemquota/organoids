@@ -13,7 +13,7 @@ test('physics queries sorted cell ranges and writes a GPU state target',async()=
  const source=await readFile(new URL('../src/emergence/webgl2-physics.js',import.meta.url),'utf8');
  assert.match(source,/int lowerBound\(float key\)/);
  assert.match(source,/u_maxPerCell/);
- assert.match(source,/gl\.drawArrays\(g\.TRIANGLES,0,3\)/);
+ assert.match(source,/\.drawArrays\(g\.TRIANGLES,0,3\)/);
  assert.doesNotMatch(source,/readPixels|bufferSubData/);
 });
 
