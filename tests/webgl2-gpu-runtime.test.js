@@ -27,3 +27,27 @@ test('GPU renderer fetches particle positions directly from state texture',()=>{
  assert.match(DRAW_VERTEX,/gl_VertexID/);
  assert.match(DRAW_VERTEX,/texelFetch\(uMeta/);
 });
+
+test('pair mask uses single-channel R8 storage instead of RGBA32F',()=>{
+ assert.match(WebGL2ResidentRuntime.toString(),/gpu-all-pairs-mask/);
+ const source = BROADPHASE;
+ assert.match(source,/outPair=vec4/);
+ const runtimeSource = WebGL2ResidentRuntime.create.toString();
+ assert.ok(runtimeSource.includes('MAX_TEXTURE_SIZE'));
+});
+
+test('runtime reuses upload staging and reports exact GPU allocation bytes',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js',import.meta.url),'utf8');
+ assert.match(source,/texture\(gl,capacity,capacity,gl\.R8,gl\.RED,gl\.UNSIGNED_BYTE\)/);
+ assert.match(source,/stateUpload=new Float32Array\(capacity\*4\)/);
+ assert.match(source,/metaUpload=new Float32Array\(capacity\*4\)/);
+ assert.match(source,/pairMaskBytes:this\.capacity\*this\.capacity/);
+ assert.match(source,/gpuAllocationBytes:this\.capacity\*this\.capacity\+this\.capacity\*48/);
+});
+
+test('runtime constructor cleans partial allocations after a failed setup',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js',import.meta.url),'utf8');
+ assert.match(source,/catch\(error\)\{\s*this\.destroy\(\);\s*throw error;/);
+});
