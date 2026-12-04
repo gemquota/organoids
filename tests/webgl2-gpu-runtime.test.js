@@ -86,3 +86,24 @@ test('GPU broadphase evaluates only one triangle and physics mirrors pair lookup
 test('resident runtime reports why GPU initialization is unavailable',()=>{
  assert.deepEqual(WebGL2ResidentRuntime.createWithDiagnostics(null),{runtime:null,error:'WebGL2 context unavailable'});
 });
+
+import {stepResidentReference} from '../src/emergence/webgl2-gpu-reference.js';
+
+test('CPU reference deterministically integrates isolated GPU particle state',()=>{
+ const state=new Float32Array([10,20,2,-1]);
+ const meta=new Float32Array([0,1,0,0]);
+ const options={dt:.5,worldWidth:100,worldHeight:100,velocityDamping:1,boundaryBounce:.8};
+ const a=stepResidentReference(state,meta,1,options);
+ const b=stepResidentReference(state,meta,1,options);
+ assert.deepEqual(a,b);
+ assert.deepEqual([...a],[11,19.5,2,-1]);
+});
+
+test('CPU reference applies collision separation and respects world bounds',()=>{
+ const state=new Float32Array([.2,5,0,0,1,5,0,0]);
+ const meta=new Float32Array([0,1,0,0,0,1,0,0]);
+ const out=stepResidentReference(state,meta,2,{dt:0,worldWidth:10,worldHeight:10,collisionRadius:1,maxCorrection:1.25,velocityDamping:1,boundaryBounce:.8});
+ assert.equal(out[0],0);
+ assert.ok(out[4]>1);
+ assert.ok([...out].every(Number.isFinite));
+});
