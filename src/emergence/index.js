@@ -18,4 +18,4 @@ export {WebGL2ResidentRuntime, MAX_PARTICLES} from './webgl2-gpu-runtime.js';
 export {stepResidentReference} from './webgl2-gpu-reference.js';
 export {WebGL2MergeSpatialIndex,buildGridPhysicsShader} from './webgl2-spatial-grid.js';
 
-export {WebGL2ThermalPass} from './webgl2-thermal.js';
+export {WebGL2ThermalPass,conservativeThermalReference} from './webgl2-thermal.js';
