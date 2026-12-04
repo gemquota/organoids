@@ -43,7 +43,7 @@ test('runtime reuses upload staging and reports exact GPU allocation bytes',asyn
  assert.match(source,/stateUpload=new Float32Array\(capacity\*4\)/);
  assert.match(source,/metaUpload=new Float32Array\(capacity\*4\)/);
  assert.match(source,/pairMaskBytes:this\.pairs\?this\.capacity\*this\.capacity:0/);
- assert.match(source,/gpuAllocationBytes:\(this\.pairs\?this\.capacity\*this\.capacity:0\)\+this\.capacity\*48/);
+ assert.match(source,/gpuAllocationBytes:\(this\.pairs\?this\.capacity\*this\.capacity:0\)\+this\.capacity\*64/);
  assert.match(source,/this\.spatialIndex=WebGL2MergeSpatialIndex\.create/);
 });
 
