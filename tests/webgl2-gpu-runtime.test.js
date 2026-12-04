@@ -88,6 +88,7 @@ test('resident runtime reports why GPU initialization is unavailable',()=>{
 });
 
 import {stepResidentReference} from '../src/emergence/webgl2-gpu-reference.js';
+import {WebGL2BitonicSpatialIndex,KEY_FRAGMENT,SORT_FRAGMENT,nextPowerOfTwo} from '../src/emergence/webgl2-spatial-grid.js';
 
 test('CPU reference deterministically integrates isolated GPU particle state',()=>{
  const state=new Float32Array([10,20,2,-1]);
@@ -106,4 +107,30 @@ test('CPU reference applies collision separation and respects world bounds',()=>
  assert.equal(out[0],0);
  assert.ok(out[4]>1);
  assert.ok([...out].every(Number.isFinite));
+});
+
+
+test('GPU spatial index pads particle capacity to a bitonic sort extent',()=>{
+ assert.equal(nextPowerOfTwo(2),2);
+ assert.equal(nextPowerOfTwo(2049),4096);
+ assert.equal(nextPowerOfTwo(6144),8192);
+});
+
+test('GPU spatial index generates cell keys from resident state texture',()=>{
+ assert.match(KEY_FRAGMENT,/texelFetch\(uState/);
+ assert.match(KEY_FRAGMENT,/uCellSize/);
+ assert.match(KEY_FRAGMENT,/uGridWidth/);
+ assert.match(KEY_FRAGMENT,/float\(y\*uGridWidth\+x\)/);
+});
+
+test('GPU spatial index uses deterministic lexicographic bitonic compare-exchange',()=>{
+ assert.match(SORT_FRAGMENT,/int partner=i\^uJ/);
+ assert.match(SORT_FRAGMENT,/lessKey/);
+ assert.match(SORT_FRAGMENT,/bool ascending=\(i&uK\)==0/);
+ assert.match(SORT_FRAGMENT,/lower==ascending/);
+});
+
+test('GPU spatial index exposes sort pass and dispatch diagnostics',()=>{
+ assert.match(WebGL2BitonicSpatialIndex.prototype.getDiagnostics.toString(),/sortPassesPerBuild/);
+ assert.match(WebGL2BitonicSpatialIndex.prototype.build.toString(),/sortDispatches\+\+/);
 });
