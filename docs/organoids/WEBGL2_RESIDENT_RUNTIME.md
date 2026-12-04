@@ -11,23 +11,25 @@ Without this query parameter, the existing runtime and CPU/transform-feedback pa
 ## GPU execution path
 
 1. The runtime builds a stable, ID-sorted slot map at bootstrap and uploads position/velocity plus charge/mass/nucleon metadata.
-2. The preferred broadphase generates integer cell keys from GPU state and merge sort-sorts particle indices entirely in GPU textures. A 6,144-particle capacity pads to 8,192 entries and requires 91 compare-exchange passes per rebuild. Physics performs lower-bound searches for the surrounding 3×3 cells and scans only the matching cell ranges. No CPU neighbour list is uploaded.
-3. A fragment physics pass consumes the sorted cell index and evaluates electrostatic, nuclear and collision response. It writes position and velocity to the other RGBA32F state texture and swaps the ping-pong targets. If the sort index or grid shader cannot be created, a GPU-generated R8 all-pairs mask remains as a correctness fallback.
-4. The physics pass also performs velocity integration, damping and world-boundary reflection/clamping. CPU position integration is disabled only after the resident backend has initialized successfully.
+2. The preferred broadphase generates integer cell keys from GPU state and merge-sorts particle indices entirely in GPU textures. A 6,144-particle capacity pads to 8,192 entries and requires 13 merge passes per rebuild. The sort buffers consume about 256 KiB at that extent.
+3. The physics fragment shader performs lower-bound searches for the surrounding 3×3 cells and scans only matching cell ranges. It evaluates electrostatic, nuclear and collision response without CPU-built neighbour lists.
+4. The physics pass also performs velocity integration, damping and world-boundary reflection/clamping. It writes position and velocity to the other RGBA32F state texture and swaps the ping-pong targets.
 5. The vertex shader fetches position and mass directly from the current GPU state texture using `gl_VertexID` and `texelFetch`. Particle positions are not uploaded to a vertex buffer for rendering.
 6. A bounded PBO/fence checkpoint copies state to the CPU mirror every eight simulation frames. This is asynchronous and non-blocking; it exists because chemistry, topology and lifecycle are still CPU-owned.
+7. If the sort index or grid shader cannot be created, the runtime retains a GPU-generated R8 all-pairs mask as a compatibility fallback. At 5,600 particles that fallback mask consumes about 31.4 MB and remains O(N²).
 
 ## Important limits
 
-- The preferred grid avoids full-range particle scans in sparse worlds, but its merge sort sort is O(N log²N) with 91 render passes at 8,192 padded entries. Dense cells still require scanning their full occupancy. Benchmark on Adreno; many small sort passes may outweigh the reduced neighbour work. The R8 mask is approximately 31.4 MB at that active count. This is a correctness-first GPU broadphase, not yet a spatially sublinear grid/hash implementation. Benchmark it on the target Adreno before treating it as a performance win.
+- The preferred grid performs 13 full-texture merge passes per rebuild and local cell-range scans. Dense cells still require scanning their full occupancy. The merge sort is O(N log²N); measure the 13-pass sort cost on Adreno before assuming it is faster than the fallback.
 - Chemistry, fields, topology, entity ownership, lifecycle, assembly and most non-electrostatic interaction rules remain CPU-side.
-- CPU systems see the latest completed checkpoint, not same-frame GPU state. Topology changes rebuild the dense slot map from the CPU mirror; this is safe but can discard GPU-only motion since the last checkpoint.
-- The resident backend currently covers electrostatics, nuclear attraction, collisions, integration, damping and boundaries. It does not yet migrate all interaction rules or biology to GPU.
-- The fallback path is intentionally retained. A successful desktop mock/CI run is not proof that the Adreno 710 compiles these shaders or sustains the target particle count.
+- CPU systems see the latest completed checkpoint, not same-frame GPU state. Topology changes rebuild the dense slot map from the CPU mirror; this can discard GPU-only motion since the last checkpoint.
+- Metadata is currently uploaded at membership rebuilds. Changes to mass, charge or particle category without a membership change still need explicit metadata synchronization.
+- The resident backend is not yet a fully GPU-resident biological simulation. The default backend remains unchanged.
+- CI and desktop syntax checks do not prove Adreno shader compilation, numerical parity or performance.
 
 ## On-device profiler
 
-A standalone browser benchmark is included at [`gpu-profiler.html`](../../gpu-profiler.html). Open it in Chrome on the Android target, start with 256 or 512 particles, then increase the count gradually. It runs the same resident runtime class, records renderer details, CPU frame time, WebGL errors and asynchronous GPU timer-query timings for broadphase, physics and rendering, and exports a JSON report. It also compares a 32-particle GPU step against a deterministic CPU reference using asynchronous readback, reporting maximum and mean absolute error against a 0.02 tolerance. Keep the tab foregrounded during the run. A 5,600-particle benchmark allocates a large quadratic mask and may cause severe stalls or context loss on mobile hardware.
+A standalone browser benchmark is included at [`gpu-profiler.html`](../../gpu-profiler.html). Open it in Chrome on the Android target, start with 256 or 512 particles, then increase gradually. It runs the same resident runtime class, records renderer details, CPU frame time, WebGL errors and asynchronous GPU timer-query timings for broadphase, physics and rendering, and exports a JSON report. It also compares a 32-particle GPU step against a deterministic CPU reference using asynchronous readback, reporting maximum and mean absolute error against a 0.02 tolerance. Keep the tab foregrounded during the run. Large fallback-mask allocations can cause severe stalls or context loss on mobile hardware.
 
 ## Validation required on device
 
