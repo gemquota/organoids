@@ -118,7 +118,7 @@ export class WebGL2StateReadback {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.buffer);
       gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, data);
     } catch {
-      this._discard(false);
+      this._discard(gl.isContextLost());
       this.failedCount++;
       return {status: 'failed', token: pending.token};
     } finally {
