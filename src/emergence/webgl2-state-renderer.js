@@ -32,7 +32,7 @@ void main(){
  vec2 p=gl_PointCoord-vec2(.5);
  float r=dot(p,p);
  if(r>.25)discard;
- float edge=smoothstep(.25,.12,r);
+ float edge=smoothstep(.12,.25,r);
  outColor=vec4(u_color.rgb,u_color.a*(1.-edge));
 }`;
 function compile(gl,type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const e=gl.getShaderInfoLog(s)||'shader compile failed';gl.deleteShader(s);throw Error(e);}return s;}
