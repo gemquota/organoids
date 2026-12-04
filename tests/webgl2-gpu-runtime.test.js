@@ -88,7 +88,7 @@ test('resident runtime reports why GPU initialization is unavailable',()=>{
 });
 
 import {stepResidentReference} from '../src/emergence/webgl2-gpu-reference.js';
-import {WebGL2BitonicSpatialIndex,KEY_FRAGMENT,SORT_FRAGMENT,nextPowerOfTwo} from '../src/emergence/webgl2-spatial-grid.js';
+import {WebGL2BitonicSpatialIndex,KEY_FRAGMENT,SORT_FRAGMENT,nextPowerOfTwo,buildGridPhysicsShader} from '../src/emergence/webgl2-spatial-grid.js';
 
 test('CPU reference deterministically integrates isolated GPU particle state',()=>{
  const state=new Float32Array([10,20,2,-1]);
@@ -133,4 +133,15 @@ test('GPU spatial index uses deterministic lexicographic bitonic compare-exchang
 test('GPU spatial index exposes sort pass and dispatch diagnostics',()=>{
  assert.match(WebGL2BitonicSpatialIndex.prototype.getDiagnostics.toString(),/sortPassesPerBuild/);
  assert.match(WebGL2BitonicSpatialIndex.prototype.build.toString(),/sortDispatches\+\+/);
+});
+
+
+test('grid physics replaces all-pairs scans with sorted cell-range lookup',()=>{
+ const shader=buildGridPhysicsShader(PHYSICS);
+ assert.match(shader,/uSorted/);
+ assert.match(shader,/uGridWidth/);
+ assert.match(shader,/uCellSize/);
+ assert.match(shader,/int search=0;search<13;search\+\+/);
+ assert.match(shader,/int candidate=0;candidate<6144;candidate\+\+/);
+ assert.doesNotMatch(shader,/uPairs/);
 });
