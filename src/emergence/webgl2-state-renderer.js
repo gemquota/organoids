@@ -20,7 +20,7 @@ void main(){
  vec2 clip=vec2(screen.x/u_resolution.x*2.-1.,1.-screen.y/u_resolution.y*2.);
  gl_Position=vec4(clip,0.,1.);
  gl_PointSize=u_pointSize;
- v_alive=(i<u_count&&all(isfinite(s)))?1.:0.;
+ v_alive=(i<u_count&&!any(isnan(s))&&!any(isinf(s)))?1.:0.;
 }`;
 const FRAGMENT=`#version 300 es
 precision highp float;
