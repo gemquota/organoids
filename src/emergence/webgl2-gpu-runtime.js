@@ -1,4 +1,5 @@
 import {WebGL2StatePingPong} from './webgl2-state.js';
+import {WebGL2StateReadback} from './webgl2-state-readback.js';
 
 const MAX_PARTICLES = 2048;
 const VERTEX = `#version 300 es
@@ -135,12 +136,13 @@ export class WebGL2ResidentRuntime{
   try{return new WebGL2ResidentRuntime(gl,max)}catch(e){console.warn('[Organoids] resident GPU runtime unavailable',e);return null}
  }
  constructor(gl,capacity){
-  this.gl=gl;this.capacity=capacity;this.width=capacity;this.height=1;this.count=0;this.destroyed=false;this.generation=1;this.steps=0;this.broadphaseDispatches=0;this.renderDispatches=0;this.membership=[];
+  this.gl=gl;this.capacity=capacity;this.width=capacity;this.height=1;this.count=0;this.destroyed=false;this.generation=1;this.steps=0;this.broadphaseDispatches=0;this.renderDispatches=0;this.membership=[];this.readback= null;this.pendingEntities=null;this.lastSyncFrame=0;
   this.state=WebGL2StatePingPong.create(gl,capacity,1);if(!this.state)throw Error('RGBA32F ping-pong unavailable');
   this.meta=texture(gl,capacity,1);this.pairs=texture(gl,capacity,capacity);this.pairFbo=gl.createFramebuffer();if(!this.pairFbo)throw Error('Broadphase framebuffer allocation failed');
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.pairFbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.pairs,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0]);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('GPU broadphase framebuffer incomplete');
   this.vao=gl.createVertexArray();this.broadProgram=program(gl,VERTEX,BROADPHASE);this.physicsProgram=program(gl,VERTEX,PHYSICS);this.drawProgram=program(gl,DRAW_VERTEX,DRAW_FRAGMENT);
   this.broadLoc=uniforms(gl,this.broadProgram,BROAD_UNIFORMS);this.physicsLoc=uniforms(gl,this.physicsProgram,PHYSICS_UNIFORMS);this.drawLoc=uniforms(gl,this.drawProgram,['uState','uMeta','uWidth','uResolution','uCamera','uPixelRatio']);
+  this.readback=WebGL2StateReadback.create(gl,this.state);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null);
  }
  upload(stateData,metaData,count,identity=[]){
@@ -149,7 +151,7 @@ export class WebGL2ResidentRuntime{
   const gl=this.gl;const s=new Float32Array(this.capacity*4),m=new Float32Array(this.capacity*4);s.set(stateData.subarray(0,count*4));m.set(metaData.subarray(0,count*4));
   if(!this.state.uploadInitialState(s))return false;
   gl.bindTexture(gl.TEXTURE_2D,this.meta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.capacity,1,gl.RGBA,gl.FLOAT,m);gl.bindTexture(gl.TEXTURE_2D,null);
-  this.count=count;this.membership=identity.slice(0,count);this.generation++;this.steps=0;return true;
+  this.readback?.cancel();this.pendingEntities=null;this.count=count;this.membership=identity.slice(0,count);this.generation++;this.steps=0;return true;
  }
  step(options={}){
   if(this.destroyed||!this.count||this.gl.isContextLost?.())return false;
@@ -171,6 +173,23 @@ export class WebGL2ResidentRuntime{
    if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive);
   }
  }
+ syncEntities(entities,frame,interval=8){
+  if(this.destroyed||!this.readback||!Array.isArray(entities)||entities.length!==this.count)return false;
+  if(this.pendingEntities){
+   const result=this.readback.poll();
+   if(result.status==='ready'){
+    const snapshot=this.pendingEntities;this.pendingEntities=null;
+    if(snapshot.generation===this.generation&&snapshot.entities.length===entities.length&&snapshot.entities.every((e,i)=>e===entities[i])){
+     for(let i=0;i<entities.length;i++){const p=entities[i].properties,k=i*4;p.x=result.data[k];p.y=result.data[k+1];p.vx=result.data[k+2];p.vy=result.data[k+3]}
+    }
+   }else if(result.status==='failed'||result.status==='context-lost'){this.pendingEntities=null}
+  }
+  if(!this.pendingEntities&&frame-this.lastSyncFrame>=interval){
+   const token=this.readback.request();
+   if(token!==null){this.pendingEntities={token,generation:this.generation,entities:entities.slice()};this.lastSyncFrame=frame}
+  }
+  return true;
+ }
  draw({resolution,camera,pixelRatio=1,clear=true}){
   if(this.destroyed||!this.count||this.gl.isContextLost?.())return false;
   const gl=this.gl,prevFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),prevVp=gl.getParameter(gl.VIEWPORT),prevProgram=gl.getParameter(gl.CURRENT_PROGRAM),prevVao=gl.getParameter(gl.VERTEX_ARRAY_BINDING),prevActive=gl.getParameter(gl.ACTIVE_TEXTURE),prevBlend=gl.isEnabled(gl.BLEND),prevDepth=gl.isEnabled(gl.DEPTH_TEST),prev0=gl.getParameter(gl.TEXTURE_BINDING_2D),prev1=(()=>{gl.activeTexture(gl.TEXTURE1);return gl.getParameter(gl.TEXTURE_BINDING_2D)})();
@@ -178,6 +197,6 @@ export class WebGL2ResidentRuntime{
   finally{gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,prev0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,prev1);if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive)}
  }
  getDiagnostics(){return Object.freeze({backend:'webgl2-resident-fragment',capacity:this.capacity,activeCount:this.count,generation:this.generation,steps:this.steps,broadphase:'gpu-all-pairs-mask',broadphaseDispatches:this.broadphaseDispatches,renderPath:'gpu-state-texture-vertex-fetch',renderDispatches:this.renderDispatches,readbackBytes:0,destroyed:this.destroyed,contextLost:!!this.gl.isContextLost?.()})}
- destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){this.state?.destroy();for(const t of [this.meta,this.pairs])if(t)gl.deleteTexture(t);if(this.pairFbo)gl.deleteFramebuffer(this.pairFbo);for(const p of [this.broadProgram,this.physicsProgram,this.drawProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}this.membership.length=0;this.count=0;this.meta=this.pairs=this.pairFbo=this.vao=this.broadProgram=this.physicsProgram=this.drawProgram=null}
+ destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){this.readback?.destroy();this.state?.destroy();for(const t of [this.meta,this.pairs])if(t)gl.deleteTexture(t);if(this.pairFbo)gl.deleteFramebuffer(this.pairFbo);for(const p of [this.broadProgram,this.physicsProgram,this.drawProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}this.membership.length=0;this.pendingEntities=null;this.readback=null;this.count=0;this.meta=this.pairs=this.pairFbo=this.vao=this.broadProgram=this.physicsProgram=this.drawProgram=null}
 }
 export {MAX_PARTICLES, BROADPHASE, PHYSICS, DRAW_VERTEX};
