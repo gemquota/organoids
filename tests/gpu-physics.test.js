@@ -195,6 +195,23 @@ test('WebGL2 state texture dimensions respect the device texture-size limit', ()
   physics.destroy();
 });
 
+test('WebGL2 skips broadphase and GPU dispatch when every interaction workload is disabled', () => {
+  const gl = createMockGL();
+  const physics = WebGL2ParticlePhysics.create(gl);
+  let rebuilds = 0;
+  const spatial = {rebuild() { rebuilds++; }, query() { throw new Error('must not query'); }};
+  const entities = [makeEntity('a', 'electron', 0, -1), makeEntity('b', 'electron', 1, 1)];
+  const result = physics.apply(entities, {
+    dt: 1, strength: 0, maxAcceleration: 0, nuclearStrength: 0,
+    nuclearMaxForce: 0, collisionRadius: 0, candidateRadius: 0
+  }, spatial);
+  assert.equal(result, 0);
+  assert.equal(rebuilds, 0);
+  assert.equal(gl.calls.draws, 0);
+  assert.equal(gl.calls.textureUploads.length, 0);
+  physics.destroy();
+});
+
 test('WebGL2 uploads only active texture slices and skips empty neighbour-index transfers', () => {
   const gl = createMockGL();
   const physics = WebGL2ParticlePhysics.create(gl);
