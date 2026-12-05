@@ -356,3 +356,18 @@ test('metabolism dispatch failure preserves the independent nutrient transport p
  const result=WebGL2ResidentRuntime.prototype.dispatchMetabolism.call(runtime,new Float32Array(4),[{}]);
  assert.equal(result,null);assert.equal(destroyed,1);assert.equal(runtime.metabolism,null);assert.equal(runtime.transport,transport);assert.deepEqual(runtime.transportOwners,[{id:'pending'}]);assert.equal(runtime.metabolismOwners,null);assert.equal(runtime.metabolismEfficiency,null);
 });
+
+
+test('thermal reconciliation rejects readbacks from an obsolete entity generation',()=>{
+ const oldEntity={id:'old'},currentEntity={id:'new'};let transfers=0;
+ const runtime={destroyed:false,thermal:{readbackPending:true,pollEnergyReadback(){return{status:'ready',data:new Float32Array([0,0,0,0]),bytes:16}}},thermalSnapshot:new Float32Array([1]),thermalEntities:[oldEntity],thermalGeneration:2,generation:3};
+ const result=WebGL2ResidentRuntime.prototype.syncThermalEnergy.call(runtime,[currentEntity],()=>{transfers++});
+ assert.equal(result.status,'stale');assert.equal(transfers,0);assert.equal(runtime.thermalSnapshot,null);assert.equal(runtime.thermalEntities,null);
+});
+
+test('thermal reconciliation accepts a readback only for the exact captured membership',()=>{
+ const a={id:'a'},b={id:'b'};let transfers=0;
+ const runtime={destroyed:false,thermal:{readbackPending:true,pollEnergyReadback(){return{status:'ready',data:new Float32Array([1,0,0,0,0,0,0,0]),bytes:32}}},thermalSnapshot:new Float32Array([0,1]),thermalEntities:[a,b],thermalGeneration:4,generation:4};
+ const result=WebGL2ResidentRuntime.prototype.syncThermalEnergy.call(runtime,[a,b],()=>{transfers++});
+ assert.equal(result.status,'applied');assert.equal(result.particles,2);assert.equal(transfers,0);
+});
