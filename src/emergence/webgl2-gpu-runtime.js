@@ -322,7 +322,7 @@ export class WebGL2ResidentRuntime{
   if(result.status==='failed'||result.status==='context-lost'){this.thermal.destroy();this.thermal=null;this.thermalSnapshot=null;this.thermalEntities=null;return result}
   if(result.status!=='ready')return result;
   const snapshot=this.thermalSnapshot,owners=this.thermalEntities;this.thermalSnapshot=null;this.thermalEntities=null;
-  if(!snapshot||!owners||owners.length!==snapshot.length)return{status:'stale'};
+  if(!snapshot||!owners||owners.length!==snapshot.length||this.thermalGeneration!==this.generation||owners.length!==entities.length||owners.some((entity,index)=>entity!==entities[index]))return{status:'stale'};
   const donors=[],receivers=[];let requestedOut=0,requestedIn=0;
   for(let i=0;i<owners.length;i++){const delta=result.data[i*4]-snapshot[i];if(!Number.isFinite(delta)||Math.abs(delta)<1e-10)continue;if(delta<0){donors.push({entity:owners[i],amount:-delta});requestedOut-=delta}else{receivers.push({entity:owners[i],amount:delta});requestedIn+=delta}}
   if(typeof transferEnergy!=='function')return{status:'ready',deltas:owners.map((entity,i)=>({entity,delta:result.data[i*4]-snapshot[i]})),requestedOut,requestedIn,bytes:result.bytes};
