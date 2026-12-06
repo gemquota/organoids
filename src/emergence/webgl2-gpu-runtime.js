@@ -297,6 +297,7 @@ export class WebGL2ResidentRuntime{
   catch(error){this.inventoryReady=false;this.transport.destroy();this.transport=null;return{status:'failed',error:error.message,committed,total}}
   if(inventoryDeltas&&!this.inventory.applyDeltas(inventoryDeltas,this.count)){this.inventoryReady=false}return{status:'applied',committed,total,inventorySynced:this.inventoryReady,bytes:result.bytes};
  }
+ invalidateInventory(){if(!this.inventoryReady)return false;this.inventoryReady=false;return true}
  dispatchMetabolism(data,entities){
   if(this.destroyed||!this.metabolism||!Array.isArray(entities)||!(data instanceof Float32Array)||data.length<entities.length*4||entities.length!==this.count||!Array.isArray(this.membership)||entities.some((entity,index)=>entity!==this.membership[index])||this.metabolism.pending)return null;
   const token=this.metabolism.dispatch(data,entities.length,this.inventoryReady?this.inventory.readTexture:null);if(token===null){this.metabolism.destroy();this.metabolism=null;this.metabolismOwners=null;this.metabolismEfficiency=null;this.metabolismMembership=null;return null}
