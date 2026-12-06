@@ -463,14 +463,14 @@ test('resident runtime applies only committed metabolism and transport deltas to
  assert.match(source,/inventoryDeltas\[i\]-=actual/);
  assert.match(source,/inventoryDeltas\[slots\[i\]\[0\]\]-=actual/);
  assert.match(source,/inventoryDeltas\[slots\[i\]\[1\]\]\+=actual/);
- assert.match(source,/inventory\.applyDeltas\(inventoryDeltas,this\.count\)/);
+ assert.match(source,/applyInventoryDeltas\(inventoryDeltas\)/);
 });
 
 
 test('CPU fallback inventory mutations invalidate the persistent GPU mirror',async()=>{
  const {readFileSync}=await import('node:fs');
  const source=readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js',import.meta.url),'utf8');
- assert.match(source,/invalidateInventory\(\)\{if\(!this\.inventoryReady\)return false;this\.inventoryReady=false;return true\}/);
+ assert.match(source,/invalidateInventory\(\)\{if\(!this\.inventoryReady\)return false;this\.inventoryReady=false;this\.inventoryMirror=null;this\.inventoryInvalidations\+\+;return true\}/);
 });
 
 
