@@ -352,7 +352,7 @@ test('GPU nutrient transport constructor rolls back partially allocated resource
 
 test('metabolism dispatch failure preserves the independent nutrient transport pass',()=>{
  let destroyed=0;const transport={sentinel:true};const metabolism={pending:false,dispatch(){return null},destroy(){destroyed++}};
- const runtime={destroyed:false,metabolism,transport,transportOwners:[{id:'pending'}],metabolismOwners:null,metabolismEfficiency:null,count:1};
+ const runtime={destroyed:false,metabolism,transport,transportOwners:[{id:'pending'}],metabolismOwners:null,metabolismEfficiency:null,count:1,membership:[{}]};
  const result=WebGL2ResidentRuntime.prototype.dispatchMetabolism.call(runtime,new Float32Array(4),[{}]);
  assert.equal(result,null);assert.equal(destroyed,1);assert.equal(runtime.metabolism,null);assert.equal(runtime.transport,transport);assert.deepEqual(runtime.transportOwners,[{id:'pending'}]);assert.equal(runtime.metabolismOwners,null);assert.equal(runtime.metabolismEfficiency,null);
 });
@@ -410,4 +410,18 @@ test('GPU nutrient transport reconciliation never credits more than the GPU prop
  const runtime={destroyed:false,transport:{pending:true,poll(){return{status:'ready',count:1,flux:new Float32Array([.1]),bytes:4}}},transportOwners:[candidate],transportGeneration:1,generation:1,transportMembership:[a],membership:[a]};
  const result=WebGL2ResidentRuntime.prototype.syncTransport.call(runtime,()=>.5);
  assert.equal(result.status,'applied');assert.ok(Math.abs(result.total-.1)<1e-8);
+});
+
+
+test('GPU transport ignores non-finite readback proposals',()=>{
+ const a={id:'a'},candidate={from:a,to:{id:'b'},membrane:{id:'m'}};
+ const runtime={destroyed:false,transport:{pending:true,poll(){return{status:'ready',count:1,flux:new Float32Array([NaN]),bytes:4}}},transportOwners:[candidate],transportGeneration:1,generation:1,transportMembership:[a],membership:[a]};
+ let commits=0;const result=WebGL2ResidentRuntime.prototype.syncTransport.call(runtime,()=>{commits++;return 1});
+ assert.equal(result.status,'applied');assert.equal(commits,0);assert.equal(result.total,0);
+});
+
+test('GPU metabolism ignores non-finite readback proposals',()=>{
+ const a={id:'a'},runtime={destroyed:false,metabolism:{pending:true,poll(){return{status:'ready',count:1,data:new Float32Array([0,NaN,0,1]),bytes:16}}},metabolismOwners:[a],metabolismEfficiency:new Float32Array([.7]),metabolismGeneration:1,generation:1,metabolismMembership:[a],membership:[a]};
+ let commits=0;const result=WebGL2ResidentRuntime.prototype.syncMetabolism.call(runtime,()=>{commits++;return{consumed:1}});
+ assert.equal(result.status,'applied');assert.equal(commits,0);assert.equal(result.consumed,0);
 });
