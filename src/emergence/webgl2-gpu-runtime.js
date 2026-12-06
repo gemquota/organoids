@@ -172,7 +172,7 @@ export class WebGL2ResidentRuntime{
   this.stateUpload=new Float32Array(capacity*4);this.metaUpload=new Float32Array(capacity*4);this.renderUpload=new Float32Array(capacity*4);
   this.uploadCount=0;this.lastUploadBytes=0;this.metadataUploadCount=0;this.lastMetadataUploadBytes=0;this.renderMetadataUploadCount=0;this.lastRenderMetadataUploadBytes=0;
   this.timerExt=gl.getExtension('EXT_disjoint_timer_query_webgl2');this.timerPending=[];this.timerActive=null;this.gpuTimings={broadphase:{lastMs:0,averageMs:0,maxMs:0,samples:0},physics:{lastMs:0,averageMs:0,maxMs:0,samples:0},thermal:{lastMs:0,averageMs:0,maxMs:0,samples:0},render:{lastMs:0,averageMs:0,maxMs:0,samples:0}};
-  this.state=null;this.meta=null;this.renderMeta=null;this.thermal=null;this.metabolism=null;this.transport=null;this.transportOwners=null;this.transportDispatches=0;this.metabolismOwners=null;this.metabolismEfficiency=null;this.metabolismDispatches=0;this.thermalSnapshot=null;this.thermalEntities=null;this.thermalGeneration=0;this.lastThermalDispatch=false;this.thermalDispatches=0;this.pairs=null;this.pairFbo=null;this.spatialIndex=null;this.maxMass=1;this.vao=null;
+  this.state=null;this.meta=null;this.renderMeta=null;this.thermal=null;this.metabolism=null;this.transport=null;this.transportOwners=null;this.transportGeneration=0;this.transportMembership=null;this.transportDispatches=0;this.metabolismOwners=null;this.metabolismEfficiency=null;this.metabolismGeneration=0;this.metabolismMembership=null;this.metabolismDispatches=0;this.thermalSnapshot=null;this.thermalEntities=null;this.thermalGeneration=0;this.lastThermalDispatch=false;this.thermalDispatches=0;this.pairs=null;this.pairFbo=null;this.spatialIndex=null;this.maxMass=1;this.vao=null;
   this.broadProgram=null;this.physicsProgram=null;this.drawProgram=null;this.readback=null;
   try{
    this.state=WebGL2StatePingPong.create(gl,capacity,1);
@@ -281,37 +281,37 @@ export class WebGL2ResidentRuntime{
  }
  dispatchTransport(data,candidates){
   if(this.destroyed||!this.transport||!Array.isArray(candidates)||!(data instanceof Float32Array)||data.length<candidates.length*8||candidates.length>this.capacity||this.transport.pending)return null;
-  const token=this.transport.dispatch(data,candidates.length);if(token===null){this.transport.destroy();this.transport=null;this.transportOwners=null;return null}
-  this.transportOwners=candidates.slice();this.transportDispatches++;return token;
+  const token=this.transport.dispatch(data,candidates.length);if(token===null){this.transport.destroy();this.transport=null;this.transportOwners=null;this.transportMembership=null;return null}
+  this.transportOwners=candidates.slice();this.transportGeneration=this.generation;this.transportMembership=this.membership.slice(0,this.count);this.transportDispatches++;return token;
  }
  syncTransport(transport){
   if(this.destroyed||!this.transport)return{status:'unavailable'};
   if(!this.transport.pending)return{status:'idle'};
-  const result=this.transport.poll();if(result.status==='failed'||result.status==='context-lost'){this.transport.destroy();this.transport=null;this.transportOwners=null;return result}
+  const result=this.transport.poll();if(result.status==='failed'||result.status==='context-lost'){this.transport.destroy();this.transport=null;this.transportOwners=null;this.transportMembership=null;return result}
   if(result.status!=='ready')return result;
-  const owners=this.transportOwners;this.transportOwners=null;if(!owners||owners.length!==result.count)return{status:'stale'};
+  const owners=this.transportOwners,membership=this.transportMembership,generation=this.transportGeneration;this.transportOwners=null;this.transportMembership=null;if(!owners||owners.length!==result.count||generation!==this.generation||!membership||membership.length!==this.membership.length||membership.some((entity,index)=>entity!==this.membership[index]))return{status:'stale'};
   if(typeof transport!=='function')return{status:'ready',owners,flux:result.flux};
   let committed=0,total=0;
-  try{for(let i=0;i<owners.length;i++){const amount=result.flux[i];if(amount<=1e-10)continue;const actual=transport(owners[i],amount);if(actual>0){committed++;total+=actual}}}
+  try{for(let i=0;i<owners.length;i++){const amount=result.flux[i];if(amount<=1e-10)continue;const actual=Math.max(0,Math.min(amount,Number(transport(owners[i],amount))||0));if(actual>1e-10){committed++;total+=actual}}}
   catch(error){this.transport.destroy();this.transport=null;return{status:'failed',error:error.message,committed,total}}
   return{status:'applied',committed,total,bytes:result.bytes};
  }
  dispatchMetabolism(data,entities){
-  if(this.destroyed||!this.metabolism||!Array.isArray(entities)||!(data instanceof Float32Array)||data.length<entities.length*4||entities.length!==this.count||this.metabolism.pending)return null;
-  const token=this.metabolism.dispatch(data,entities.length);if(token===null){this.metabolism.destroy();this.metabolism=null;this.metabolismOwners=null;this.metabolismEfficiency=null;return null}
-  this.metabolismOwners=entities.slice();this.metabolismEfficiency=new Float32Array(entities.length);for(let i=0;i<entities.length;i++)this.metabolismEfficiency[i]=data[i*4+2];this.metabolismDispatches++;return token;
+  if(this.destroyed||!this.metabolism||!Array.isArray(entities)||!(data instanceof Float32Array)||data.length<entities.length*4||entities.length!==this.count||entities.some((entity,index)=>entity!==this.membership[index])||this.metabolism.pending)return null;
+  const token=this.metabolism.dispatch(data,entities.length);if(token===null){this.metabolism.destroy();this.metabolism=null;this.metabolismOwners=null;this.metabolismEfficiency=null;this.metabolismMembership=null;return null}
+  this.metabolismOwners=entities.slice();this.metabolismGeneration=this.generation;this.metabolismMembership=this.membership.slice(0,this.count);this.metabolismEfficiency=new Float32Array(entities.length);for(let i=0;i<entities.length;i++)this.metabolismEfficiency[i]=data[i*4+2];this.metabolismDispatches++;return token;
  }
  syncMetabolism(metabolize){
   if(this.destroyed||!this.metabolism)return{status:'unavailable'};
   if(!this.metabolism.pending)return{status:'idle'};
   const result=this.metabolism.poll();
-  if(result.status==='failed'||result.status==='context-lost'){this.metabolism.destroy();this.metabolism=null;this.metabolismOwners=null;this.metabolismEfficiency=null;return result}
+  if(result.status==='failed'||result.status==='context-lost'){this.metabolism.destroy();this.metabolism=null;this.metabolismOwners=null;this.metabolismEfficiency=null;this.metabolismMembership=null;return result}
   if(result.status!=='ready')return result;
-  const owners=this.metabolismOwners,efficiencies=this.metabolismEfficiency;this.metabolismOwners=null;this.metabolismEfficiency=null;
-  if(!owners||!efficiencies||owners.length!==result.count)return{status:'stale'};
+  const owners=this.metabolismOwners,efficiencies=this.metabolismEfficiency,membership=this.metabolismMembership,generation=this.metabolismGeneration;this.metabolismOwners=null;this.metabolismEfficiency=null;this.metabolismMembership=null;
+  if(!owners||!efficiencies||owners.length!==result.count||generation!==this.generation||!membership||membership.length!==this.membership.length||membership.some((entity,index)=>entity!==this.membership[index])||owners.length!==this.membership.length||owners.some((entity,index)=>entity!==this.membership[index]))return{status:'stale'};
   if(typeof metabolize!=='function')return{status:'ready',data:result.data,owners,efficiencies};
   let processed=0,consumed=0;
-  try{for(let i=0;i<owners.length;i++){const amount=Math.max(0,result.data[i*4+1]);if(amount<=1e-10)continue;metabolize(owners[i],amount,efficiencies[i]);processed++;consumed+=amount}}
+  try{for(let i=0;i<owners.length;i++){const amount=Math.max(0,result.data[i*4+1]);if(amount<=1e-10)continue;const outcome=metabolize(owners[i],amount,efficiencies[i]);const actual=Math.max(0,Math.min(amount,Number(typeof outcome==='number'?outcome:outcome?.consumed)||0));if(actual>1e-10){processed++;consumed+=actual}}}
   catch(error){this.metabolism.destroy();this.metabolism=null;return{status:'failed',error:error.message,processed,consumed}}
   return{status:'applied',processed,consumed,bytes:result.bytes};
  }
@@ -355,6 +355,6 @@ export class WebGL2ResidentRuntime{
  }
  pollGpuTimings(){this._pollTimers();return this.getDiagnostics()}
  getDiagnostics(){return Object.freeze({backend:'webgl2-resident-fragment',transport:this.transport?.getDiagnostics()||null,transportAvailable:!!this.transport,transportDispatches:this.transportDispatches,metabolism:this.metabolism?.getDiagnostics()||null,metabolismAvailable:!!this.metabolism,metabolismDispatches:this.metabolismDispatches,thermal:this.thermal?.getDiagnostics()||null,thermalAvailable:!!this.thermal,thermalDispatches:this.thermalDispatches,spatialIndex:this.spatialIndex?.getDiagnostics()||null,gpuTimerQueries:!!this.timerExt,gpuTimerPending:this.timerPending.length,gpuTimings:Object.freeze(Object.fromEntries(Object.entries(this.gpuTimings).map(([k,v])=>[k,Object.freeze({...v})]))),capacity:this.capacity,activeCount:this.count,generation:this.generation,steps:this.steps,broadphase:this.spatialIndex?'gpu-merge-sorted-grid':'gpu-all-pairs-mask-r8',pairMaskBytes:this.pairs?this.capacity*this.capacity:0,stateBytes:this.capacity*2*4*4,metadataBytes:this.capacity*4*4,renderMetadataBytes:this.capacity*4*4,gpuAllocationBytes:(this.pairs?this.capacity*this.capacity:0)+this.capacity*64+(this.spatialIndex?this.spatialIndex.sortCapacity*32:0)+(this.thermal?.getDiagnostics().bytes||0)+(this.metabolism?.getDiagnostics().bytes||0)+(this.transport?.getDiagnostics().bytes||0),broadphaseDispatches:this.broadphaseDispatches,renderPath:'gpu-state-texture-vertex-fetch',renderDispatches:this.renderDispatches,uploadCount:this.uploadCount,lastUploadBytes:this.lastUploadBytes,metadataUploadCount:this.metadataUploadCount,lastMetadataUploadBytes:this.lastMetadataUploadBytes,renderMetadataUploadCount:this.renderMetadataUploadCount,lastRenderMetadataUploadBytes:this.lastRenderMetadataUploadBytes,readbackBytes:0,destroyed:this.destroyed,contextLost:!!this.gl.isContextLost?.()})}
- destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){this.readback?.destroy();this.thermal?.destroy();this.metabolism?.destroy();this.transport?.destroy();this.state?.destroy();this.spatialIndex?.destroy();for(const t of [this.meta,this.renderMeta,this.pairs])if(t)gl.deleteTexture(t);if(this.pairFbo)gl.deleteFramebuffer(this.pairFbo);for(const p of [this.broadProgram,this.physicsProgram,this.drawProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}if(!gl.isContextLost?.()){if(this.timerActive){try{gl.endQuery(this.timerExt.TIME_ELAPSED_EXT)}catch{}gl.deleteQuery(this.timerActive.query)}for(const item of this.timerPending)gl.deleteQuery(item.query)}this.timerActive=null;this.timerPending.length=0;this.membership.length=0;this.pendingEntities=null;this.readback=null;this.spatialIndex=null;this.thermal=null;this.metabolism=null;this.transport=null;this.transportOwners=null;this.metabolismOwners=null;this.metabolismEfficiency=null;this.thermalSnapshot=null;this.thermalEntities=null;this.count=0;this.meta=this.renderMeta=this.pairs=this.pairFbo=this.vao=this.broadProgram=this.physicsProgram=this.drawProgram=null}
+ destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){this.readback?.destroy();this.thermal?.destroy();this.metabolism?.destroy();this.transport?.destroy();this.state?.destroy();this.spatialIndex?.destroy();for(const t of [this.meta,this.renderMeta,this.pairs])if(t)gl.deleteTexture(t);if(this.pairFbo)gl.deleteFramebuffer(this.pairFbo);for(const p of [this.broadProgram,this.physicsProgram,this.drawProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}if(!gl.isContextLost?.()){if(this.timerActive){try{gl.endQuery(this.timerExt.TIME_ELAPSED_EXT)}catch{}gl.deleteQuery(this.timerActive.query)}for(const item of this.timerPending)gl.deleteQuery(item.query)}this.timerActive=null;this.timerPending.length=0;this.membership.length=0;this.pendingEntities=null;this.readback=null;this.spatialIndex=null;this.thermal=null;this.metabolism=null;this.transport=null;this.transportOwners=null;this.transportMembership=null;this.metabolismOwners=null;this.metabolismEfficiency=null;this.metabolismMembership=null;this.thermalSnapshot=null;this.thermalEntities=null;this.count=0;this.meta=this.renderMeta=this.pairs=this.pairFbo=this.vao=this.broadProgram=this.physicsProgram=this.drawProgram=null}
 }
 export {MAX_PARTICLES, BROADPHASE, PHYSICS, DRAW_VERTEX};
