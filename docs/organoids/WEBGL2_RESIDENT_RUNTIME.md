@@ -37,3 +37,13 @@ A standalone browser benchmark is included at [`gpu-profiler.html`](../../gpu-pr
 ## Validation required on device
 
 Open the page with `?gpu=resident`, confirm the debug log reports `Resident GPU backend enabled`, and inspect the periodic `Resident GPU runtime metrics`. Capture renderer/version, active count, broadphase/physics frame time, FPS, memory pressure and any WebGL errors. Compare the same deterministic seed and parameters against the existing backend. The GPU mode should remain opt-in until this real-device comparison is complete.
+
+
+## Transaction provenance hardening (milestones 91–96)
+
+- GPU transport and metabolism dispatches capture the resident generation and exact ordered root-slot membership present when each proposal is calculated.
+- Completed asynchronous proposals are discarded if the resident generation or ordered membership changes before reconciliation. Metabolism also verifies its owner list against the captured resident slot order.
+- Metabolism dispatch refuses entity arrays that do not match the active GPU slot order.
+- Metabolism accounting reports the amount actually accepted by the authoritative biology callback, rather than counting the GPU proposal as committed.
+- Nutrient transport accounting clamps the reported committed amount to the GPU proposal.
+- Regression tests cover stale-generation rejection, membership replacement, slot-order mismatch and partial transaction acceptance. The CPU material/energy ledger remains authoritative; this tranche hardens proposal provenance and does not yet make substrate inventory GPU-owned.
