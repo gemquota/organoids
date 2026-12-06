@@ -64,3 +64,13 @@ Open the page with `?gpu=resident`, confirm the debug log reports `Resident GPU 
 - A failed or partially thrown reconciliation invalidates the GPU inventory mirror rather than allowing it to drift silently from the authoritative ledger.
 - Added a deterministic CPU reference for inventory delta semantics and regression checks for non-finite deltas, negative clamping, persistent shader storage and commit-only reconciliation.
 - This is persistent GPU inventory state with CPU-authoritative commits. It is not yet an autonomous GPU material ledger: candidate discovery, validation and transaction authorization remain CPU-side.
+
+
+## Inventory drift guard (milestones 111–120)
+
+- The runtime keeps a CPU validation mirror of authoritative substrate quantities uploaded at topology/bootstrap.
+- Each completed inventory transaction updates the mirror only after the GPU delta pass succeeds, using the actual accepted CPU ledger amount.
+- Before pending transport/metabolism readbacks are reconciled, current authoritative substrate quantities are compared against the mirror.
+- Any mismatch, non-finite quantity, missing mirror or failed GPU delta application invalidates persistent inventory; metabolism then falls back to its CPU-supplied substrate lane.
+- Diagnostics expose inventory drift-check and invalidation counts.
+- This catches CPU-side substrate mutations outside the GPU-managed uptake/metabolism path without GPU readback. The CPU ledger remains authoritative; validation is O(resident entities) at the existing per-frame reconciliation point.
