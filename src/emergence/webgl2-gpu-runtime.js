@@ -294,7 +294,7 @@ export class WebGL2ResidentRuntime{
   if(typeof transport!=='function')return{status:'ready',owners,flux:result.flux};
   let committed=0,total=0;const inventoryDeltas=this.inventoryReady?new Float32Array(this.count):null;
   try{for(let i=0;i<owners.length;i++){const proposal=Number(result.flux[i]),amount=Number.isFinite(proposal)?Math.max(0,proposal):0;if(amount<=1e-10)continue;const actual=Math.max(0,Math.min(amount,Number(transport(owners[i],amount))||0));if(actual>1e-10){committed++;total+=actual;if(inventoryDeltas&&slots?.[i]){inventoryDeltas[slots[i][0]]-=actual;inventoryDeltas[slots[i][1]]+=actual}}}}
-  catch(error){this.transport.destroy();this.transport=null;return{status:'failed',error:error.message,committed,total}}
+  catch(error){this.inventoryReady=false;this.transport.destroy();this.transport=null;return{status:'failed',error:error.message,committed,total}}
   if(inventoryDeltas&&!this.inventory.applyDeltas(inventoryDeltas,this.count)){this.inventoryReady=false}return{status:'applied',committed,total,inventorySynced:this.inventoryReady,bytes:result.bytes};
  }
  dispatchMetabolism(data,entities){
@@ -313,7 +313,7 @@ export class WebGL2ResidentRuntime{
   if(typeof metabolize!=='function')return{status:'ready',data:result.data,owners,efficiencies};
   let processed=0,consumed=0;const inventoryDeltas=this.inventoryReady?new Float32Array(this.count):null;
   try{for(let i=0;i<owners.length;i++){const proposal=Number(result.data[i*4+1]),amount=Number.isFinite(proposal)?Math.max(0,proposal):0;if(amount<=1e-10)continue;const outcome=metabolize(owners[i],amount,efficiencies[i]);const actual=Math.max(0,Math.min(amount,Number(typeof outcome==='number'?outcome:outcome?.consumed)||0));if(actual>1e-10){processed++;consumed+=actual;if(inventoryDeltas)inventoryDeltas[i]-=actual}}}
-  catch(error){this.metabolism.destroy();this.metabolism=null;return{status:'failed',error:error.message,processed,consumed}}
+  catch(error){this.inventoryReady=false;this.metabolism.destroy();this.metabolism=null;return{status:'failed',error:error.message,processed,consumed}}
   if(inventoryDeltas&&!this.inventory.applyDeltas(inventoryDeltas,this.count)){this.inventoryReady=false}return{status:'applied',processed,consumed,inventorySynced:this.inventoryReady,bytes:result.bytes};
  }
  syncThermalEnergy(entities,transferEnergy=null){
