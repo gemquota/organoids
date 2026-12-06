@@ -50,3 +50,17 @@ Open the page with `?gpu=resident`, confirm the debug log reports `Resident GPU 
 - GPU proposals containing NaN or infinity are treated as zero and never reach the authoritative transaction callback.
 - Failed dispatch/teardown paths clear captured owner and membership snapshots so stale references cannot leak into a later pass.
 - Regression tests cover stale-generation rejection, membership replacement, slot-order mismatch, partial transaction acceptance and non-finite proposals. The CPU material/energy ledger remains authoritative; this tranche hardens proposal provenance and does not yet make substrate inventory GPU-owned.
+
+
+## Persistent substrate inventory (milestones 101–110)
+
+- Added a dedicated RGBA32F ping-pong inventory texture for one persistent substrate quantity per resident root slot.
+- Inventory initialization is a one-time topology/bootstrap upload sourced from the authoritative material ledger.
+- Added a GPU delta-application pass. It applies only committed transaction deltas, clamps inventory at zero, and swaps persistent textures without readback.
+- The metabolism shader can now read available substrate directly from the persistent inventory texture instead of uploading the substrate quantity every cellular interval.
+- Metabolism reconciliation applies the amount actually accepted by the CPU biology/energy ledger as a negative GPU inventory delta.
+- Nutrient transport reconciliation applies paired donor-negative and receiver-positive deltas only after the authoritative membrane transfer commits.
+- Transport candidates whose endpoints are not both represented in the resident slot map are not dispatched through the mirrored inventory path; CPU transport remains the fallback.
+- A failed or partially thrown reconciliation invalidates the GPU inventory mirror rather than allowing it to drift silently from the authoritative ledger.
+- Added a deterministic CPU reference for inventory delta semantics and regression checks for non-finite deltas, negative clamping, persistent shader storage and commit-only reconciliation.
+- This is persistent GPU inventory state with CPU-authoritative commits. It is not yet an autonomous GPU material ledger: candidate discovery, validation and transaction authorization remain CPU-side.
