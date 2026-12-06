@@ -472,3 +472,8 @@ test('CPU fallback inventory mutations invalidate the persistent GPU mirror',asy
  const source=readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js',import.meta.url),'utf8');
  assert.match(source,/invalidateInventory\(\)\{if\(!this\.inventoryReady\)return false;this\.inventoryReady=false;return true\}/);
 });
+
+
+test('persistent inventory validates against the authoritative CPU ledger and invalidates on drift',()=>{const runtime={inventoryReady:true,inventoryMirror:new Float32Array([1,2]),count:2,inventoryDriftChecks:0,inventoryInvalidations:0};runtime.invalidateInventory=WebGL2ResidentRuntime.prototype.invalidateInventory;runtime.validateInventory=WebGL2ResidentRuntime.prototype.validateInventory;assert.equal(runtime.validateInventory(new Float32Array([1,2])),true);assert.equal(runtime.inventoryDriftChecks,1);assert.equal(runtime.validateInventory(new Float32Array([1,2.01])),false);assert.equal(runtime.inventoryReady,false);assert.equal(runtime.inventoryMirror,null);assert.equal(runtime.inventoryInvalidations,1)});
+
+test('committed inventory deltas update the validation mirror only after GPU apply succeeds',()=>{let applied=0;const runtime={inventoryReady:true,count:2,inventoryMirror:new Float32Array([3,4]),inventory:{applyDeltas(deltas,count){applied++;return count===2}}};runtime.applyInventoryDeltas=WebGL2ResidentRuntime.prototype.applyInventoryDeltas;assert.equal(runtime.applyInventoryDeltas(new Float32Array([-1,2])),true);assert.equal(applied,1);assert.deepEqual([...runtime.inventoryMirror],[2,6]);runtime.inventory.applyDeltas=()=>false;assert.equal(runtime.applyInventoryDeltas(new Float32Array([1,1])),false);assert.deepEqual([...runtime.inventoryMirror],[2,6])});
