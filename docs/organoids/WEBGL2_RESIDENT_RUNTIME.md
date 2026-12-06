@@ -74,3 +74,10 @@ Open the page with `?gpu=resident`, confirm the debug log reports `Resident GPU 
 - Any mismatch, non-finite quantity, missing mirror or failed GPU delta application invalidates persistent inventory; metabolism then falls back to its CPU-supplied substrate lane.
 - Diagnostics expose inventory drift-check and invalidation counts.
 - This catches CPU-side substrate mutations outside the GPU-managed uptake/metabolism path without GPU readback. The CPU ledger remains authoritative; validation is O(resident entities) at the existing per-frame reconciliation point.
+
+
+### GPU chemistry proposal pass (items 121–130, proposal stage)
+
+A bounded WebGL2 reaction-proposal pass evaluates candidate records on the GPU. Each record contains distance, optimal distance, affinity, thermal activation context, endpoint energies, activation cost and an enable flag. The shader emits a bounded propensity, affordable activation amount, geometry score and validity bit. Results cross an asynchronous PBO/fence boundary and are returned only when the resident generation and exact ordered membership still match. The runtime exposes `dispatchReactions` and `syncReactions`, plus allocation and dispatch diagnostics.
+
+This is proposal computation only. CPU molecular rules remain authoritative for valence, complementary chemistry, candidate eligibility, stochastic acceptance, topology and transactional commits. The live chemistry loop does not yet consume these proposals; batch 5 must connect real chemistry candidates and reconcile only accepted commits. No GPU chemistry authority or full GPU residency is claimed.
