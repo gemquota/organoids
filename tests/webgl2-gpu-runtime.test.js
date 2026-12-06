@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {WebGL2ResidentRuntime,MAX_PARTICLES,BROADPHASE,PHYSICS,DRAW_VERTEX} from '../src/emergence/webgl2-gpu-runtime.js';
 import {WebGL2MetabolismPass,metabolicReference} from '../src/emergence/webgl2-metabolism.js';
 import {WebGL2TransportPass,transportReference} from '../src/emergence/webgl2-transport.js';
+import {WebGL2InventoryPass,inventoryReference} from '../src/emergence/webgl2-inventory.js';
 
 test('resident backend is bounded for mobile texture memory',()=>{
  assert.equal(MAX_PARTICLES,6144);
@@ -424,4 +425,43 @@ test('GPU metabolism ignores non-finite readback proposals',()=>{
  const a={id:'a'},runtime={destroyed:false,metabolism:{pending:true,poll(){return{status:'ready',count:1,data:new Float32Array([0,NaN,0,1]),bytes:16}}},metabolismOwners:[a],metabolismEfficiency:new Float32Array([.7]),metabolismGeneration:1,generation:1,metabolismMembership:[a],membership:[a]};
  let commits=0;const result=WebGL2ResidentRuntime.prototype.syncMetabolism.call(runtime,()=>{commits++;return{consumed:1}});
  assert.equal(result.status,'applied');assert.equal(commits,0);assert.equal(result.consumed,0);
+});
+
+
+test('persistent GPU substrate inventory applies committed deltas without going negative',()=>{
+ const before=new Float32Array([.5,0,2]),deltas=new Float32Array([-.2,-.1,.25]);
+ assert.deepEqual([...inventoryReference(before,deltas)],[.3,0,2.25]);
+});
+
+test('persistent GPU inventory ignores non-finite transaction deltas',()=>{
+ const before=new Float32Array([1,2]),deltas=new Float32Array([NaN,Infinity]);
+ assert.deepEqual([...inventoryReference(before,deltas)],[1,2]);
+});
+
+test('persistent GPU inventory reference rejects mismatched buffers',()=>{
+ assert.throws(()=>inventoryReference(new Float32Array(2),new Float32Array(1),2),/Invalid persistent inventory/);
+});
+
+test('GPU inventory pass stores substrate quantities in persistent RGBA32F ping-pong textures',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/webgl2-inventory.js',import.meta.url),'utf8');
+ assert.match(source,/RGBA32F/);assert.match(source,/this\.read=this\.a;this\.write=this\.b/);
+ assert.match(source,/texelFetch\(uInventory/);assert.match(source,/max\(0\.,current\+delta\)/);
+ assert.match(source,/applyDeltas\(deltas,count=this\.count\)/);
+});
+
+test('GPU metabolism reads persistent inventory when provided',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/webgl2-metabolism.js',import.meta.url),'utf8');
+ assert.match(source,/uniform sampler2D uInventory/);assert.match(source,/uUseInventory==1/);
+ assert.match(source,/dispatch\(data,count,inventoryTexture=null\)/);
+});
+
+test('resident runtime applies only committed metabolism and transport deltas to GPU inventory',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js',import.meta.url),'utf8');
+ assert.match(source,/inventoryDeltas\[i\]-=actual/);
+ assert.match(source,/inventoryDeltas\[slots\[i\]\[0\]\]-=actual/);
+ assert.match(source,/inventoryDeltas\[slots\[i\]\[1\]\]\+=actual/);
+ assert.match(source,/inventory\.applyDeltas\(inventoryDeltas,this\.count\)/);
 });
