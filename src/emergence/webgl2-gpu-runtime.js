@@ -289,15 +289,15 @@ export class WebGL2ResidentRuntime{
   if(!this.transport.pending)return{status:'idle'};
   const result=this.transport.poll();if(result.status==='failed'||result.status==='context-lost'){this.transport.destroy();this.transport=null;this.transportOwners=null;this.transportMembership=null;return result}
   if(result.status!=='ready')return result;
-  const owners=this.transportOwners,membership=this.transportMembership,generation=this.transportGeneration;this.transportOwners=null;this.transportMembership=null;if(!owners||owners.length!==result.count||generation!==this.generation||!membership||membership.length!==this.membership.length||membership.some((entity,index)=>entity!==this.membership[index]))return{status:'stale'};
+  const owners=this.transportOwners,membership=this.transportMembership,generation=this.transportGeneration;this.transportOwners=null;this.transportMembership=null;if(!owners||owners.length!==result.count||generation!==this.generation||!membership||!Array.isArray(this.membership)||membership.length!==this.membership.length||membership.some((entity,index)=>entity!==this.membership[index]))return{status:'stale'};
   if(typeof transport!=='function')return{status:'ready',owners,flux:result.flux};
   let committed=0,total=0;
-  try{for(let i=0;i<owners.length;i++){const amount=result.flux[i];if(amount<=1e-10)continue;const actual=Math.max(0,Math.min(amount,Number(transport(owners[i],amount))||0));if(actual>1e-10){committed++;total+=actual}}}
+  try{for(let i=0;i<owners.length;i++){const proposal=Number(result.flux[i]),amount=Number.isFinite(proposal)?Math.max(0,proposal):0;if(amount<=1e-10)continue;const actual=Math.max(0,Math.min(amount,Number(transport(owners[i],amount))||0));if(actual>1e-10){committed++;total+=actual}}}
   catch(error){this.transport.destroy();this.transport=null;return{status:'failed',error:error.message,committed,total}}
   return{status:'applied',committed,total,bytes:result.bytes};
  }
  dispatchMetabolism(data,entities){
-  if(this.destroyed||!this.metabolism||!Array.isArray(entities)||!(data instanceof Float32Array)||data.length<entities.length*4||entities.length!==this.count||entities.some((entity,index)=>entity!==this.membership[index])||this.metabolism.pending)return null;
+  if(this.destroyed||!this.metabolism||!Array.isArray(entities)||!(data instanceof Float32Array)||data.length<entities.length*4||entities.length!==this.count||!Array.isArray(this.membership)||entities.some((entity,index)=>entity!==this.membership[index])||this.metabolism.pending)return null;
   const token=this.metabolism.dispatch(data,entities.length);if(token===null){this.metabolism.destroy();this.metabolism=null;this.metabolismOwners=null;this.metabolismEfficiency=null;this.metabolismMembership=null;return null}
   this.metabolismOwners=entities.slice();this.metabolismGeneration=this.generation;this.metabolismMembership=this.membership.slice(0,this.count);this.metabolismEfficiency=new Float32Array(entities.length);for(let i=0;i<entities.length;i++)this.metabolismEfficiency[i]=data[i*4+2];this.metabolismDispatches++;return token;
  }
@@ -308,10 +308,10 @@ export class WebGL2ResidentRuntime{
   if(result.status==='failed'||result.status==='context-lost'){this.metabolism.destroy();this.metabolism=null;this.metabolismOwners=null;this.metabolismEfficiency=null;this.metabolismMembership=null;return result}
   if(result.status!=='ready')return result;
   const owners=this.metabolismOwners,efficiencies=this.metabolismEfficiency,membership=this.metabolismMembership,generation=this.metabolismGeneration;this.metabolismOwners=null;this.metabolismEfficiency=null;this.metabolismMembership=null;
-  if(!owners||!efficiencies||owners.length!==result.count||generation!==this.generation||!membership||membership.length!==this.membership.length||membership.some((entity,index)=>entity!==this.membership[index])||owners.length!==this.membership.length||owners.some((entity,index)=>entity!==this.membership[index]))return{status:'stale'};
+  if(!owners||!efficiencies||owners.length!==result.count||generation!==this.generation||!membership||!Array.isArray(this.membership)||membership.length!==this.membership.length||membership.some((entity,index)=>entity!==this.membership[index])||owners.length!==this.membership.length||owners.some((entity,index)=>entity!==this.membership[index]))return{status:'stale'};
   if(typeof metabolize!=='function')return{status:'ready',data:result.data,owners,efficiencies};
   let processed=0,consumed=0;
-  try{for(let i=0;i<owners.length;i++){const amount=Math.max(0,result.data[i*4+1]);if(amount<=1e-10)continue;const outcome=metabolize(owners[i],amount,efficiencies[i]);const actual=Math.max(0,Math.min(amount,Number(typeof outcome==='number'?outcome:outcome?.consumed)||0));if(actual>1e-10){processed++;consumed+=actual}}}
+  try{for(let i=0;i<owners.length;i++){const proposal=Number(result.data[i*4+1]),amount=Number.isFinite(proposal)?Math.max(0,proposal):0;if(amount<=1e-10)continue;const outcome=metabolize(owners[i],amount,efficiencies[i]);const actual=Math.max(0,Math.min(amount,Number(typeof outcome==='number'?outcome:outcome?.consumed)||0));if(actual>1e-10){processed++;consumed+=actual}}}
   catch(error){this.metabolism.destroy();this.metabolism=null;return{status:'failed',error:error.message,processed,consumed}}
   return{status:'applied',processed,consumed,bytes:result.bytes};
  }
