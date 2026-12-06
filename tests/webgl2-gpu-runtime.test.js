@@ -352,8 +352,8 @@ test('GPU nutrient transport constructor rolls back partially allocated resource
 
 test('metabolism dispatch failure preserves the independent nutrient transport pass',()=>{
  let destroyed=0;const transport={sentinel:true};const metabolism={pending:false,dispatch(){return null},destroy(){destroyed++}};
- const runtime={destroyed:false,metabolism,transport,transportOwners:[{id:'pending'}],metabolismOwners:null,metabolismEfficiency:null,count:1,membership:[{}]};
- const result=WebGL2ResidentRuntime.prototype.dispatchMetabolism.call(runtime,new Float32Array(4),[{}]);
+ const entity={};const runtime={destroyed:false,metabolism,transport,transportOwners:[{id:'pending'}],metabolismOwners:null,metabolismEfficiency:null,count:1,membership:[entity]};
+ const result=WebGL2ResidentRuntime.prototype.dispatchMetabolism.call(runtime,new Float32Array(4),[entity]);
  assert.equal(result,null);assert.equal(destroyed,1);assert.equal(runtime.metabolism,null);assert.equal(runtime.transport,transport);assert.deepEqual(runtime.transportOwners,[{id:'pending'}]);assert.equal(runtime.metabolismOwners,null);assert.equal(runtime.metabolismEfficiency,null);
 });
 
