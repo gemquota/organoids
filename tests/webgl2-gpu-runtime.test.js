@@ -371,3 +371,43 @@ test('thermal reconciliation accepts a readback only for the exact captured memb
  const result=WebGL2ResidentRuntime.prototype.syncThermalEnergy.call(runtime,[a,b],()=>{transfers++});
  assert.equal(result.status,'applied');assert.equal(result.particles,2);assert.equal(transfers,0);
 });
+
+
+test('GPU nutrient transport readback is rejected after resident generation changes',()=>{
+ const a={id:'a'},candidate={from:a,to:{id:'b'},membrane:{id:'m'}};
+ const runtime={destroyed:false,transport:{pending:true,poll(){return{status:'ready',count:1,flux:new Float32Array([.2]),bytes:4}}},transportOwners:[candidate],transportGeneration:4,generation:5,transportMembership:[a],membership:[a]};
+ let commits=0;const result=WebGL2ResidentRuntime.prototype.syncTransport.call(runtime,()=>{commits++;return .2});
+ assert.equal(result.status,'stale');assert.equal(commits,0);assert.equal(runtime.transportMembership,null);
+});
+
+test('GPU nutrient transport readback is rejected after resident membership changes',()=>{
+ const a={id:'a'},b={id:'b'},candidate={from:a,to:b,membrane:{id:'m'}};
+ const runtime={destroyed:false,transport:{pending:true,poll(){return{status:'ready',count:1,flux:new Float32Array([.2]),bytes:4}}},transportOwners:[candidate],transportGeneration:2,generation:2,transportMembership:[a],membership:[b]};
+ let commits=0;const result=WebGL2ResidentRuntime.prototype.syncTransport.call(runtime,()=>{commits++;return .2});
+ assert.equal(result.status,'stale');assert.equal(commits,0);
+});
+
+test('GPU metabolism readback is rejected after resident generation changes',()=>{
+ const a={id:'a'},runtime={destroyed:false,metabolism:{pending:true,poll(){return{status:'ready',count:1,data:new Float32Array([0,.1,0,1]),bytes:16}}},metabolismOwners:[a],metabolismEfficiency:new Float32Array([.7]),metabolismGeneration:8,generation:9,metabolismMembership:[a],membership:[a]};
+ let commits=0;const result=WebGL2ResidentRuntime.prototype.syncMetabolism.call(runtime,()=>({consumed:.1}));
+ assert.equal(result.status,'stale');assert.equal(commits,0);assert.equal(runtime.metabolismMembership,null);
+});
+
+test('GPU metabolism dispatch rejects an entity order that differs from resident slots',()=>{
+ const a={id:'a'},b={id:'b'},runtime={destroyed:false,metabolism:{pending:false,dispatch(){return 1}},count:2,membership:[a,b]};
+ const result=WebGL2ResidentRuntime.prototype.dispatchMetabolism.call(runtime,new Float32Array(8),[b,a]);
+ assert.equal(result,null);
+});
+
+test('GPU metabolism reconciliation counts only the amount actually committed',()=>{
+ const a={id:'a'},runtime={destroyed:false,metabolism:{pending:true,poll(){return{status:'ready',count:1,data:new Float32Array([0,.2,0,1]),bytes:16}}},metabolismOwners:[a],metabolismEfficiency:new Float32Array([.7]),metabolismGeneration:3,generation:3,metabolismMembership:[a],membership:[a]};
+ const result=WebGL2ResidentRuntime.prototype.syncMetabolism.call(runtime,()=>({consumed:.08}));
+ assert.equal(result.status,'applied');assert.equal(result.processed,1);assert.ok(Math.abs(result.consumed-.08)<1e-8);
+});
+
+test('GPU nutrient transport reconciliation never credits more than the GPU proposal',()=>{
+ const a={id:'a'},b={id:'b'},candidate={from:a,to:b,membrane:{id:'m'}};
+ const runtime={destroyed:false,transport:{pending:true,poll(){return{status:'ready',count:1,flux:new Float32Array([.1]),bytes:4}}},transportOwners:[candidate],transportGeneration:1,generation:1,transportMembership:[a],membership:[a]};
+ const result=WebGL2ResidentRuntime.prototype.syncTransport.call(runtime,()=>.5);
+ assert.equal(result.status,'applied');assert.ok(Math.abs(result.total-.1)<1e-8);
+});
