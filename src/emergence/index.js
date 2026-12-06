@@ -23,3 +23,5 @@ export {WebGL2ThermalPass,conservativeThermalReference} from './webgl2-thermal.j
 export {WebGL2MetabolismPass,metabolicReference} from './webgl2-metabolism.js';
 
 export {WebGL2TransportPass,transportReference} from './webgl2-transport.js';
+
+export {WebGL2InventoryPass,inventoryReference} from './webgl2-inventory.js';
