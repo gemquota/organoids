@@ -430,7 +430,7 @@ test('GPU metabolism ignores non-finite readback proposals',()=>{
 
 test('persistent GPU substrate inventory applies committed deltas without going negative',()=>{
  const before=new Float32Array([.5,0,2]),deltas=new Float32Array([-.2,-.1,.25]);
- assert.deepEqual([...inventoryReference(before,deltas)],[.3,0,2.25]);
+ const result=inventoryReference(before,deltas);assert.ok(Math.abs(result[0]-.3)<1e-6);assert.equal(result[1],0);assert.equal(result[2],2.25);
 });
 
 test('persistent GPU inventory ignores non-finite transaction deltas',()=>{
