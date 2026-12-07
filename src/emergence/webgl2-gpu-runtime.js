@@ -94,7 +94,10 @@ void main(){
    float f=min(uNuclearMaxForce*min(m.y,om.y),uNuclearStrength*exp(-d/max(.001,uNuclearRange)));
    acc+=n*(f/max(.001,m.y));
   }
-  if(d<=uCohesionRadius&&uCohesionStrength>0.){float f=(1.-d/max(.001,uCohesionRadius))*uCohesionStrength;acc+=n*(f/max(.001,m.y));}\n  if(d<=uAtomicRadius&&m.z>1.5&&om.z>1.5&&uAtomicStrength>0.){float f=(1.-d/max(.001,uAtomicRadius))*uAtomicStrength;acc+=n*(f/max(.001,m.y));}\n  if(d<=uExclusionRadius&&uExclusionStrength>0.){float f=(1.-d/max(.001,uExclusionRadius))*uExclusionStrength;acc-=n*(f/max(.001,m.y));}\n  float target=uCollisionRadius*(sqrt(max(.01,m.y))+sqrt(max(.01,om.y)));
+  if(d<=uCohesionRadius&&uCohesionStrength>0.){float f=(1.-d/max(.001,uCohesionRadius))*uCohesionStrength;acc+=n*(f/max(.001,m.y));}
+  if(d<=uAtomicRadius&&m.z>1.5&&om.z>1.5&&uAtomicStrength>0.){float f=(1.-d/max(.001,uAtomicRadius))*uAtomicStrength;acc+=n*(f/max(.001,m.y));}
+  if(d<=uExclusionRadius&&uExclusionStrength>0.){float f=(1.-d/max(.001,uExclusionRadius))*uExclusionStrength;acc-=n*(f/max(.001,m.y));}
+  float target=uCollisionRadius*(sqrt(max(.01,m.y))+sqrt(max(.01,om.y)));
   if(uCollisionRadius>0.&&d2<target*target){
    float invA=1./max(.001,m.y),invB=1./max(.001,om.y),sum=invA+invB;
    dp-=n*min(uMaxCorrection,(target-d)*invA/sum);
