@@ -14,7 +14,10 @@ export function stepResidentReference(stateData,metaData,count,options={}){
    const q=j*4,dx=stateData[q]-x,dy=stateData[q+1]-y,d2=dx*dx+dy*dy;
    const omx=metaData[q],omy=metaData[q+1],omz=metaData[q+2],target=collisionRadius*(Math.sqrt(Math.max(.01,my))+Math.sqrt(Math.max(.01,omy)));
    const electro=Math.abs(mx)>1e-8&&Math.abs(omx)>1e-8&&d2<=electroRadius*electroRadius;
-   const nuclear=mz>.5&&omz>.5&&d2<=nuclearRadius*nuclearRadius;
+   const nuclear=mz>.5&&mz<1.5&&omz>.5&&omz<1.5&&d2<=nuclearRadius*nuclearRadius;
+   const atomic=mz>1.5&&omz>1.5&&d2<=atomicRadius*atomicRadius;
+   const cohesion=d2<=cohesionRadius*cohesionRadius;
+   const exclusion=d2<=exclusionRadius*exclusionRadius;
    const collision=collisionRadius>0&&d2<target*target;
    if(!electro&&!nuclear&&!atomic&&!cohesion&&!exclusion&&!collision)continue;
    if(d2<1e-8)continue;
