@@ -14,7 +14,10 @@ test('device profiler benchmarks the current resident force shader, including at
     'meta[k+2]=i%9===0?2:i%3===0?1:0',
     'asynchronous state readback',
     'unmaskedRenderer',
-    'gpuStageMs',\n    'async function verifyInteractionForces(world)',\n    'const interactionResponse=await verifyInteractionForces(world)',\n    'atomic-condensation'
+    'gpuStageMs',
+    'async function verifyInteractionForces(world)',
+    'const interactionResponse=await verifyInteractionForces(world)',
+    'atomic-condensation'
   ]) assert.ok(source.includes(token), 'profiler missing: ' + token);
   assert.match(source, /The test includes cohesion, atom-category condensation and short-range exclusion/);
 });
