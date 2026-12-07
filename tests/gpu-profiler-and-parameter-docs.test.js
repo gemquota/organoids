@@ -30,3 +30,13 @@ test('parameter information reports current configuration and never invents undo
   assert.match(source, /const documented=d\.length===5/);
   assert.doesNotMatch(source, /This rule currently affects the CPU backend only\. Resident GPU migration is still pending/);
 });
+
+test('all 95 simulation controls have parameter-specific five-part documentation', () => {
+  const html = readFileSync(new URL('../accretion.html', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/ui/simulation-slider-drawer.js', import.meta.url), 'utf8');
+  const ids = [...html.matchAll(/<input id="([^"]+)" type="range"/g)].map(match => match[1]);
+  const documented = new Set([...source.matchAll(/^  ([A-Za-z0-9_]+):\[/gm)].map(match => match[1]));
+  assert.equal(ids.length, 95);
+  assert.equal(new Set(ids).size, 95);
+  assert.deepEqual(ids.filter(id => !documented.has(id)), []);
+});
