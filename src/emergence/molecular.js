@@ -20,7 +20,7 @@ export const methods = {
     const findRoot=id=>{let root=id;while(roots.has(root)&&roots.get(root)!==root)root=roots.get(root);return root};
     const join=(a,b)=>{const ra=findRoot(a),rb=findRoot(b);if(ra!==rb)roots.set(ra,rb)};
     for(const link of this.store.activeLinks)if(link.type==='bond'){if(degree.has(link.a))degree.set(link.a,degree.get(link.a)+Math.max(1,finite(link.properties?.order,1)));if(degree.has(link.b))degree.set(link.b,degree.get(link.b)+Math.max(1,finite(link.properties?.order,1)));if(roots.has(link.a)&&roots.has(link.b))join(link.a,link.b)}
-    let formed=0;
+    let formed=0;const gpuReactionData=[],gpuReactionOwners=[],gpuReactionRuntime=options.gpuReactionRuntime,reactionCache=options.reactionCache instanceof Map?options.reactionCache:null;
     for(const a of entities) {
       const pa=a.properties,isAtom=a.type==='atom',profile=isAtom?(profiles.get(Math.floor(finite(pa.atomicNumber,0)))||{valence:0,electronegativity:0,radius:2}):null;
       const capacity=isAtom?profile.valence:Math.max(1,finite(pa.valence,2));
@@ -44,8 +44,11 @@ export const methods = {
         const thermal=(Math.max(0,a.energy)/Math.max(.001,finite(pa.heatCapacity,1))+Math.max(0,b.energy)/Math.max(.001,finite(pb.heatCapacity,1)))*.5;
         const optimal=isAtom?profile.radius+bProfile.radius:radius*.55;
         const geometry=isAtom?Math.exp(-Math.pow((distance-optimal)/Math.max(2,optimal),2)):.7;
-        const probability=1-Math.exp(-rate*affinity*geometry*Math.exp(-activation/Math.max(.02,thermal+.05))*dt);
         const availableEnergy=Math.max(0,finite(a.energy))+Math.max(0,finite(b.energy));
+        const key=a.id+'\\u0000'+b.id,weightedAffinity=rate*dt*affinity*Math.exp(-activation/Math.max(.02,thermal+.05));
+        let probability=1-Math.exp(-weightedAffinity*geometry);
+        if(isAtom&&reactionCache){const cached=reactionCache.get(key),snapshot=cached?.owner;if(snapshot&&cached.valid&&Number.isFinite(cached.probability)&&snapshot.a===a&&snapshot.b===b&&snapshot.ax===finite(pa.x)&&snapshot.ay===finite(pa.y)&&snapshot.bx===finite(pb.x)&&snapshot.by===finite(pb.y)&&snapshot.ae===finite(a.energy)&&snapshot.be===finite(b.energy)&&snapshot.za===za&&snapshot.zb===zb)probability=Math.max(0,Math.min(1,cached.probability))}
+        if(isAtom&&gpuReactionRuntime){const owner={key,a,b,ax:finite(pa.x),ay:finite(pa.y),bx:finite(pb.x),by:finite(pb.y),ae:finite(a.energy),be:finite(b.energy),za,zb};gpuReactionOwners.push(owner);gpuReactionData.push(distance,optimal,weightedAffinity,thermal,Math.max(0,finite(a.energy)),Math.max(0,finite(b.energy)),energyCost,1)}
         if(this.rng.next()>probability||availableEnergy+1e-12<energyCost)continue;
         const electronegativityDelta=isAtom?Math.abs(profile.electronegativity-bProfile.electronegativity):0;
         const kind=isAtom?(electronegativityDelta>1.7?'ionic':electronegativityDelta>.8?'polar-covalent':'covalent'):'complementary';
@@ -63,9 +66,7 @@ export const methods = {
         if(!isAtom)break;
       }
     }
-    return formed;
-  },
-  breakChemicalBonds(options={}) {
+    if(gpuReactionRuntime&&gpuReactionOwners.length)gpuReactionRuntime.dispatchReactions(new Float32Array(gpuReactionData),gpuReactionOwners);\n    return formed;\n  },\n  breakChemicalBonds(options={}) {
     const rate=Math.max(0,finite(options.rate,.04));
     const dt=Math.max(0,finite(options.dt,1));
     const activationEnergy=Math.max(0,finite(options.activationEnergy,.004));
