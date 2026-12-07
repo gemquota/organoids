@@ -1,160 +1,107 @@
-const STORAGE_KEY = 'organoids.simulationSliders.v1';
-
-const readStore = () => {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; }
-  catch { return {}; }
+const STORAGE_KEY = 'organoids.parameters.v2';
+const GROUPS = [
+  ['initial','Initial conditions',['WORLD & INITIAL CONDITIONS']],
+  ['physics','Particle physics',['PARTICLE INTERACTIONS']],
+  ['chemistry','Assembly & chemistry',['MOLECULAR CHEMISTRY','NUCLEAR ASSEMBLY','ATOMIC & NUCLEAR ASSEMBLY']],
+  ['compartments','Compartments & membranes',['COMPARTMENTS & PROTOCELLS']],
+  ['cellular','Cellular physiology',['CELLULAR PHYSIOLOGY']],
+  ['evolution','Evolution & ecology',['EVOLUTION & SYMBIOSIS']],
+  ['development','Multicellular & neural development',['MULTICELLULAR DEVELOPMENT','NEURAL NETWORKS']],
+  ['fields','Fields & environment',['ENERGY, FIELDS & ENVIRONMENT']],
+  ['performance','Simulation & performance',['SIMULATION PERFORMANCE']]
+];
+const PRESETS = [
+  {id:'diffuse',name:'Diffuse universe',description:'Broad initial distribution with weak aggregation.',values:{initialMatterSpread:1,initialVelocity:.22,cohesionStrength:.003,atomicCondensationStrength:.003,exclusionStrength:.18,velocityDamping:.998}},
+  {id:'condense',name:'Particle condensation',description:'Encourages local aggregation while retaining short-range exclusion.',values:{cohesionRadius:54,cohesionStrength:.035,atomicCondensationRadius:560,atomicCondensationStrength:.035,exclusionRadius:12,exclusionStrength:.38}},
+  {id:'nuclear',name:'Nuclear formation',description:'Strengthens short-range nuclear attraction and raises the force cap.',values:{nuclearAttractionRadius:32,nuclearForceStrength:.22,nuclearForceRange:12,nuclearMaxForce:.09,collisionRestitution:.05}},
+  {id:'atomic',name:'Atomic formation',description:'Raises atomic-scale condensation and broadens electron interaction reach.',values:{atomicCondensationRadius:620,atomicCondensationStrength:.05,electrostaticStrength:4.5,electrostaticRadius:38,electrostaticSoftening:6}},
+  {id:'fusion',name:'Fusion experiments',description:'Increases fusion opportunity and throughput. Reset the world to reseed initial populations.',values:{fusionRadius:110,fusionProbability:.035,maxFusionSpeed:4.5,maxAtomicNumber:28,minFusionAtomicNumber:1,smallNucleusFraction:.3,fusionThroughput:2}},
+  {id:'chemistry',name:'Molecular chemistry',description:'Raises molecular encounter range and bond formation probability.',values:{moleculeRadius:64,bondRadius:34,bondRate:.48,reactionEnergy:.00025,polymerEnergyCost:.001}},
+  {id:'protocell',name:'Protocell formation',description:'Promotes lipid clustering, membrane formation and permeability.',values:{micelleRadius:18,membraneRadius:26,membranePermeability:.28,protocellRadius:20,minMicelleLipids:3,maxMicelleLipids:10,minMembraneLipids:6}},
+  {id:'metabolism',name:'Metabolic activity',description:'Increases uptake and metabolic throughput while retaining moderate efficiency.',values:{uptakeRadius:64,uptakeAmount:.16,metabolismAmount:.075,metabolicEfficiency:.8,growthAmount:.004}},
+  {id:'symbiosis',name:'Symbiotic emergence',description:'Increases contact range and opportunity for symbiosis and multicellular adhesion.',values:{symbiosisRadius:36,symbiosisRate:.009,adhesionRadius:36,minimumCells:3,morphogenesisRadius:20}},
+  {id:'neural',name:'Neural development',description:'Increases neural reach, connection count and learning rate.',values:{neuralRadius:68,neuralConnections:6,learningRate:.04,neuralEnergyCost:.00015}},
+  {id:'stress',name:'High-energy stress test',description:'A deliberately energetic setup for testing stability and collision response.',values:{initialVelocity:.48,initialQuarkEnergy:.35,initialGluonEnergy:.12,initialElectronEnergy:.2,maxAcceleration:.12,collisionRestitution:.65,thermalConductance:.065}},
+  {id:'survival',name:'Low-energy survival test',description:'Constrains available energy and tests uptake, maintenance and metabolic efficiency.',values:{initialQuarkEnergy:.025,initialGluonEnergy:.002,initialElectronEnergy:.01,maintenanceEnergySource:.000025,maintenanceEnergyDrain:.00011,uptakeAmount:.12,metabolicEfficiency:.9,growthAmount:.0007}}
+];
+const DETAILS = {
+  electrostaticStrength:['Scales the charge-dependent force between charged particles.','Used by the particle-force solver; resident GPU mode receives the corresponding physics uniform.','Higher values amplify charge separation and attraction/repulsion. Lower values make charge less influential.','Couples strongly to charge distribution, electrostatic search radius, softening and maximum acceleration.','Increase with search radius for longer-range charge organisation; excessive strength can dominate nuclear and collision dynamics.'],
+  thermalConductance:['Controls the rate of thermal energy exchange between nearby particles.','Scales pairwise heat transfer in the thermal exchange stage.','Higher values equalise neighbouring temperatures faster; lower values preserve local thermal differences.','Interacts with thermal exchange radius, heat capacity and energy availability.','Raise radius and conductance together when testing rapid thermal equilibration.'],
+  cohesionRadius:['Sets the distance over which the long-range cohesion term can act.','Defines the spatial reach of the cohesion interaction.','Increasing it allows more distant neighbours to contribute; decreasing it localises clustering.','Couples to cohesion strength, spatial cell size and particle density.','A larger radius can increase neighbour workload and make global clumping more likely.'],
+  cohesionStrength:['Scales the long-range cohesion force.','Weights the cohesion contribution in the particle physics path.','Higher values increase aggregation; lower values weaken it.','Interacts with cohesion radius, exclusion strength and damping.','Tune radius before strength when isolating the spatial scale of clustering.'],
+  fusionProbability:['Sets the per-opportunity probability used by the fusion decision.','Consumed by the nuclear fusion candidate/acceptance path.','Higher values increase fusion attempts that pass the other eligibility checks; lower values suppress them.','Interacts with fusion radius, maximum fusion speed, minimum atomic number and throughput.','A high probability cannot force fusion when candidates fail eligibility or energy constraints.'],
+  fusionThroughput:['Scales the number/rate of fusion opportunities processed.','Applied in the fusion processing path as a throughput control.','Higher values allow more opportunities per interval; lower values throttle processing.','Interacts with fusion probability, fusion radius and frame/assembly intervals.','Watch event counts and frame time when increasing it.'],
+  bondRate:['Controls the baseline rate of molecular bond formation.','Passed into molecular assembly alongside candidate geometry and energy checks.','Higher values make eligible bonds more likely; lower values reduce assembly.','Interacts with bond radius, reaction energy, temperature and valence constraints.','It does not bypass chemistry validity or transaction checks.'],
+  membranePermeability:['Controls passive material permeability through membranes.','Passed to membrane transport candidate evaluation and transport commits.','Higher values permit faster exchange; lower values isolate compartment contents.','Interacts with uptake radius, channel conductance/selectivity and substrate gradients.','High permeability can erase gradients needed to sustain metabolism.'],
+  uptakeAmount:['Sets the requested substrate uptake amount per eligible cellular update.','Used by nutrient transport and metabolism request construction.','Higher values increase demand, subject to available substrate and membrane transport.','Interacts with uptake radius, permeability, metabolism amount and energy conversion.','Actual accepted transfer can be lower than the requested amount.'],
+  metabolismAmount:['Sets the requested substrate consumption for metabolism.','Feeds the metabolism proposal and authoritative biology transaction.','Higher values increase potential metabolic throughput; lower values conserve substrate.','Interacts with uptake amount, metabolic efficiency and maintenance drain.','The material ledger limits actual consumption to available substrate.'],
+  metabolicEfficiency:['Controls the fraction of consumed substrate converted into useful energy.','Used by the metabolism conversion pathway.','Higher values yield more useful energy per consumed substrate; lower values increase losses.','Interacts with metabolism amount, growth cost and maintenance drain.','Efficiency is not a substitute for sufficient substrate supply.'],
+  growthAmount:['Sets the amount of growth requested during eligible cellular updates.','Used by cellular growth logic subject to energy and maturity checks.','Higher values accelerate size increase when conditions permit; lower values slow growth.','Interacts with growth cost, reproduction cost, maturity threshold and energy supply.','Growth can remain dormant if its preconditions are not met.'],
+  reproductionInterval:['Sets the interval between reproduction eligibility checks.','Read by the cellular reproduction scheduler.','Lower intervals create more frequent opportunities; higher intervals delay them.','Interacts with maturity threshold, reproduction cost/share and available energy.','An interval creates an opportunity, not a guarantee of reproduction.'],
+  heatDiffusion:['Controls diffusion of the heat field between neighbouring field cells.','Used by the field update step.','Higher values smooth thermal gradients faster; lower values preserve localised heat.','Interacts with field update timing, thermal exchange and heat sources/sinks.','Large diffusion can erase local thermal niches.'],
+  morphogenDiffusion:['Controls spatial spreading of morphogen field values.','Used by the morphogen field update.','Higher values broaden signals; lower values keep them local.','Interacts with morphogen decay, morphogenesis radius and development interval.','Diffusion and decay should be tuned together.'],
+  morphogenDecay:['Controls loss of morphogen signal over time.','Applied during the morphogen field update.','Higher values shorten signal persistence; lower values allow signals to accumulate.','Interacts with morphogen diffusion, signal production and development interval.','Near-zero decay can allow persistent field accumulation.'],
+  learningRate:['Scales neural weight adaptation during learning updates.','Used by the neural learning step when eligible connections receive updates.','Higher values adapt weights faster; lower values make learning slower.','Interacts with neural connections, neural radius, energy cost and update interval.','Large values can destabilise learning dynamics.']
 };
-const writeStore = value => {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(value)); }
-  catch { /* Storage may be unavailable in private browsing. */ }
-};
-
-export function enhanceSimulationSliderDrawer({ root, params, onChange = () => {}, onReset = () => {} }) {
-  if (!root || !params) throw new TypeError('Slider drawer requires a root and parameter object');
-  const saved = readStore();
-  const controls = [...root.querySelectorAll('input[type="range"]')];
-  const defaults = new Map();
-  const groups = [...root.querySelectorAll('.setting-group')];
-
+function readStore(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}')||{}}catch{return{}}}
+function writeStore(value){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(value))}catch{}}
+const safe=(value,fallback)=>Number.isFinite(Number(value))?Number(value):fallback;
+export function enhanceSimulationSliderDrawer({root,params,onChange=()=>{},onReset=()=>{}}){
+  if(!root||!params)throw new TypeError('Slider drawer requires a root and parameter object');
+  const saved=readStore(),controls=[...root.querySelectorAll('input[type="range"]')],defaults=new Map(),groups=[...root.querySelectorAll('.setting-group')];
   root.classList.add('simulation-slider-drawer');
-  root.insertAdjacentHTML('afterbegin', '<div class="slider-drawer-toolbar"><span>LIVE PARAMETERS</span><div class="slider-drawer-actions"><button type="button" data-slider-reset-ranges>RESET RANGES</button><button type="button" data-slider-reset>RESET ALL</button></div></div>');
-  root.insertAdjacentHTML('beforeend', '<p class="slider-drawer-help">Drag to adjust · Hold a slider to edit its range · Changes save automatically</p>');
-
-  const persist = () => {
-    const state = { values: {}, ranges: {}, collapsed: {} };
-    for (const input of controls) {
-      state.values[input.id] = Number(input.value);
-      state.ranges[input.id] = { min: Number(input.min), max: Number(input.max), step: input.step };
-    }
-    groups.forEach((group, index) => { state.collapsed[index] = group.classList.contains('is-collapsed'); });
-    writeStore(state);
-  };
-
-  for (const group of groups) {
-    const heading = group.querySelector('.setting-title');
-    if (!heading) continue;
-    const label = heading.textContent.trim();
-    heading.setAttribute('role', 'button');
-    heading.setAttribute('tabindex', '0');
-    heading.setAttribute('aria-expanded', 'true');
-    heading.insertAdjacentHTML('beforeend', '<span class="group-chevron" aria-hidden="true">▾</span>');
-    const toggle = () => {
-      const collapsed = group.classList.toggle('is-collapsed');
-      heading.setAttribute('aria-expanded', String(!collapsed));
-      persist();
-    };
-    heading.addEventListener('click', toggle);
-    heading.addEventListener('keydown', event => {
-      if (event.target !== heading) return;
-      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); }
-    });
-    const reset = document.createElement('button');
-    reset.type = 'button'; reset.className = 'group-reset'; reset.textContent = 'RESET';
-    reset.title = 'Reset ' + label + ' parameters';
-    reset.addEventListener('click', event => {
-      event.stopPropagation();
-      for (const input of group.querySelectorAll('input[type="range"]')) {
-        const value = defaults.get(input.id);
-        if (value === undefined) continue;
-        input.value = String(value); input.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-      persist();
-    });
-    heading.append(reset);
+  const originalGroups=new Map(groups.map(g=>[g.querySelector('.setting-title')?.textContent.trim(),g]));
+  const reorganized=document.createDocumentFragment();
+  for(const [id,label,names] of GROUPS){
+    const section=document.createElement('section');section.className='setting-group parameter-group';section.dataset.group=id;
+    const heading=document.createElement('button');heading.type='button';heading.className='setting-title';heading.setAttribute('aria-expanded','true');heading.innerHTML='<span>'+label+'</span><span class="group-chevron" aria-hidden="true">▾</span>';
+    const body=document.createElement('div');body.className='parameter-group-body';section.append(heading,body);
+    for(const name of names){const old=originalGroups.get(name);if(old){for(const child of [...old.querySelectorAll('.range-control')])body.append(child);}}
+    heading.addEventListener('click',()=>{const collapsed=section.classList.toggle('is-collapsed');heading.setAttribute('aria-expanded',String(!collapsed));persist()});
+    reorganized.append(section);
   }
-
-  for (const input of controls) {
-    const output = root.querySelector('#' + CSS.escape(input.id + 'Value'));
-    const defaultValue = Number(input.dataset.default ?? input.defaultValue ?? input.value);
-    input.dataset.default = String(defaultValue);
-    input.dataset.min = input.getAttribute('min') ?? '0';
-    input.dataset.max = input.getAttribute('max') ?? '100';
-    input.dataset.step = input.getAttribute('step') ?? '1';
-    defaults.set(input.id, defaultValue);
-    const range = saved.ranges?.[input.id];
-    if (range && Number.isFinite(range.min) && Number.isFinite(range.max) && range.min < range.max) {
-      input.min = String(range.min); input.max = String(range.max);
-      if (range.step) input.step = range.step;
-    }
-    const value = saved.values?.[input.id];
-    if (Number.isFinite(value)) input.value = String(Math.max(Number(input.min), Math.min(Number(input.max), value)));
-    const row = input.closest('.range-control');
-    const limits = document.createElement('div');
-    limits.className = 'slider-limits';
-    const min = document.createElement('span'); const max = document.createElement('span');
-    min.className = 'slider-min'; max.className = 'slider-max';
-    limits.append(min, max); row.append(limits);
-    const format = n => Number(n).toLocaleString(undefined, { maximumFractionDigits: 5 });
-    const refresh = () => {
-      if (output) output.textContent = format(input.value);
-      min.textContent = format(input.min); max.textContent = format(input.max);
-    };
-    const apply = () => {
-      const next = Number(input.value);
-      params[input.id] = next;
-      refresh(); persist(); onChange(input.id, next);
-    };
-    input.addEventListener('input', apply);
-    input.addEventListener('change', apply);
-
-    let holdTimer = 0, held = false;
-    const startHold = () => {
-      held = false;
-      holdTimer = setTimeout(() => {
-        held = true;
-        const nextMin = prompt('Minimum value for ' + input.labels?.[0]?.textContent.trim() + ':', input.min);
-        if (nextMin === null) return;
-        const nextMax = prompt('Maximum value for ' + input.labels?.[0]?.textContent.trim() + ':', input.max);
-        if (nextMax === null) return;
-        const low = Number(nextMin), high = Number(nextMax);
-        if (!Number.isFinite(low) || !Number.isFinite(high) || low >= high) {
-          alert('Enter valid bounds. Minimum must be less than maximum.');
-          return;
-        }
-        input.min = String(low); input.max = String(high);
-        input.value = String(Math.max(low, Math.min(high, Number(input.value))));
-        refresh(); apply();
-      }, 650);
-    };
-    const stopHold = () => clearTimeout(holdTimer);
-    input.addEventListener('pointerdown', startHold);
-    for (const event of ['pointerup', 'pointercancel', 'pointerleave']) input.addEventListener(event, stopHold);
-    input.addEventListener('contextmenu', event => { event.preventDefault(); startHold(); setTimeout(stopHold, 700); });
-    refresh();
-    params[input.id] = Number(input.value);
+  groups.forEach(g=>g.remove());
+  const toolbar=document.createElement('div');toolbar.className='slider-drawer-toolbar';toolbar.innerHTML='<span>LIVE PARAMETERS · '+controls.length+'</span><div class="slider-drawer-actions"><button type="button" data-slider-reset-ranges>RESET RANGES</button><button type="button" data-slider-reset>RESET ALL</button></div>';
+  root.insertBefore(toolbar,root.firstChild);root.append(reorganized);
+  const presetWrap=document.createElement('section');presetWrap.className='preset-section';presetWrap.innerHTML='<label for="parameterPreset">BEHAVIOUR PRESETS</label><select id="parameterPreset"><option value="">Choose a behaviour…</option>'+PRESETS.map(p=>'<option value="'+p.id+'">'+p.name+'</option>').join('')+'</select><p class="preset-description" aria-live="polite">Presets change only listed parameters. Existing unrelated settings are preserved.</p><button type="button" data-apply-preset disabled>APPLY PRESET</button>';
+  root.insertBefore(presetWrap,root.children[1]||null);
+  const info=document.createElement('section');info.className='parameter-info';info.hidden=true;info.setAttribute('role','dialog');info.setAttribute('aria-modal','false');info.innerHTML='<header><strong data-info-title></strong><button type="button" data-info-close aria-label="Close parameter information">×</button></header><div class="parameter-info-content"><section><h3>DESCRIPTION</h3><p data-info-description></p></section><section><h3>MECHANICS</h3><p data-info-mechanics></p></section><section><h3>EFFECTS</h3><p data-info-effects></p></section><section><h3>INTERACTIONS & SYNERGIES</h3><p data-info-interactions></p></section><section><h3>LIMITATIONS</h3><p data-info-caveats></p></section><small data-info-status></small></div>';
+  root.append(info);
+  const rangeEditor=document.createElement('section');rangeEditor.className='parameter-range-editor';rangeEditor.hidden=true;rangeEditor.innerHTML='<header><strong>EDIT SLIDER RANGE</strong><button type="button" data-range-close>×</button></header><label>Minimum <input type="number" data-range-min></label><label>Maximum <input type="number" data-range-max></label><div><button type="button" data-range-cancel>CANCEL</button><button type="button" data-range-apply>APPLY</button></div>';
+  root.append(rangeEditor);
+  const persist=()=>{const state={values:{},ranges:{},collapsed:{}};for(const input of controls){state.values[input.id]=Number(input.value);state.ranges[input.id]={min:Number(input.min),max:Number(input.max),step:input.step}}root.querySelectorAll('.parameter-group').forEach(g=>state.collapsed[g.dataset.group]=g.classList.contains('is-collapsed'));writeStore(state)};
+  const format=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:5});
+  const refresh=input=>{const output=root.querySelector('#'+CSS.escape(input.id+'Value'));if(output)output.textContent=format(input.value);const limits=input.closest('.range-control')?.querySelector('.slider-limits');if(limits){limits.children[0].textContent=format(input.min);limits.children[1].textContent=format(input.max)}};
+  for(const input of controls){
+    const defaultValue=safe(input.dataset.default??input.defaultValue??input.value,0);input.dataset.default=String(defaultValue);input.dataset.defaultMin=input.getAttribute('min')||'0';input.dataset.defaultMax=input.getAttribute('max')||'100';input.dataset.defaultStep=input.getAttribute('step')||'1';defaults.set(input.id,defaultValue);
+    const range=saved.ranges?.[input.id];if(range&&Number.isFinite(range.min)&&Number.isFinite(range.max)&&range.min<range.max){input.min=String(range.min);input.max=String(range.max);if(range.step)input.step=range.step}
+    const value=saved.values?.[input.id];if(Number.isFinite(value))input.value=String(Math.max(Number(input.min),Math.min(Number(input.max),value)));
+    const row=input.closest('.range-control'),label=row?.querySelector('label');if(label){const name=document.createElement('button');name.type='button';name.className='parameter-info-trigger';name.textContent='ⓘ';name.setAttribute('aria-label','Explain '+label.textContent.trim());label.after(name);name.addEventListener('click',()=>openInfo(input,label.textContent.trim()))}
+    const limits=document.createElement('div');limits.className='slider-limits';limits.innerHTML='<span></span><span></span>';row?.append(limits);
+    const apply=()=>{const next=Number(input.value);params[input.id]=next;refresh(input);persist();onChange(input.id,next)};
+    input.addEventListener('input',apply);input.addEventListener('change',apply);refresh(input);params[input.id]=Number(input.value);
   }
-
-  groups.forEach((group, index) => {
-    if (saved.collapsed?.[index]) {
-      group.classList.add('is-collapsed');
-      group.querySelector('.setting-title')?.setAttribute('aria-expanded', 'false');
-    }
-  });
-
-  root.querySelector('[data-slider-reset-ranges]')?.addEventListener('click', () => {
-    for (const input of controls) {
-      input.min = input.dataset.min;
-      input.max = input.dataset.max;
-      input.step = input.dataset.step;
-      input.value = String(Math.max(Number(input.min), Math.min(Number(input.max), Number(input.value))));
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    persist();
-  });
-  root.querySelector('[data-slider-reset]')?.addEventListener('click', () => {
-    for (const input of controls) {
-      input.min = input.dataset.min || input.getAttribute('min');
-      input.max = input.dataset.max || input.getAttribute('max');
-      input.step = input.dataset.step || input.getAttribute('step');
-      input.value = String(defaults.get(input.id));
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    onReset();
-    persist();
-  });
+  function openInfo(input,label){const d=DETAILS[input.id]||[];info.hidden=false;info.dataset.parameter=input.id;info.querySelector('[data-info-title]').textContent=label;info.querySelector('[data-info-description]').textContent=d[0]||label+' controls a simulation parameter. Its exact model meaning is defined by the runtime code that consumes this value.';info.querySelector('[data-info-mechanics]').textContent=d[1]||'This value is bound to the simulation configuration object as '+input.id+'. The parameter is passed through the existing runtime pathway; backend-specific consumption should be checked in the CPU and resident GPU paths.';info.querySelector('[data-info-effects]').textContent=d[2]||'Increasing the value strengthens, extends or accelerates the process named by the parameter; decreasing it weakens, shortens or slows that process. Exact response may be nonlinear and depends on eligibility conditions.';info.querySelector('[data-info-interactions]').textContent=d[3]||'Likely interactions include the related radius/strength controls in this group, update intervals, available energy and the density of eligible entities.';info.querySelector('[data-info-caveats]').textContent=d[4]||'This is a config-bound parameter, not a guarantee that an event occurs. Candidate eligibility, energy constraints, topology and backend support can limit visible effects.';info.querySelector('[data-info-status]').textContent='STATUS: bound to runtime config · backend effect requires path-specific validation';}
+  info.querySelector('[data-info-close]').addEventListener('click',()=>info.hidden=true);
+  root.querySelectorAll('.parameter-group').forEach(g=>{if(saved.collapsed?.[g.dataset.group]){g.classList.add('is-collapsed');g.querySelector('.setting-title').setAttribute('aria-expanded','false')}});
+  let activeRange=null;
+  const openRange=input=>{activeRange=input;rangeEditor.hidden=false;rangeEditor.querySelector('[data-range-min]').value=input.min;rangeEditor.querySelector('[data-range-max]').value=input.max;rangeEditor.querySelector('[data-range-min]').focus()};
+  const closeRange=()=>{rangeEditor.hidden=true;activeRange=null};
+  rangeEditor.querySelector('[data-range-close]').addEventListener('click',closeRange);rangeEditor.querySelector('[data-range-cancel]').addEventListener('click',closeRange);
+  rangeEditor.querySelector('[data-range-apply]').addEventListener('click',()=>{if(!activeRange)return;const min=Number(rangeEditor.querySelector('[data-range-min]').value),max=Number(rangeEditor.querySelector('[data-range-max]').value);if(!Number.isFinite(min)||!Number.isFinite(max)||min>=max){rangeEditor.querySelector('[data-range-min]').setCustomValidity('Minimum must be finite and less than maximum');rangeEditor.querySelector('[data-range-min]').reportValidity();return}activeRange.min=String(min);activeRange.max=String(max);activeRange.value=String(Math.max(min,Math.min(max,Number(activeRange.value))));activeRange.dispatchEvent(new Event('input',{bubbles:true}));closeRange()});
+  for(const input of controls){let timer=0,startX=0,startY=0,moved=false;input.addEventListener('pointerdown',e=>{moved=false;startX=e.clientX;startY=e.clientY;timer=setTimeout(()=>{if(!moved)openRange(input)},600)});input.addEventListener('pointermove',e=>{if(Math.abs(e.clientX-startX)>8||Math.abs(e.clientY-startY)>8){moved=true;clearTimeout(timer)}});for(const event of ['pointerup','pointercancel','pointerleave'])input.addEventListener(event,()=>clearTimeout(timer));const row=input.closest('.range-control');const edit=document.createElement('button');edit.type='button';edit.className='parameter-range-trigger';edit.textContent='RANGE';edit.setAttribute('aria-label','Edit range for '+(row?.querySelector('label')?.textContent||input.id));edit.addEventListener('click',()=>openRange(input));row?.append(edit)}
+  const presetSelect=presetWrap.querySelector('select'),presetDescription=presetWrap.querySelector('.preset-description'),applyPreset=presetWrap.querySelector('[data-apply-preset]');presetSelect.addEventListener('change',()=>{const p=PRESETS.find(x=>x.id===presetSelect.value);presetDescription.textContent=p?p.description+' '+Object.keys(p.values).length+' parameters will change.':'Presets change only listed parameters.';applyPreset.disabled=!p});applyPreset.addEventListener('click',()=>{const p=PRESETS.find(x=>x.id===presetSelect.value);if(!p)return;for(const [id,value] of Object.entries(p.values)){const input=root.querySelector('#'+CSS.escape(id));if(!input)continue;input.value=String(Math.max(Number(input.min),Math.min(Number(input.max),value)));input.dispatchEvent(new Event('input',{bubbles:true}))}presetDescription.textContent=p.name+' applied. Unlisted parameters were left unchanged.'});
+  root.querySelector('[data-slider-reset-ranges]').addEventListener('click',()=>{for(const input of controls){input.min=input.dataset.defaultMin;input.max=input.dataset.defaultMax;input.step=input.dataset.defaultStep;input.value=String(Math.max(Number(input.min),Math.min(Number(input.max),Number(input.value))));input.dispatchEvent(new Event('input',{bubbles:true}))}persist()});
+  root.querySelector('[data-slider-reset]').addEventListener('click',()=>{for(const input of controls){input.min=input.dataset.defaultMin;input.max=input.dataset.defaultMax;input.step=input.dataset.defaultStep;input.value=String(defaults.get(input.id));input.dispatchEvent(new Event('input',{bubbles:true}))}onReset();persist()});
+  root.insertAdjacentHTML('beforeend','<p class="slider-drawer-help">Drag to adjust · Hold a slider or use RANGE to edit bounds · Tap ⓘ for mechanics · Changes save automatically</p>');
+  const style=document.createElement('style');style.textContent=`
+    #settings.simulation-slider-drawer{width:min(420px,calc(100vw - 16px));max-height:calc(100dvh - 64px);padding:10px;overflow:auto;overscroll-behavior:contain}
+    .slider-drawer-toolbar,.parameter-info header,.parameter-range-editor header{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#8ec4b9;font-size:10px;letter-spacing:.08em}
+    .slider-drawer-actions{display:flex;gap:5px}.slider-drawer-toolbar button,.parameter-range-editor button,.preset-section button{border:1px solid #31575a;border-radius:4px;background:#10282b;color:#bce3dc;padding:6px 8px;font:9px ui-monospace,monospace}
+    .parameter-group{margin-top:10px;padding-top:8px;border-top:1px solid #244447}.parameter-group .setting-title{width:100%;display:flex;align-items:center;justify-content:space-between;border:0;background:transparent;color:#b8d8d5;text-align:left;padding:7px 3px;font:600 10px ui-monospace,monospace;letter-spacing:.06em}.parameter-group.is-collapsed .parameter-group-body{display:none}.parameter-group.is-collapsed .group-chevron{transform:rotate(-90deg)}
+    .parameter-group-body .range-control{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 7px;margin:10px 0;align-items:center}.parameter-group-body .range-control>label{font-size:10px;color:#b8d8d5}.parameter-group-body .range-control output{font-size:10px;color:#e0f5ee}.parameter-group-body input[type=range]{grid-column:1/-1;grid-row:2;width:100%;accent-color:#65b8a8}.slider-limits{grid-column:1/-1;display:flex;justify-content:space-between;color:#719a94;font-size:9px}.parameter-info-trigger,.parameter-range-trigger{border:1px solid #31575a;border-radius:3px;background:#10282b;color:#91c9bd;padding:3px 5px;font:9px ui-monospace,monospace}.parameter-range-trigger{grid-column:3;grid-row:1}.preset-section{display:grid;gap:6px;margin:12px 0;padding:9px;border:1px solid #244447;border-radius:5px}.preset-section label{color:#8ec4b9;font-size:10px;letter-spacing:.08em}.preset-section select,.parameter-range-editor input{width:100%;padding:7px;background:#061013;color:#d6eeea;border:1px solid #31575a;border-radius:4px}.preset-description,.slider-drawer-help{color:#88aaa3;font-size:9px;line-height:1.45;margin:3px 0}.parameter-info,.parameter-range-editor{position:sticky;bottom:0;z-index:2;margin-top:10px;padding:10px;background:#0b2024;border:1px solid #47766e;border-radius:5px;box-shadow:0 6px 24px #000b}.parameter-info[hidden],.parameter-range-editor[hidden]{display:none}.parameter-info header button,.parameter-range-editor header button{border:0;background:transparent;color:#d6eeea;font-size:18px}.parameter-info-content{max-height:44vh;overflow:auto}.parameter-info h3{margin:10px 0 3px;color:#8ec4b9;font:600 9px ui-monospace,monospace;letter-spacing:.08em}.parameter-info p{margin:0;color:#c2d9d3;font:11px/1.45 system-ui,sans-serif}.parameter-info small{display:block;margin-top:10px;color:#8ab0a7;font-size:9px}.parameter-range-editor{display:grid;gap:8px}.parameter-range-editor label{display:grid;gap:4px;color:#b8d8d5;font-size:10px}.parameter-range-editor>div{display:flex;justify-content:flex-end;gap:6px}.parameter-group .range-control label{cursor:default}
+  `;root.append(style);
   persist();
-  return { persist, defaults };
+  return{persist,defaults,presets:PRESETS,openInfo};
 }
-
-// Expose the browser entry point for the inline simulation module.
-if (typeof globalThis !== 'undefined') globalThis.enhanceSimulationSliderDrawer = enhanceSimulationSliderDrawer;
+if(typeof globalThis!=='undefined')globalThis.enhanceSimulationSliderDrawer=enhanceSimulationSliderDrawer;
