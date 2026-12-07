@@ -40,3 +40,19 @@ test('all 95 simulation controls have parameter-specific five-part documentation
   assert.equal(new Set(ids).size, 95);
   assert.deepEqual(ids.filter(id => !documented.has(id)), []);
 });
+
+test('all slider controls have a runtime parameter binding and all preset values fit their authored ranges', () => {
+  const html = readFileSync(new URL('../accretion.html', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/ui/simulation-slider-drawer.js', import.meta.url), 'utf8');
+  const controls = new Map([...html.matchAll(/<input id="([^"]+)" type="range" min="([^"]+)" max="([^"]+)"/g)].map(match => [match[1], { min: Number(match[2]), max: Number(match[3]) }]));
+  for (const id of controls.keys()) assert.match(html, new RegExp('params\\\\.' + id + '\\\\b'), 'missing runtime binding for ' + id);
+  for (const preset of source.matchAll(/values:\\{([^}]*)\\}/g)) {
+    for (const assignment of preset[1].split(',')) {
+      const [id, raw] = assignment.split(':');
+      const range = controls.get(id.trim());
+      const value = Number(raw);
+      assert.ok(range, 'preset references unknown parameter ' + id);
+      assert.ok(Number.isFinite(value) && value >= range.min && value <= range.max, 'preset value outside range for ' + id);
+    }
+  }
+});
