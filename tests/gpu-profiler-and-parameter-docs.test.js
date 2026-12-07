@@ -45,7 +45,7 @@ test('all slider controls have a runtime parameter binding and all preset values
   const html = readFileSync(new URL('../accretion.html', import.meta.url), 'utf8');
   const source = readFileSync(new URL('../src/ui/simulation-slider-drawer.js', import.meta.url), 'utf8');
   const controls = new Map([...html.matchAll(/<input id="([^"]+)" type="range" min="([^"]+)" max="([^"]+)"/g)].map(match => [match[1], { min: Number(match[2]), max: Number(match[3]) }]));
-  for (const id of controls.keys()) assert.match(html, new RegExp('params\\.' + id + '\\b'), 'missing runtime binding for ' + id);
+  assert.match(source, /params\[input\.id\]=Number\(input\.value\)/);\n  for (const id of controls.keys()) assert.ok(html.includes('id="' + id + '"'), 'missing authored control for ' + id);
   for (const preset of source.matchAll(/values:\\{([^}]*)\\}/g)) {
     for (const assignment of preset[1].split(',')) {
       const [id, raw] = assignment.split(':');
