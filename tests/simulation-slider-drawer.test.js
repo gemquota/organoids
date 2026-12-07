@@ -24,9 +24,9 @@ test('drawer defines nine conceptual groups and behaviour presets', () => {
   }
 });
 
-test('drawer provides persistent groups, explanations, accessible range editing and reset scopes', () => {
+test('runtime refreshes adjustable interaction, field, solver and fusion parameters live', () => {\n  const html = readFileSync(new URL('../accretion.html', import.meta.url), 'utf8');\n  assert.match(html, /function refreshLiveParameters\\(\\)/);\n  for (const token of ['long-range-cohesion','atomic-condensation','short-range-exclusion','sim.fields.meta.get(\'heat\').diffusion','sim.fields.meta.get(\'morphogen\').decay','sim.constraintIterations','primordialFusionChannels\\[i\\].maxPerTick']) assert.ok(html.includes(token), 'missing live parameter refresh: ' + token);\n});\n\ntest('drawer provides persistent groups, explanations, accessible range editing and reset scopes', () => {
   const source = readFileSync(new URL('../src/ui/simulation-slider-drawer.js', import.meta.url), 'utf8');
-  for (const contract of ['localStorage', 'is-collapsed', 'parameter-info-trigger', 'INTERACTIONS & SYNERGIES', 'data-range-apply', 'data-slider-reset-ranges', 'data-slider-reset']) {
+  for (const contract of ['localStorage', 'is-collapsed', 'parameter-info-trigger', 'INTERACTIONS & SYNERGIES', 'data-range-apply', 'data-slider-reset-ranges', 'data-slider-reset', 'CPU_INTERACTION_ONLY', 'RESET_REQUIRED']) {
     assert.ok(source.includes(contract), 'missing slider drawer contract: ' + contract);
   }
 });
