@@ -126,6 +126,12 @@ Object.assign(DETAILS,{
   spatialCellSize:['Sets the spatial cell scale used for neighbour indexing.','Consumed by spatial partitioning and broadphase construction.','Smaller cells localise buckets but can increase bucket traversal; larger cells reduce bucket count but increase candidate density.','Couples to interaction radii, maximum force reach, world size and particle count.','Poor cell sizing can erase the performance benefit of spatial indexing.'],
   fusionThroughput:['Scales the number/rate of fusion opportunities processed.','Applied in the fusion processing path as a throughput control.','Higher values allow more opportunities per interval; lower values throttle processing.','Interacts with fusion probability, fusion radius and frame/assembly intervals.','Watch event counts and frame time when increasing it.']
 });
+
+Object.assign(DETAILS,{
+  uptakeRadius:['Sets the spatial reach for nutrient/substrate uptake candidate discovery.','Used by the cellular uptake and transport request path.','Larger values allow uptake candidates to be found farther away; smaller values make uptake more local.','Couples to membrane permeability, uptake amount, substrate gradients and cell density.','Candidate reach does not guarantee material transfer; membrane and inventory checks still apply.'],
+  spatialGridCols:['Sets the number of columns in the simulation spatial field/grid.','Consumed when the world spatial grid is created and when spatial indexing is configured.','More columns create narrower horizontal cells; fewer columns create wider cells.','Couples to grid rows, world dimensions, spatial cell size and field resolution.','WORLD RESET REQUIRED · grid dimensions are allocated at world initialisation.'],
+  spatialGridRows:['Sets the number of rows in the simulation spatial field/grid.','Consumed when the world spatial grid is created and when spatial indexing is configured.','More rows create narrower vertical cells; fewer rows create taller cells.','Couples to grid columns, world dimensions, spatial cell size and field resolution.','WORLD RESET REQUIRED · grid dimensions are allocated at world initialisation.']
+});
 function readStore(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}')||{}}catch{return{}}}
 function writeStore(value){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(value))}catch{}}
 const safe=(value,fallback)=>Number.isFinite(Number(value))?Number(value):fallback;
