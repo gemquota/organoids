@@ -499,3 +499,9 @@ test('CPU reference matches directional effects of new resident interaction forc
  const atomic=stepResidentReference(state,atoms,2,{dt:1,worldWidth:100,worldHeight:100,atomicCondensationRadius:10,atomicCondensationStrength:.1,velocityDamping:1,boundaryBounce:0});
  assert.ok(atomic[2]>0&&atomic[6]<0,'atomic condensation must attract atom-category entities');
 });
+
+test('live page wires the new force controls and atom metadata category into resident physics',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const page=readFileSync(new URL('../accretion.html',import.meta.url),'utf8');
+ for(const token of ['cohesionRadius:distance(params.cohesionRadius)','cohesionStrength:params.cohesionStrength','atomicCondensationRadius:distance(params.atomicCondensationRadius)','atomicCondensationStrength:params.atomicCondensationStrength','exclusionRadius:distance(params.exclusionRadius)','exclusionStrength:params.exclusionStrength',"e.type==='atom'?2:0"]) assert.ok(page.includes(token),'missing resident physics binding: '+token);
+});
