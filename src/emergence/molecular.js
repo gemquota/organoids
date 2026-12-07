@@ -66,7 +66,10 @@ export const methods = {
         if(!isAtom)break;
       }
     }
-    if(gpuReactionRuntime&&gpuReactionOwners.length)gpuReactionRuntime.dispatchReactions(new Float32Array(gpuReactionData),gpuReactionOwners);\n    return formed;\n  },\n  breakChemicalBonds(options={}) {
+    if(gpuReactionRuntime&&gpuReactionOwners.length)gpuReactionRuntime.dispatchReactions(new Float32Array(gpuReactionData),gpuReactionOwners); 
+    return formed;
+  },
+  breakChemicalBonds(options={}) {
     const rate=Math.max(0,finite(options.rate,.04));
     const dt=Math.max(0,finite(options.dt,1));
     const activationEnergy=Math.max(0,finite(options.activationEnergy,.004));
