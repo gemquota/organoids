@@ -28,7 +28,10 @@ export function stepResidentReference(stateData,metaData,count,options={}){
     const force=Math.min(nuclearMaxForce*Math.min(my,omy),nuclearStrength*Math.exp(-d/nuclearRange));
     ax+=nx*(force/Math.max(.001,my));ay+=ny*(force/Math.max(.001,my));
    }
-   if(d<=cohesionRadius&&cohesionStrength>0){const force=(1-d/Math.max(.001,cohesionRadius))*cohesionStrength;ax+=nx*force/Math.max(.001,my);ay+=ny*force/Math.max(.001,my)}\n   if(d<=atomicRadius&&mz>1.5&&omz>1.5&&atomicStrength>0){const force=(1-d/Math.max(.001,atomicRadius))*atomicStrength;ax+=nx*force/Math.max(.001,my);ay+=ny*force/Math.max(.001,my)}\n   if(d<=exclusionRadius&&exclusionStrength>0){const force=(1-d/Math.max(.001,exclusionRadius))*exclusionStrength;ax-=nx*force/Math.max(.001,my);ay-=ny*force/Math.max(.001,my)}\n   if(collisionRadius>0&&d2<target*target){
+   if(d<=cohesionRadius&&cohesionStrength>0){const force=(1-d/Math.max(.001,cohesionRadius))*cohesionStrength;ax+=nx*force/Math.max(.001,my);ay+=ny*force/Math.max(.001,my)}
+   if(d<=atomicRadius&&mz>1.5&&omz>1.5&&atomicStrength>0){const force=(1-d/Math.max(.001,atomicRadius))*atomicStrength;ax+=nx*force/Math.max(.001,my);ay+=ny*force/Math.max(.001,my)}
+   if(d<=exclusionRadius&&exclusionStrength>0){const force=(1-d/Math.max(.001,exclusionRadius))*exclusionStrength;ax-=nx*force/Math.max(.001,my);ay-=ny*force/Math.max(.001,my)}
+   if(collisionRadius>0&&d2<target*target){
     const invA=1/Math.max(.001,my),invB=1/Math.max(.001,omy),sum=invA+invB;
     const correction=Math.min(maxCorrection,(target-d)*invA/sum);
     dpx-=nx*correction;dpy-=ny*correction;
