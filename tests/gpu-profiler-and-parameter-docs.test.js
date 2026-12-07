@@ -48,7 +48,8 @@ test('all slider controls have a runtime parameter binding and all preset values
   assert.match(source, /params\[input\.id\]=Number\(input\.value\)/);
   for (const id of controls.keys()) assert.ok(html.includes('id="' + id + '"'), 'missing authored control for ' + id);
   for (const preset of source.matchAll(/values:\{([^}]*)\}/g)) {
-    for (const assignment of preset[1].split(',')) {\n      if (!assignment.trim()) continue;
+    for (const assignment of preset[1].split(',')) {
+      if (!assignment.trim()) continue;
       const [id, raw] = assignment.split(':');
       const range = controls.get(id.trim());
       const value = Number(raw);
