@@ -81,3 +81,12 @@ Open the page with `?gpu=resident`, confirm the debug log reports `Resident GPU 
 A bounded WebGL2 reaction-proposal pass evaluates candidate records on the GPU. Each record contains distance, optimal distance, affinity, thermal activation context, endpoint energies, activation cost and an enable flag. The shader emits a bounded propensity, affordable activation amount, geometry score and validity bit. Results cross an asynchronous PBO/fence boundary and are returned only when the resident generation and exact ordered membership still match. The runtime exposes `dispatchReactions` and `syncReactions`, plus allocation and dispatch diagnostics.
 
 This is proposal computation only. CPU molecular rules remain authoritative for valence, complementary chemistry, candidate eligibility, stochastic acceptance, topology and transactional commits. The live chemistry loop does not yet consume these proposals; batch 5 must connect real chemistry candidates and reconcile only accepted commits. No GPU chemistry authority or full GPU residency is claimed.
+
+
+### GPU chemistry integration and reconciliation (milestones 131–140)
+
+- The live molecular assembly loop now dispatches atom-bond reaction candidates to the resident GPU reaction pass. Candidate eligibility, element profiles, valence, existing-bond exclusion, geometry, available bond energy, transaction construction and commit remain CPU-authoritative.
+- Candidate propensity is encoded using the existing CPU reaction law: rate × timestep × affinity × Boltzmann activation factor. The GPU evaluates the distance-dependent geometry term and returns the bounded reaction probability.
+- Completed asynchronous proposals are consumed on a later chemistry merge. Before use, the CPU verifies entity identity, position, energy and atomic-number snapshots; the runtime separately verifies resident generation and ordered slot membership. Invalid or missing proposals fall back to the original CPU probability calculation.
+- Accepted bond formation still passes through the existing atomic transaction and energy ledger. Rejected, stale or failed proposals do not mutate material or energy state. The next proposal batch is dispatched without waiting for the GPU.
+- Monomer/polymer chemistry and all bond topology, valence, lifecycle and assembly mutations remain CPU-side. This is a hybrid chemistry offload, not GPU-authoritative chemistry.
