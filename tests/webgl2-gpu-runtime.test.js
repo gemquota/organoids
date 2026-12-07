@@ -484,7 +484,8 @@ test('resident physics evaluates cohesion, atomic condensation and exclusion on 
  }
  for(const radius of ['uCohesionRadius','uAtomicRadius','uExclusionRadius']) assert.match(BROADPHASE,new RegExp(radius));
  assert.match(PHYSICS,/m\.z>1\.5&&om\.z>1\.5/);
- assert.match(PHYSICS,/m\.z<1\.5/);\n assert.match(PHYSICS,/om\.z<1\.5/);
+ assert.match(PHYSICS,/m\.z<1\.5/);
+ assert.match(PHYSICS,/om\.z<1\.5/);
 });
 
 test('CPU reference matches directional effects of new resident interaction forces',()=>{
