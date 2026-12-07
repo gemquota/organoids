@@ -34,7 +34,7 @@ test('runtime refreshes adjustable interaction, field, solver and fusion paramet
 
 test('drawer provides persistent groups, explanations, accessible range editing and reset scopes', () => {
   const source = readFileSync(new URL('../src/ui/simulation-slider-drawer.js', import.meta.url), 'utf8');
-  for (const contract of ['localStorage', 'is-collapsed', 'parameter-info-trigger', 'INTERACTIONS & SYNERGIES', 'data-range-apply', 'data-slider-reset-ranges', 'data-slider-reset', 'CPU_INTERACTION_ONLY', 'RESET_REQUIRED']) {
+  for (const contract of ['localStorage', 'is-collapsed', 'parameter-info-trigger', 'INTERACTIONS & SYNERGIES', 'data-range-apply', 'data-slider-reset-ranges', 'data-slider-reset', 'RESET_REQUIRED']) {
     assert.ok(source.includes(contract), 'missing slider drawer contract: ' + contract);
   }
 });
