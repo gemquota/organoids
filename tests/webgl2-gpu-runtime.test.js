@@ -477,3 +477,24 @@ test('CPU fallback inventory mutations invalidate the persistent GPU mirror',asy
 test('persistent inventory validates against the authoritative CPU ledger and invalidates on drift',()=>{const runtime={inventoryReady:true,inventoryMirror:new Float32Array([1,2]),count:2,inventoryDriftChecks:0,inventoryInvalidations:0};runtime.invalidateInventory=WebGL2ResidentRuntime.prototype.invalidateInventory;runtime.validateInventory=WebGL2ResidentRuntime.prototype.validateInventory;assert.equal(runtime.validateInventory(new Float32Array([1,2])),true);assert.equal(runtime.inventoryDriftChecks,1);assert.equal(runtime.validateInventory(new Float32Array([1,2.01])),false);assert.equal(runtime.inventoryReady,false);assert.equal(runtime.inventoryMirror,null);assert.equal(runtime.inventoryInvalidations,1)});
 
 test('committed inventory deltas update the validation mirror only after GPU apply succeeds',()=>{let applied=0;const runtime={inventoryReady:true,count:2,inventoryMirror:new Float32Array([3,4]),inventory:{applyDeltas(deltas,count){applied++;return count===2}}};runtime.applyInventoryDeltas=WebGL2ResidentRuntime.prototype.applyInventoryDeltas;assert.equal(runtime.applyInventoryDeltas(new Float32Array([-1,2])),true);assert.equal(applied,1);assert.deepEqual([...runtime.inventoryMirror],[2,6]);runtime.inventory.applyDeltas=()=>false;assert.equal(runtime.applyInventoryDeltas(new Float32Array([1,1])),false);assert.deepEqual([...runtime.inventoryMirror],[2,6])});
+
+test('resident physics evaluates cohesion, atomic condensation and exclusion on the GPU',()=>{
+ for(const uniform of ['uCohesionRadius','uCohesionStrength','uAtomicRadius','uAtomicStrength','uExclusionRadius','uExclusionStrength']) {
+  assert.match(PHYSICS,new RegExp('uniform float '+uniform+';'));
+ }
+ for(const radius of ['uCohesionRadius','uAtomicRadius','uExclusionRadius']) assert.match(BROADPHASE,new RegExp(radius));
+ assert.match(PHYSICS,/m\.z>1\.5&&om\.z>1\.5/);
+ assert.match(PHYSICS,/m\.z<1\.5&&om\.z<1\.5/);
+});
+
+test('CPU reference matches directional effects of new resident interaction forces',()=>{
+ const state=new Float32Array([10,10,0,0,15,10,0,0]);
+ const ordinary=new Float32Array([0,1,0,0,0,1,0,0]);
+ const cohesion=stepResidentReference(state,ordinary,2,{dt:1,worldWidth:100,worldHeight:100,cohesionRadius:10,cohesionStrength:.1,velocityDamping:1,boundaryBounce:0});
+ assert.ok(cohesion[2]>0&&cohesion[6]<0,'cohesion must pull the pair together');
+ const exclusion=stepResidentReference(state,ordinary,2,{dt:1,worldWidth:100,worldHeight:100,exclusionRadius:10,exclusionStrength:.1,velocityDamping:1,boundaryBounce:0});
+ assert.ok(exclusion[2]<0&&exclusion[6]>0,'exclusion must push the pair apart');
+ const atoms=new Float32Array([0,1,2,0,0,1,2,0]);
+ const atomic=stepResidentReference(state,atoms,2,{dt:1,worldWidth:100,worldHeight:100,atomicCondensationRadius:10,atomicCondensationStrength:.1,velocityDamping:1,boundaryBounce:0});
+ assert.ok(atomic[2]>0&&atomic[6]<0,'atomic condensation must attract atom-category entities');
+});
