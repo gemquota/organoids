@@ -75,3 +75,13 @@ test('all slider controls have a runtime parameter binding and all preset values
     }
   }
 });
+
+
+test('runtime reports CPU submission timings separately from asynchronous GPU timings', async () => {
+  const source = readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js', import.meta.url), 'utf8');
+  assert.match(source, /cpuSubmissionTimings=\{spatialIndexBuild:/);
+  assert.match(source, /_recordCpuSubmission\('spatialIndexBuild',buildStarted\)/);
+  assert.match(source, /_recordCpuSubmission\('physicsDispatch',physicsStarted\)/);
+  assert.match(source, /cpuSubmissionTimings:Object\.freeze/);
+  assert.match(source, /gpuTimings:Object\.freeze/);
+});
