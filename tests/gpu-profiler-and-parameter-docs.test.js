@@ -96,7 +96,7 @@ test('GPU profiler runs the three Adreno capacity benchmarks and exposes combine
   assert.match(source, /<textarea id="report" readonly/);
   assert.match(source, /navigator\.clipboard\.writeText\(value\)/);
   assert.match(source, /results:batchReports/);
-  assert.match(source, /$('count')\.value=originalCount/);
+  assert.match(source, /\$\('count'\)\.value=originalCount/);
 });
 
 
