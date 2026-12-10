@@ -76,7 +76,7 @@ export class WebGL2MergeSpatialIndex{
   try{return new WebGL2MergeSpatialIndex(gl,capacity,sortCapacity)}catch(error){console.warn('[Organoids] GPU spatial index unavailable',error);return null}
  }
  constructor(gl,capacity,sortCapacity){
-  this.gl=gl;this.capacity=capacity;this.sortCapacity=sortCapacity;this.destroyed=false;this.keyDispatches=0;this.sortDispatches=0;this.builds=0;this.read=null;this.write=null;this.vao=null;this.keyProgram=null;this.sortProgram=null;this.rangeProgram=null;this.rangeTarget=null;this.rangeWidth=0;this.rangeHeight=0;this.rangeDispatches=0;
+  this.gl=gl;this.capacity=capacity;this.sortCapacity=sortCapacity;this.maxTextureSize=gl.getParameter(gl.MAX_TEXTURE_SIZE);this.destroyed=false;this.keyDispatches=0;this.sortDispatches=0;this.builds=0;this.read=null;this.write=null;this.vao=null;this.keyProgram=null;this.sortProgram=null;this.rangeProgram=null;this.rangeTarget=null;this.rangeWidth=0;this.rangeHeight=0;this.rangeDispatches=0;
   try{
    this.read=makeTarget(gl,sortCapacity);this.write=makeTarget(gl,sortCapacity);this.rangeTarget=makeTarget(gl,1,1);this.vao=gl.createVertexArray();if(!this.vao)throw Error('Spatial sort VAO allocation failed');
    this.keyProgram=makeProgram(gl,FULLSCREEN,KEY_FRAGMENT);this.sortProgram=makeProgram(gl,FULLSCREEN,SORT_FRAGMENT);this.rangeProgram=makeProgram(gl,FULLSCREEN,RANGE_FRAGMENT);
@@ -88,7 +88,7 @@ export class WebGL2MergeSpatialIndex{
  build(stateTexture,{stateWidth,count,worldWidth,worldHeight,cellSize}={}){
   const gl=this.gl;if(this.destroyed||gl.isContextLost?.()||!stateTexture||!Number.isInteger(count)||count<0||count>this.capacity||!Number.isFinite(worldWidth)||worldWidth<=0||!Number.isFinite(worldHeight)||worldHeight<=0||!Number.isFinite(cellSize)||cellSize<=0)return false;
   const gridWidth=Math.max(1,Math.ceil(worldWidth/cellSize)),gridHeight=Math.max(1,Math.ceil(worldHeight/cellSize));
-  if(gridWidth>this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE)||gridHeight>this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE)||gridWidth*gridHeight>=16777216)return false;
+  if(gridWidth>this.maxTextureSize||gridHeight>this.maxTextureSize||gridWidth*gridHeight>=16777216)return false;
   const prevFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),prevVp=gl.getParameter(gl.VIEWPORT),prevProgram=gl.getParameter(gl.CURRENT_PROGRAM),prevVao=gl.getParameter(gl.VERTEX_ARRAY_BINDING),prevActive=gl.getParameter(gl.ACTIVE_TEXTURE),prevBlend=gl.isEnabled(gl.BLEND),prevDepth=gl.isEnabled(gl.DEPTH_TEST),prevScissor=gl.isEnabled(gl.SCISSOR_TEST);
   gl.activeTexture(gl.TEXTURE0);const prevTexture=gl.getParameter(gl.TEXTURE_BINDING_2D);
   try{
