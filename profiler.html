@@ -49,7 +49,7 @@ async function verifyParity(world,options){
  }finally{probe.destroy()}
 }
 async function verifyInteractionForces(world){
- const count=2,created=WebGL2ResidentRuntime.createWithDiagnostics(gl,{maxParticles:count});
+ const count=2,probeCapacity=32,created=WebGL2ResidentRuntime.createWithDiagnostics(gl,{maxParticles:probeCapacity});
  if(!created.runtime)return{status:'unavailable',reason:created.error};
  const probe=created.runtime,baseState=new Float32Array([world*.45,world*.5,0,0,world*.45+5,world*.5,0,0]),entities=Array.from({length:count},(_,i)=>{const k=i*4;return{properties:{x:baseState[k],y:baseState[k+1],vx:0,vy:0}}});
  const scenarios=[
@@ -70,7 +70,7 @@ async function verifyInteractionForces(world){
    const passed=Number.isFinite(left)&&Number.isFinite(right)&&left*scenario.direction>0&&right*scenario.direction<0;
    results.push({name:scenario.name,status:passed?'pass':'mismatch',leftVx:+left.toFixed(6),rightVx:+right.toFixed(6)});
   }
-  return{status:results.length===3&&results.every(x=>x.status==='pass')?'pass':'failed',scenarios:results};
+  return{status:results.length===3&&results.every(x=>x.status==='pass')?'pass':'failed',probeCapacity,activeParticles:count,scenarios:results};
  }finally{probe.destroy()}
 }
 function summarize(){return runtime?.getDiagnostics()||null}
