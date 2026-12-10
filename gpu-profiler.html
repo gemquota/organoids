@@ -57,14 +57,14 @@ async function verifyInteractionForces(world){
   {name:'exclusion',category:0,options:{exclusionRadius:10,exclusionStrength:.1},direction:-1},
   {name:'atomic-condensation',category:2,options:{atomicCondensationRadius:10,atomicCondensationStrength:.1},direction:1}
  ];
- const results=[];
+ const results=[];let syncFrame=8;
  try{
   for(const scenario of scenarios){
    const state=baseState.slice(),meta=new Float32Array([0,1,scenario.category,0,0,1,scenario.category,0]);
    for(const entity of entities){entity.properties.vx=0;entity.properties.vy=0}
    const options={dt:1,worldWidth:world,worldHeight:world,electrostaticRadius:0,nuclearRadius:0,strength:0,softening:1,maxAcceleration:1,nuclearStrength:0,nuclearRange:0,nuclearMaxForce:0,cohesionRadius:0,cohesionStrength:0,atomicCondensationRadius:0,atomicCondensationStrength:0,exclusionRadius:0,exclusionStrength:0,collisionRadius:0,restitution:0,maxCorrection:0,boundaryBounce:0,velocityDamping:1,...scenario.options};
    if(!probe.upload(state,meta,count,entities)||!probe.step(options)){results.push({name:scenario.name,status:'dispatch-failed'});continue}
-   probe.syncEntities(entities,8,8);
+   probe.syncEntities(entities,syncFrame++,8);
    for(let i=0;i<120&&probe.pendingEntities;i++){await new Promise(resolve=>requestAnimationFrame(resolve));probe.syncEntities(entities,8,8)}
    const left=entities[0].properties.vx,right=entities[1].properties.vx;
    const passed=Number.isFinite(left)&&Number.isFinite(right)&&left*scenario.direction>0&&right*scenario.direction<0;
