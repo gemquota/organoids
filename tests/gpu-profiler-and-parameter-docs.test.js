@@ -19,12 +19,16 @@ test('device profiler benchmarks the current resident force shader, including at
     'let syncFrame=8',
     'syncFrame++,8',
     'probe.syncEntities(entities,syncFrame++,8)',
+    'probe.syncEntities(entities,syncFrame++,1)',
     'async function verifyInteractionForces(world)',
     'const interactionResponse=await verifyInteractionForces(world)',
     'atomic-condensation'
   ]) assert.ok(source.includes(token), 'profiler missing: ' + token);
   assert.equal(source.match(/probe\.syncEntities\(entities,syncFrame\+\+,8\)/g)?.length, 4, 'every initial and retry readback must advance its frame token');
   assert.doesNotMatch(source, /probe\.syncEntities\(entities,8,8\)/, 'constant frame tokens can throttle subsequent readbacks');
+  const interaction=source.slice(source.indexOf('async function verifyInteractionForces'),source.indexOf('function summarize'));
+  assert.equal(interaction.match(/probe\.syncEntities\(entities,syncFrame\+\+,1\)/g)?.length, 2, 'interaction probes must bypass the eight-frame interval between scenarios');
+  assert.doesNotMatch(interaction, /probe\.syncEntities\(entities,syncFrame\+\+,8\)/, 'the shared eight-frame interval can suppress later scenarios');
   assert.match(source, /The test includes cohesion, atom-category condensation and short-range exclusion/);
 });
 
