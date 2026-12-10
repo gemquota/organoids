@@ -145,10 +145,10 @@ test('grid physics replaces all-pairs scans with sorted cell-range lookup',()=>{
  assert.match(shader,/uSorted/);
  assert.match(shader,/uGridWidth/);
  assert.match(shader,/uCellSize/);
- assert.match(shader,/int search=0;search<13;search\+\+/);
- assert.match(shader,/int candidate=0;candidate<uCount;candidate\+\+/);
- assert.doesNotMatch(shader,/uPairs/);
-});
+ assert.match(shader,/uCellRanges/);
+ assert.match(shader,/int first=int\\(cellRange\\.x\\),last=int\\(cellRange\\.y\\)/);
+ assert.match(shader,/for\\(int slot=first;slot<last;slot\\+\\+\\)/);
+ assert.doesNotMatch(shader,/int candidate=0;candidate<uCount;candidate\\+\\+/);});
 
 
 test('GPU merge index factory instantiates the merge implementation',()=>{
