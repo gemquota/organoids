@@ -32,6 +32,13 @@ test('device profiler benchmarks the current resident force shader, including at
   assert.match(source, /The test includes cohesion, atom-category condensation and short-range exclusion/);
 });
 
+test('device profilers expose the resident runtime capacity ceiling', () => {
+  for (const path of ['../profiler.html', '../gpu-profiler.html']) {
+    const source = readFileSync(new URL(path, import.meta.url), 'utf8');
+    assert.match(source, /<option>6144<\\/option>/, path + ' must expose the 6144-particle runtime ceiling');
+  }
+});
+
 test('parameter information reports current configuration and never invents undocumented effects', () => {
   const source = readFileSync(new URL('../src/ui/simulation-slider-drawer.js', import.meta.url), 'utf8');
   assert.match(source, /CURRENT CONFIGURATION/);
