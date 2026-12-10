@@ -24,7 +24,7 @@ test('device profiler benchmarks the current resident force shader, including at
     'const interactionResponse=await verifyInteractionForces(world)',
     'atomic-condensation'
   ]) assert.ok(source.includes(token), 'profiler missing: ' + token);
-  assert.equal(source.match(/probe\.syncEntities\(entities,syncFrame\+\+,8\)/g)?.length, 4, 'every initial and retry readback must advance its frame token');
+  assert.equal(source.match(/probe\.syncEntities\(entities,syncFrame\+\+,8\)/g)?.length, 2, 'parity readback polling must advance its frame token');
   assert.doesNotMatch(source, /probe\.syncEntities\(entities,8,8\)/, 'constant frame tokens can throttle subsequent readbacks');
   const interaction=source.slice(source.indexOf('async function verifyInteractionForces'),source.indexOf('function summarize'));
   assert.equal(interaction.match(/probe\.syncEntities\(entities,syncFrame\+\+,1\)/g)?.length, 2, 'interaction probes must bypass the eight-frame interval between scenarios');
