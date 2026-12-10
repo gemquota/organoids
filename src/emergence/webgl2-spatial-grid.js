@@ -88,7 +88,7 @@ export class WebGL2MergeSpatialIndex{
  build(stateTexture,{stateWidth,count,worldWidth,worldHeight,cellSize}={}){
   const gl=this.gl;if(this.destroyed||gl.isContextLost?.()||!stateTexture||!Number.isInteger(count)||count<0||count>this.capacity||!Number.isFinite(worldWidth)||worldWidth<=0||!Number.isFinite(worldHeight)||worldHeight<=0||!Number.isFinite(cellSize)||cellSize<=0)return false;
   const gridWidth=Math.max(1,Math.ceil(worldWidth/cellSize)),gridHeight=Math.max(1,Math.ceil(worldHeight/cellSize));
-  if(gridWidth*gridHeight>=16777216)return false;
+  if(gridWidth>this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE)||gridHeight>this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE)||gridWidth*gridHeight>=16777216)return false;
   const prevFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),prevVp=gl.getParameter(gl.VIEWPORT),prevProgram=gl.getParameter(gl.CURRENT_PROGRAM),prevVao=gl.getParameter(gl.VERTEX_ARRAY_BINDING),prevActive=gl.getParameter(gl.ACTIVE_TEXTURE),prevBlend=gl.isEnabled(gl.BLEND),prevDepth=gl.isEnabled(gl.DEPTH_TEST),prevScissor=gl.isEnabled(gl.SCISSOR_TEST);
   gl.activeTexture(gl.TEXTURE0);const prevTexture=gl.getParameter(gl.TEXTURE_BINDING_2D);
   try{
