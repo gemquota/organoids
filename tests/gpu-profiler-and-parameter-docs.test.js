@@ -16,6 +16,8 @@ test('device profiler benchmarks the current resident force shader, including at
     'unmaskedRenderer',
     'gpuStageMs',
     'probeCapacity=32',
+    'let syncFrame=8',
+    'syncFrame++,8',
     'async function verifyInteractionForces(world)',
     'const interactionResponse=await verifyInteractionForces(world)',
     'atomic-condensation'
