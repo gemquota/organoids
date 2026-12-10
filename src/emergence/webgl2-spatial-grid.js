@@ -16,6 +16,25 @@ void main(){
  int y=clamp(int(floor(s.y/uCellSize)),0,uGridHeight-1);
  outKey=vec4(float(y*uGridWidth+x),float(i),0.,0.);
 }`;
+const RANGE_FRAGMENT = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uSorted;
+uniform int uCount;
+uniform int uGridWidth;
+out vec4 outRange;
+void main(){
+ int cell=int(gl_FragCoord.y)*uGridWidth+int(gl_FragCoord.x);
+ int lo=0,hi=uCount;
+ for(int search=0;search<13;search++){
+  if(lo<hi){int mid=(lo+hi)/2;float key=texelFetch(uSorted,ivec2(mid,0),0).r;if(key<float(cell))lo=mid+1;else hi=mid;}
+ }
+ int start=lo;lo=0;hi=uCount;
+ for(int search=0;search<13;search++){
+  if(lo<hi){int mid=(lo+hi)/2;float key=texelFetch(uSorted,ivec2(mid,0),0).r;if(key<=float(cell))lo=mid+1;else hi=mid;}
+ }
+ outRange=vec4(float(start),float(lo),0.,0.);
+}`;
 const SORT_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
@@ -44,7 +63,7 @@ void main(){
 function nextPowerOfTwo(n){let p=1;while(p<n)p*=2;return p}
 function compile(gl,type,source){const shader=gl.createShader(type);if(!shader)throw Error('Spatial sort shader allocation failed');try{gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader)||'Spatial sort shader compile failed');return shader}catch(e){gl.deleteShader(shader);throw e}}
 function makeProgram(gl,vs,fs){let v=null,f=null,p=null;try{v=compile(gl,gl.VERTEX_SHADER,vs);f=compile(gl,gl.FRAGMENT_SHADER,fs);p=gl.createProgram();if(!p)throw Error('Spatial sort program allocation failed');gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Spatial sort program link failed');return p}catch(e){if(p)gl.deleteProgram(p);throw e}finally{if(v)gl.deleteShader(v);if(f)gl.deleteShader(f)}}
-function makeTarget(gl,width){const texture=gl.createTexture();if(!texture)throw Error('Spatial sort texture allocation failed');gl.bindTexture(gl.TEXTURE_2D,texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,width,1,0,gl.RGBA,gl.FLOAT,null);const framebuffer=gl.createFramebuffer();if(!framebuffer){gl.deleteTexture(texture);throw Error('Spatial sort framebuffer allocation failed')}gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0]);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){gl.deleteFramebuffer(framebuffer);gl.deleteTexture(texture);throw Error('Spatial sort framebuffer incomplete')}return{texture,framebuffer}}
+function makeTarget(gl,width,height=1){const texture=gl.createTexture();if(!texture)throw Error('Spatial sort texture allocation failed');gl.bindTexture(gl.TEXTURE_2D,texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,width,height,0,gl.RGBA,gl.FLOAT,null);const framebuffer=gl.createFramebuffer();if(!framebuffer){gl.deleteTexture(texture);throw Error('Spatial sort framebuffer allocation failed')}gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0]);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){gl.deleteFramebuffer(framebuffer);gl.deleteTexture(texture);throw Error('Spatial sort framebuffer incomplete')}return{texture,framebuffer}}
 const FULLSCREEN=`#version 300 es
 precision highp float;
 void main(){vec2 p=gl_VertexID==0?vec2(-1.,-1.):(gl_VertexID==1?vec2(3.,-1.):vec2(-1.,3.));gl_Position=vec4(p,0.,1.);}`;
@@ -57,12 +76,12 @@ export class WebGL2MergeSpatialIndex{
   try{return new WebGL2MergeSpatialIndex(gl,capacity,sortCapacity)}catch(error){console.warn('[Organoids] GPU spatial index unavailable',error);return null}
  }
  constructor(gl,capacity,sortCapacity){
-  this.gl=gl;this.capacity=capacity;this.sortCapacity=sortCapacity;this.destroyed=false;this.keyDispatches=0;this.sortDispatches=0;this.builds=0;this.read=null;this.write=null;this.vao=null;this.keyProgram=null;this.sortProgram=null;
+  this.gl=gl;this.capacity=capacity;this.sortCapacity=sortCapacity;this.destroyed=false;this.keyDispatches=0;this.sortDispatches=0;this.builds=0;this.read=null;this.write=null;this.vao=null;this.keyProgram=null;this.sortProgram=null;this.rangeProgram=null;this.rangeTarget=null;this.rangeWidth=0;this.rangeHeight=0;this.rangeDispatches=0;
   try{
-   this.read=makeTarget(gl,sortCapacity);this.write=makeTarget(gl,sortCapacity);this.vao=gl.createVertexArray();if(!this.vao)throw Error('Spatial sort VAO allocation failed');
-   this.keyProgram=makeProgram(gl,FULLSCREEN,KEY_FRAGMENT);this.sortProgram=makeProgram(gl,FULLSCREEN,SORT_FRAGMENT);
+   this.read=makeTarget(gl,sortCapacity);this.write=makeTarget(gl,sortCapacity);this.rangeTarget=makeTarget(gl,1,1);this.vao=gl.createVertexArray();if(!this.vao)throw Error('Spatial sort VAO allocation failed');
+   this.keyProgram=makeProgram(gl,FULLSCREEN,KEY_FRAGMENT);this.sortProgram=makeProgram(gl,FULLSCREEN,SORT_FRAGMENT);this.rangeProgram=makeProgram(gl,FULLSCREEN,RANGE_FRAGMENT);
    this.keyLoc=Object.fromEntries(['uState','uStateWidth','uCount','uCellSize','uGridWidth','uGridHeight'].map(n=>[n,gl.getUniformLocation(this.keyProgram,n)]));
-   this.sortLoc=Object.fromEntries(['uSource','uWidth'].map(n=>[n,gl.getUniformLocation(this.sortProgram,n)]));
+   this.sortLoc=Object.fromEntries(['uSource','uWidth'].map(n=>[n,gl.getUniformLocation(this.sortProgram,n)]));this.rangeLoc=Object.fromEntries(['uSorted','uCount','uGridWidth'].map(n=>[n,gl.getUniformLocation(this.rangeProgram,n)]));
   }catch(e){this.destroy();throw e}
   finally{if(!gl.isContextLost?.()){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null)}}
  }
@@ -77,14 +96,24 @@ export class WebGL2MergeSpatialIndex{
    gl.useProgram(this.keyProgram);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,stateTexture);gl.uniform1i(this.keyLoc.uState,0);gl.uniform1i(this.keyLoc.uStateWidth,stateWidth);gl.uniform1i(this.keyLoc.uCount,count);gl.uniform1f(this.keyLoc.uCellSize,cellSize);gl.uniform1i(this.keyLoc.uGridWidth,gridWidth);gl.uniform1i(this.keyLoc.uGridHeight,gridHeight);gl.bindFramebuffer(gl.FRAMEBUFFER,this.write.framebuffer);gl.drawArrays(gl.TRIANGLES,0,3);this.keyDispatches++;
    [this.read,this.write]=[this.write,this.read];
    for(let width=1;width<this.sortCapacity;width*=2){gl.useProgram(this.sortProgram);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.read.texture);gl.uniform1i(this.sortLoc.uSource,0);gl.uniform1i(this.sortLoc.uWidth,width);gl.bindFramebuffer(gl.FRAMEBUFFER,this.write.framebuffer);gl.drawArrays(gl.TRIANGLES,0,3);[this.read,this.write]=[this.write,this.read];this.sortDispatches++}
+   if(this.rangeWidth!==gridWidth||this.rangeHeight!==gridHeight){
+    gl.bindTexture(gl.TEXTURE_2D,this.rangeTarget.texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,gridWidth,gridHeight,0,gl.RGBA,gl.FLOAT,null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,this.rangeTarget.framebuffer);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.rangeTarget.texture,0);
+    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Spatial cell-range framebuffer incomplete');
+    this.rangeWidth=gridWidth;this.rangeHeight=gridHeight;
+   }
+   gl.viewport(0,0,gridWidth,gridHeight);gl.useProgram(this.rangeProgram);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.read.texture);
+   gl.uniform1i(this.rangeLoc.uSorted,0);gl.uniform1i(this.rangeLoc.uCount,count);gl.uniform1i(this.rangeLoc.uGridWidth,gridWidth);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,this.rangeTarget.framebuffer);gl.drawArrays(gl.TRIANGLES,0,3);this.rangeDispatches++;
    this.builds++;this.lastGrid={gridWidth,gridHeight,cellSize,count};return true;
   }finally{
    gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,prevTexture);if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);if(prevScissor)gl.enable(gl.SCISSOR_TEST);else gl.disable(gl.SCISSOR_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive);
   }
  }
  getSortedTexture(){return this.destroyed?null:this.read?.texture||null}
- getDiagnostics(){return Object.freeze({backend:'webgl2-merge-grid-index',capacity:this.capacity,sortCapacity:this.sortCapacity,sortPassesPerBuild:Math.log2(this.sortCapacity),keyDispatches:this.keyDispatches,sortDispatches:this.sortDispatches,builds:this.builds,lastGrid:this.lastGrid?Object.freeze({...this.lastGrid}):null,sortedTextureAvailable:!!this.getSortedTexture(),destroyed:this.destroyed})}
- destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){for(const target of [this.read,this.write])if(target){gl.deleteFramebuffer(target.framebuffer);gl.deleteTexture(target.texture)}for(const p of [this.keyProgram,this.sortProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}this.read=this.write=this.keyProgram=this.sortProgram=this.vao=null}
+ getCellRangesTexture(){return this.destroyed?null:this.rangeTarget?.texture||null}
+ getDiagnostics(){return Object.freeze({backend:'webgl2-merge-grid-index',capacity:this.capacity,sortCapacity:this.sortCapacity,sortPassesPerBuild:Math.log2(this.sortCapacity),keyDispatches:this.keyDispatches,sortDispatches:this.sortDispatches,rangeDispatches:this.rangeDispatches,builds:this.builds,lastGrid:this.lastGrid?Object.freeze({...this.lastGrid}):null,sortedTextureAvailable:!!this.getSortedTexture(),destroyed:this.destroyed})}
+ destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){for(const target of [this.read,this.write,this.rangeTarget])if(target){gl.deleteFramebuffer(target.framebuffer);gl.deleteTexture(target.texture)}for(const p of [this.keyProgram,this.sortProgram,this.rangeProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}this.read=this.write=this.rangeTarget=this.keyProgram=this.sortProgram=this.rangeProgram=this.vao=null}
 }
 export {KEY_FRAGMENT,SORT_FRAGMENT,nextPowerOfTwo};
 
@@ -100,6 +129,7 @@ export function buildGridPhysicsShader(source){
  float l=length(dp);`;
  if(!source.includes(uniforms)||!source.includes(loopStart)||!source.includes(loopEnd))throw Error('Base resident physics shader no longer matches grid migration anchors');
  const gridUniforms=`uniform sampler2D uSorted;
+uniform sampler2D uCellRanges;
 uniform int uSortCapacity;
 uniform int uGridWidth;
 uniform int uGridHeight;
@@ -110,17 +140,16 @@ uniform float uCellSize;`;
   int cy=baseY+oy;if(cy<0||cy>=uGridHeight)continue;
   for(int ox=-1;ox<=1;ox++){
    int cx=baseX+ox;if(cx<0||cx>=uGridWidth)continue;
-   int cellKey=cy*uGridWidth+cx,lo=0,hi=uSortCapacity;
-   for(int search=0;search<13;search++){if(lo<hi){int mid=(lo+hi)/2;float key=texelFetch(uSorted,ivec2(mid,0),0).r;if(key<float(cellKey))lo=mid+1;else hi=mid;}}
-   for(int candidate=0;candidate<uCount;candidate++){
-    int slot=lo+candidate;if(slot>=uSortCapacity)break;
-    vec4 entry=texelFetch(uSorted,ivec2(slot,0),0);if(entry.r!=float(cellKey))break;
-    int j=int(entry.g);if(j==i)continue;
+   vec2 cellRange=texelFetch(uCellRanges,ivec2(cx,cy),0).rg;
+   int first=int(cellRange.x),last=int(cellRange.y);
+   for(int slot=first;slot<last;slot++){
+    if(slot>=uSortCapacity)break;
+    int j=int(texelFetch(uSorted,ivec2(slot,0),0).g);if(j==i)continue;
     ivec2 q=ivec2(j%uWidth,j/uWidth);
     vec4 o=texelFetch(uState,q,0),om=texelFetch(uMeta,q,0);
     vec2 delta=o.xy-pos;`;
- return source.replace(uniforms,gridUniforms).replace(loopStart,gridLoop).replace(loopEnd,`  }
- }
+ return source.replace(uniforms,gridUniforms).replace(loopStart,gridLoop).replace(loopEnd,`   }
+  }
  }
  float l=length(dp);`);
 }
