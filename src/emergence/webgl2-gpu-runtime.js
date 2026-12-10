@@ -163,7 +163,7 @@ function maskTexture(gl,w,h){
 function uniforms(gl,p,names){return Object.fromEntries(names.map(n=>[n,gl.getUniformLocation(p,n)]))}
 const PHYSICS_UNIFORMS=['uState','uMeta','uPairs','uWidth','uCount','uDt','uElectroRadius','uNuclearRadius','uStrength','uSoftening','uMaxAcceleration','uNuclearStrength','uNuclearRange','uNuclearMaxForce','uCohesionRadius','uCohesionStrength','uAtomicRadius','uAtomicStrength','uExclusionRadius','uExclusionStrength','uCollisionRadius','uRestitution','uMaxCorrection','uWorldSize','uBoundaryBounce','uVelocityDamping'];
 const BROAD_UNIFORMS=['uState','uMeta','uWidth','uCount','uElectroRadius','uNuclearRadius','uCollisionRadius','uCohesionRadius','uAtomicRadius','uExclusionRadius'];
-const GRID_PHYSICS_UNIFORMS=PHYSICS_UNIFORMS.filter(n=>n!=='uPairs').concat(['uSorted','uSortCapacity','uGridWidth','uGridHeight','uCellSize']);
+const GRID_PHYSICS_UNIFORMS=PHYSICS_UNIFORMS.filter(n=>n!=='uPairs').concat(['uSorted','uCellRanges','uSortCapacity','uGridWidth','uGridHeight','uCellSize']);
 
 export class WebGL2ResidentRuntime{
  static create(gl,options={}){
@@ -255,7 +255,7 @@ export class WebGL2ResidentRuntime{
  step(options={}){
   if(this.destroyed||!this.count||this.gl.isContextLost?.())return false;
   const gl=this.gl,w=this.width,n=this.count;this._pollTimers();this.lastThermalDispatch=false;const prevFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),prevVp=gl.getParameter(gl.VIEWPORT),prevProgram=gl.getParameter(gl.CURRENT_PROGRAM),prevVao=gl.getParameter(gl.VERTEX_ARRAY_BINDING),prevActive=gl.getParameter(gl.ACTIVE_TEXTURE),prevBlend=gl.isEnabled(gl.BLEND),prevDepth=gl.isEnabled(gl.DEPTH_TEST),prevScissor=gl.isEnabled(gl.SCISSOR_TEST);
-  const bindings=[];for(let i=0;i<3;i++){gl.activeTexture(gl.TEXTURE0+i);bindings.push(gl.getParameter(gl.TEXTURE_BINDING_2D))}
+  const bindings=[];for(let i=0;i<4;i++){gl.activeTexture(gl.TEXTURE0+i);bindings.push(gl.getParameter(gl.TEXTURE_BINDING_2D))}
   const bind=(p,loc,items)=>{gl.useProgram(p);for(const [unit,t,name]of items){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(loc[name],unit)}};
   const f=(loc,name,value)=>gl.uniform1f(loc[name],Number.isFinite(Number(value))?Number(value):0);
   const i=(loc,name,value)=>gl.uniform1i(loc[name],value);
@@ -280,7 +280,7 @@ export class WebGL2ResidentRuntime{
       }
      }
     }
-    bind(this.physicsProgram,this.physicsLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta'],[2,this.spatialIndex.getSortedTexture(),'uSorted']]);
+    bind(this.physicsProgram,this.physicsLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta'],[2,this.spatialIndex.getSortedTexture(),'uSorted'],[3,this.spatialIndex.getCellRangesTexture(),'uCellRanges']]);
     i(this.physicsLoc,'uSortCapacity',this.spatialIndex.sortCapacity);i(this.physicsLoc,'uGridWidth',gridInfo.gridWidth);i(this.physicsLoc,'uGridHeight',gridInfo.gridHeight);f(this.physicsLoc,'uCellSize',cellSize);
    }else{
     bind(this.broadProgram,this.broadLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta']]);i(this.broadLoc,'uWidth',w);i(this.broadLoc,'uCount',n);
@@ -293,7 +293,7 @@ export class WebGL2ResidentRuntime{
    this.state.bindWrite();gl.viewport(0,0,w,1);const physicsTimer=this._beginTimer('physics');gl.drawArrays(gl.TRIANGLES,0,3);this._endTimer(physicsTimer);this._recordCpuSubmission('physicsDispatch',physicsStarted);gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);if(!this.state.swap())return false;this.steps++;return true;
   }finally{
    if(this.timerActive)this._endTimer(this.timerActive.query);
-   gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);for(let unit=0;unit<3;unit++){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,bindings[unit])}
+   gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);for(let unit=0;unit<4;unit++){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,bindings[unit])}
    if(prevBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);if(prevDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);if(prevScissor)gl.enable(gl.SCISSOR_TEST);else gl.disable(gl.SCISSOR_TEST);gl.bindVertexArray(prevVao);gl.useProgram(prevProgram);gl.activeTexture(prevActive);
   }
  }
