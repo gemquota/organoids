@@ -40,8 +40,8 @@ async function verifyParity(world,options){
   if(!probe.readback)return{status:'skipped',reason:'PBO/fence readback unavailable'};
   if(!probe.upload(data.state,data.meta,count,entities))return{status:'failed',reason:'GPU state upload failed'};
   if(!probe.step(options))return{status:'failed',reason:'GPU parity dispatch failed'};
-  probe.syncEntities(entities,8,8);
-  for(let i=0;i<120&&probe.pendingEntities;i++){await new Promise(resolve=>requestAnimationFrame(resolve));probe.syncEntities(entities,8,8)}
+  let syncFrame=8;probe.syncEntities(entities,syncFrame++,8);
+  for(let i=0;i<120&&probe.pendingEntities;i++){await new Promise(resolve=>requestAnimationFrame(resolve));probe.syncEntities(entities,syncFrame++,8)}
   if(probe.readback.getDiagnostics().completedCount===0)return{status:'unavailable',reason:'Asynchronous GPU readback did not complete'};
   const actual=new Float32Array(count*4);for(let i=0;i<count;i++){const p=entities[i].properties,k=i*4;actual[k]=p.x;actual[k+1]=p.y;actual[k+2]=p.vx;actual[k+3]=p.vy}
   let maxAbsoluteError=0,totalAbsoluteError=0;for(let i=0;i<actual.length;i++){const error=Math.abs(actual[i]-expected[i]);maxAbsoluteError=Math.max(maxAbsoluteError,error);totalAbsoluteError+=error}
@@ -65,7 +65,7 @@ async function verifyInteractionForces(world){
    const options={dt:1,worldWidth:world,worldHeight:world,electrostaticRadius:0,nuclearRadius:0,strength:0,softening:1,maxAcceleration:1,nuclearStrength:0,nuclearRange:0,nuclearMaxForce:0,cohesionRadius:0,cohesionStrength:0,atomicCondensationRadius:0,atomicCondensationStrength:0,exclusionRadius:0,exclusionStrength:0,collisionRadius:0,restitution:0,maxCorrection:0,boundaryBounce:0,velocityDamping:1,...scenario.options};
    if(!probe.upload(state,meta,count,entities)||!probe.step(options)){results.push({name:scenario.name,status:'dispatch-failed'});continue}
    probe.syncEntities(entities,syncFrame++,8);
-   for(let i=0;i<120&&probe.pendingEntities;i++){await new Promise(resolve=>requestAnimationFrame(resolve));probe.syncEntities(entities,8,8)}
+   for(let i=0;i<120&&probe.pendingEntities;i++){await new Promise(resolve=>requestAnimationFrame(resolve));probe.syncEntities(entities,syncFrame++,8)}
    const left=entities[0].properties.vx,right=entities[1].properties.vx;
    const passed=Number.isFinite(left)&&Number.isFinite(right)&&left*scenario.direction>0&&right*scenario.direction<0;
    results.push({name:scenario.name,status:passed?'pass':'mismatch',leftVx:+left.toFixed(6),rightVx:+right.toFixed(6)});
