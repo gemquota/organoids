@@ -98,3 +98,20 @@ test('GPU profiler runs the three Adreno capacity benchmarks and exposes combine
   assert.match(source, /results:batchReports/);
   assert.match(source, /$('count')\.value=originalCount/);
 });
+
+
+test('GPU spatial index builds compact per-cell ranges for resident physics', () => {
+  const grid = readFileSync(new URL('../src/emergence/webgl2-spatial-grid.js', import.meta.url), 'utf8');
+  const runtime = readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js', import.meta.url), 'utf8');
+  assert.match(grid, /const RANGE_FRAGMENT =/);
+  assert.match(grid, /outRange=vec4\(float\(start\),float\(lo\)/);
+  assert.match(grid, /rangeDispatches\+\+/);
+  assert.match(grid, /getCellRangesTexture\(\)/);
+  assert.match(grid, /int first=int\(cellRange\.x\),last=int\(cellRange\.y\)/);
+  assert.match(grid, /for\(int slot=first;slot<last;slot\+\+\)/);
+  const physics = grid.slice(grid.indexOf('export function buildGridPhysicsShader'));
+  assert.doesNotMatch(physics, /for\(int search=0;search<13;search\+\+\)/);
+  assert.match(runtime, /\[3,this\.spatialIndex\.getCellRangesTexture\(\),'uCellRanges'\]/);
+  assert.match(runtime, /concat\(\['uSorted','uCellRanges'/);
+  assert.match(runtime, /for\(let unit=0;unit<4;unit\+\+\)/);
+});
