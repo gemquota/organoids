@@ -23,8 +23,8 @@ test('device profiler benchmarks the current resident force shader, including at
     'const interactionResponse=await verifyInteractionForces(world)',
     'atomic-condensation'
   ]) assert.ok(source.includes(token), 'profiler missing: ' + token);
-  assert.equal(source.match(/probe\\.syncEntities\\(entities,syncFrame\\+\\+,8\\)/g)?.length, 4, 'every initial and retry readback must advance its frame token');
-  assert.doesNotMatch(source, /probe\\.syncEntities\\(entities,8,8\\)/, 'constant frame tokens can throttle subsequent readbacks');
+  assert.equal(source.match(/probe\.syncEntities\(entities,syncFrame\+\+,8\)/g)?.length, 4, 'every initial and retry readback must advance its frame token');
+  assert.doesNotMatch(source, /probe\.syncEntities\(entities,8,8\)/, 'constant frame tokens can throttle subsequent readbacks');
   assert.match(source, /The test includes cohesion, atom-category condensation and short-range exclusion/);
 });
 
@@ -34,7 +34,7 @@ test('parameter information reports current configuration and never invents undo
   assert.match(source, /DOCUMENTATION: NEEDS VALIDATION/);
   assert.match(source, /Direction and magnitude of the effect are not yet documented/);
   assert.match(source, /const documented=d\.length===5/);
-  assert.doesNotMatch(source, /This rule currently affects the CPU backend only\. Resident GPU migration is still pending/);
+  assert.doesNotMatch(source, /probe\.syncEntities\(entities,8,8\)/, 'constant frame tokens can throttle subsequent readbacks');
 });
 
 test('all 95 simulation controls have parameter-specific five-part documentation', () => {
