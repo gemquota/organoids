@@ -13,7 +13,7 @@
 <p>Runs the actual resident runtime shaders on this device, including cohesion, atom condensation and short-range exclusion. It records shader initialization, CPU frame cost, asynchronous GPU timer-query timings, renderer information and WebGL errors. Start at 1,024, then 2,048 and 4,096. The preferred broadphase is the GPU spatial grid. If it cannot initialize, the runtime falls back to an O(N²) pair mask, which becomes expensive quickly.</p>
 <section class="panel">
  <div class="row">
-  <label>Particle count<select id="count"><option>256</option><option>512</option><option>1024</option><option>2048</option><option>4096</option><option>5600</option></select></label>
+  <label>Particle count<select id="count"><option>256</option><option>512</option><option>1024</option><option>2048</option><option>4096</option><option>5600</option><option>6144</option></select></label>
   <label>Measured frames<select id="frames"><option>120</option><option selected>240</option><option>480</option></select></label>
   <label>World size<input id="world" type="number" value="1000" min="100" max="100000"></label>
  </div>
