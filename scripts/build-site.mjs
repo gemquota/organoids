@@ -18,13 +18,12 @@ for(const [source,destination] of files){
   if(!info?.isFile())throw new Error('Required site entrypoint is missing: '+source);
   await cp(from,to);
 }
-for(const directory of ['src','assets/atlas']){
+for(const directory of ['src']){
   const from=resolve(root,directory);
   const info=await stat(from).catch(()=>null);
   if(!info?.isDirectory())throw new Error('Required site directory is missing: '+directory);
   await cp(from,resolve(out,directory),{recursive:true});
 }
-await mkdir(resolve(out,'assets'),{recursive:true});
 await cp(resolve(root,'assets/atlas'),resolve(out,'assets/atlas'),{recursive:true});
 await import('node:fs/promises').then(({writeFile})=>writeFile(resolve(out,'.nojekyll'),''));
 console.log('Built static Organoids site in dist/');
