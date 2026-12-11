@@ -98,7 +98,9 @@ test('GPU profiler runs the six-size Adreno population scaling batch and exposes
   assert.match(source, /<textarea id="report" readonly/);
   assert.match(source, /navigator\.clipboard\.writeText\(value\)/);
   assert.match(source, /results:batchReports/);
-  assert.match(source, /completed:batchReports\.length,stopped:stopRequested,failed/);\n  assert.match(source, /observedFps:/);\n  assert.match(source, /measuredFrames:Number\(\$\('frames'\)\.value\)/);
+  assert.match(source, /completed:batchReports\.length,stopped:stopRequested,failed/);
+  assert.match(source, /observedFps:/);
+  assert.match(source, /measuredFrames:Number\(\$\('frames'\)\.value\)/);
   assert.match(source, /\$\('count'\)\.value=originalCount/);
 });
 
