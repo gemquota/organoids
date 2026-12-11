@@ -531,7 +531,7 @@ test('bitonic GPU sort is selectable and reports its full sorting-network pass c
  assert.match(grid,/idx\^uStride/);
  assert.match(grid,/sequence=2;sequence<=this\.sortCapacity;sequence\*=2/);
  assert.match(grid,/stride=sequence>>1;stride>0;stride>>=1/);
- assert.match(grid,/sortMode:'webgl2-'/);
+ assert.match(grid,/backend:'webgl2-'\+this\.sortMode\+'-grid-index'/);
  assert.match(grid,/sortMode==='merge'\?Math\.log2/);
  assert.match(runtime,/spatialSortMode\|\|'merge'/);
 });
