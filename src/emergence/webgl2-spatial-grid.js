@@ -134,7 +134,7 @@ export {KEY_FRAGMENT,SORT_FRAGMENT,BITONIC_FRAGMENT,nextPowerOfTwo};
 
 export function buildGridPhysicsShader(source){
  const uniforms=`uniform sampler2D uPairs;`;
- const loopStart=` for(int j=0;j<6144;j++){
+ const loopStart=` for(int j=0;j<8192;j++){
   if(j>=uCount)break;
   if(j==i||texelFetch(uPairs,ivec2(max(j,i),min(j,i)),0).r<.5)continue;
   ivec2 q=ivec2(j%uWidth,j/uWidth);
