@@ -191,14 +191,39 @@ export const methods = {
     for(const rna of rnas){const protein=this.translateRNA(rna.id,options);if(protein)proteins.push(protein)}
     return proteins;
   },
-  assembleWater(options={}) {
-    const atoms=[...this.store.entities.values()].filter(e=>e.type==='atom'&&e.state==='active'&&!e.parent),oxygen=atoms.filter(e=>e.properties.atomicNumber===8),hydrogen=atoms.filter(e=>e.properties.atomicNumber===1);
-    const radius=Math.max(.01,finite(options.radius,18));let formed=0;
-    for(const o of oxygen){if(o.parent)continue;const hs=hydrogen.filter(h=>!h.parent&&Math.hypot(h.properties.x-o.properties.x,h.properties.y-o.properties.y)<=radius).sort((a,b)=>Math.hypot(a.properties.x-o.properties.x,a.properties.y-o.properties.y)-Math.hypot(b.properties.x-o.properties.x,b.properties.y-o.properties.y)).slice(0,2);if(hs.length<2)continue;
-      const x=(o.properties.x+hs[0].properties.x+hs[1].properties.x)/3,y=(o.properties.y+hs[0].properties.y+hs[1].properties.y)/3,mass=o.properties.mass+hs.reduce((s,e)=>s+e.properties.mass,0),actions=[{op:'create',type:'water',properties:{x,y,mass,formula:'H2O',bondAngle:104.5,polar:true,dipole:1.85,hydrogenBondSites:2,catalogueId:'water',name:'Water',categoryId:'chemistry',catalogueColor:'#f0a66e'},energy:0,as:'water'},{op:'compose',parent:{ref:'water'},child:o.id},...hs.map(h=>({op:'compose',parent:{ref:'water'},child:h.id}))];
-      for(const e of [o,...hs])if(e.energy>0)actions.push({op:'transfer',from:e.id,to:{ref:'water'},amount:e.energy});
-      const result=this.store.transact(actions,{energy:this.energy,fields:this.energy.fields});if(!result.ok)throw result.error;
-      this._record('water-formation',{parents:[o.id,...hs.map(h=>h.id)],children:[result.refs.water],formula:'H2O'});formed++;
+  assembleWater() {
+    // Proximity alone is not chemistry. Promote only a bonded H-O-H component.
+    const atoms=[...this.store.entities.values()].filter(e=>e.type==='atom'&&e.state==='active'&&!e.parent);
+    const byId=new Map(atoms.map(e=>[e.id,e])),adjacency=new Map(atoms.map(e=>[e.id,[]]));
+    for(const link of this.store.activeLinks) {
+      if(link.type!=='bond'||!byId.has(link.a)||!byId.has(link.b))continue;
+      adjacency.get(link.a).push({id:link.b,link});
+      adjacency.get(link.b).push({id:link.a,link});
+    }
+    const visited=new Set();let formed=0;
+    for(const atom of atoms) {
+      if(visited.has(atom.id)||!adjacency.get(atom.id).length)continue;
+      const ids=[],stack=[atom.id];visited.add(atom.id);
+      while(stack.length) {
+        const id=stack.pop();ids.push(id);
+        for(const edge of adjacency.get(id))if(!visited.has(edge.id)){visited.add(edge.id);stack.push(edge.id)}
+      }
+      if(ids.length!==3)continue;
+      const members=ids.map(id=>byId.get(id)),oxygen=members.filter(e=>finite(e.properties.atomicNumber)===8),hydrogens=members.filter(e=>finite(e.properties.atomicNumber)===1);
+      if(oxygen.length!==1||hydrogens.length!==2)continue;
+      const o=oxygen[0],hs=hydrogens;
+      if(adjacency.get(o.id).length!==2||hs.some(h=>adjacency.get(h.id).length!==1))continue;
+      const waterLinks=adjacency.get(o.id).filter(edge=>hs.some(h=>h.id===edge.id));
+      if(waterLinks.length!==2||waterLinks.some(edge=>edge.link.properties?.kind&&!['covalent','polar-covalent'].includes(edge.link.properties.kind)))continue;
+      const mass=members.reduce((sum,e)=>sum+Math.max(0,finite(e.properties.mass)),0);
+      const x=members.reduce((sum,e)=>sum+finite(e.properties.x)*Math.max(0,finite(e.properties.mass)),0)/Math.max(.001,mass);
+      const y=members.reduce((sum,e)=>sum+finite(e.properties.y)*Math.max(0,finite(e.properties.mass)),0)/Math.max(.001,mass);
+      const actions=[{op:'create',type:'water',properties:{x,y,mass,formula:'H2O',bondAngle:104.5,polar:true,dipole:1.85,hydrogenBondSites:2,bondCount:2,reaction:'covalent-association',formedAt:this.runtime.scheduler.time,catalogueId:'water',name:'Water',categoryId:'chemistry',catalogueColor:'#75bde0'},energy:0,as:'water'},...ids.map(id=>({op:'compose',parent:{ref:'water'},child:id}))];
+      for(const e of members)if(e.energy>0)actions.push({op:'transfer',from:e.id,to:{ref:'water'},amount:e.energy});
+      const result=this.store.transact(actions,{energy:this.energy,fields:this.energy.fields});
+      if(!result.ok)continue;
+      this._record('water-formation',{parents:ids,children:[result.refs.water],formula:'H2O',reaction:'covalent-association',bonds:waterLinks.map(edge=>edge.link.id)});
+      formed++;
     }
     return formed;
   },
@@ -534,11 +559,13 @@ export const methods = {
     const lipids=this.assembleAmphiphiles({radius:finite(options.amphiphileRadius,finite(options.radius,20))});
     const organic=this.assembleOrganicMolecules({radius:finite(options.organicRadius,finite(options.radius,20))});
     const phosphodiesterBonds=this.formPhosphodiesterBonds({radius:finite(options.phosphodiesterRadius,16),rate:finite(options.phosphodiesterRate,.25),dt:finite(options.dt,1),energyCost:finite(options.phosphodiesterEnergyCost,.0001)});
-    const water=this.assembleWater({radius:finite(options.waterRadius,finite(options.radius,18))});
+
     const bondDissociations=this.breakChemicalBonds({rate:finite(options.bondBreakRate,.002),dt:finite(options.dt,1),activationEnergy:finite(options.bondBreakActivationEnergy,.004),bondEnergy:finite(options.bondEnergy,.001)});
     const monomerBonds=this.formChemicalBonds({types:['monomer'],radius:finite(options.bondRadius,13),candidatePairs:options.candidatePairs,candidateEntities:options.candidateEntities,rate:finite(options.bondRate,.22),dt:finite(options.dt,1),energyCost:finite(options.bondEnergyCost,.0001),activationEnergy:finite(options.activationEnergy,.002),bondEnergy:finite(options.bondEnergy,.001)});
     const polymers=this.polymerize({monomerTypes:['monomer'],minLength:3,energyCost:finite(options.polymerEnergyCost,.002)});
     const bonds=this.formChemicalBonds({types:['atom'],radius:finite(options.bondRadius,13),candidatePairs:options.candidatePairs,candidateEntities:options.candidateEntities,rate:finite(options.bondRate,.22),dt:finite(options.dt,1),energyCost:finite(options.bondEnergyCost,.0001),activationEnergy:finite(options.activationEnergy,.002)});
+    // H2O is created only after two real O-H bonds exist.
+    const water=this.assembleWater();
     const molecules=this.formMolecules({types:['atom'],minSize:2});
     const proteins=this.translateAllRNA(options),networks=this.assembleAutocatalyticNetworks(options),complexes=this.assembleMacromolecularComplexes(options);
     return{elements,bonds,bondDissociations,monomerBonds,molecules,water,organic,lipids,monomers,ribose,phosphates,nucleotidePrecursors,nucleotides,phosphodiesterBonds,polymers,proteins:proteins.length,networks,complexes};
