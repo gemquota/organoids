@@ -18,11 +18,11 @@
   <label>Measured frames<select id="frames"><option>120</option><option selected>240</option><option>480</option></select></label>
   <label>World size<input id="world" type="number" value="1000" min="100" max="100000"></label>
  </div>
- <div class="row" style="margin-top:12px"><button id="run">Run selected size</button><button id="batch">Compare merge + bitonic · 6 runs</button><button id="stop" disabled>Stop</button><button id="copy" disabled>Copy all results</button><button id="export" disabled>Export JSON</button></div>
+ <div class="row" style="margin-top:12px"><button id="run">Run selected size</button><button id="batch">Population scaling · 6 runs</button><button id="stop" disabled>Stop</button><button id="copy" disabled>Copy all results</button><button id="export" disabled>Export JSON</button></div>
  <p id="status" class="muted">Waiting. Use Chrome on the target Android device for Adreno measurements.</p>
  <canvas id="view" width="900" height="180"></canvas>
 </section>
-<section class="panel"><strong>Combined device benchmark results</strong><textarea id="report" readonly spellcheck="false">No benchmark has run.</textarea><p class="muted">The comparison runs merge sort and bitonic sort at 1,024, 2,048 and 4,096 particles. Each pair uses the same frame count, world size and deterministic seed. Bitonic is experimental and may be slower on some drivers.</p></section>
+<section class="panel"><strong>Combined device benchmark results</strong><textarea id="report" readonly spellcheck="false">No benchmark has run.</textarea><p class="muted">Scaling batch: merge sort at 2,048, 4,096, 5,600, 6,144, 6,790 and 8,192 particles. Every run uses the same deterministic seed, world size, warm-up and measured-frame count. This isolates population scaling on the same device; it is not a full Organoids biology benchmark.</p></section>
 <script type="module">
 import {WebGL2ResidentRuntime} from './src/emergence/webgl2-gpu-runtime.js';
 import {stepResidentReference} from './src/emergence/webgl2-gpu-reference.js';
@@ -85,35 +85,32 @@ finally{cancelAnimationFrame(raf);runtime?.destroy();runtime=null;running=false;
 async function runBatch(){
  if(running)return;
  batchReports=[];batchActive=true;stopRequested=false;$('batch').disabled=true;$('run').disabled=true;$('sortMode').disabled=true;$('copy').disabled=true;$('export').disabled=true;
- const sizes=[1024,2048,4096],modes=['merge','bitonic'];
- report.value=JSON.stringify({batch:{sizes,sortModes:modes,status:'starting'},results:[]},null,2);
+ const sizes=[2048,4096,5600,6144,6790,8192],sortModes=['merge'];
+ report.value=JSON.stringify({batch:{sizes,sortModes,status:'starting',controlledVariables:{worldSize:Number($('world').value)||1000,measuredFrames:Number($('frames').value),warmupFrames:30,seed:'xorshift32-0x6d2b79f5'}},results:[]},null,2);
  const originalCount=$('count').value,originalSortMode=$('sortMode').value;
  let failed=false;
  try{
-  for(const sortMode of modes){
-   $('sortMode').value=sortMode;
-   for(const count of sizes){
-    if(stopRequested||failed)break;
-    $('count').value=String(count);
-    status.textContent='Batch benchmark: '+sortMode+' sort · '+count.toLocaleString()+' particles…';
-    await runSingle();
-    if(lastReport)batchReports.push(lastReport);
-    report.value=JSON.stringify({batch:{sizes,sortModes:modes,completed:batchReports.length,stopped:stopRequested},results:batchReports},null,2);
-    $('copy').disabled=batchReports.length===0;$('export').disabled=batchReports.length===0;
-    if(lastReport?.error||lastReport?.result?.failures?.length)failed=true;
-   }
+  $('sortMode').value='merge';
+  for(const count of sizes){
    if(stopRequested||failed)break;
+   $('count').value=String(count);
+   status.textContent='Population scaling: merge sort · '+count.toLocaleString()+' particles…';
+   await runSingle();
+   if(lastReport)batchReports.push(lastReport);
+   report.value=JSON.stringify({batch:{sizes,sortModes,completed:batchReports.length,stopped:stopRequested,failed,controlledVariables:{worldSize:Number($('world').value)||1000,measuredFrames:Number($('frames').value),warmupFrames:30,seed:'xorshift32-0x6d2b79f5'}},results:batchReports},null,2);
+   $('copy').disabled=batchReports.length===0;$('export').disabled=batchReports.length===0;
+   if(lastReport?.error||lastReport?.result?.failures?.length)failed=true;
   }
  }finally{
   $('count').value=originalCount;$('sortMode').value=originalSortMode;batchActive=false;$('sortMode').disabled=false;$('run').disabled=false;$('batch').disabled=false;
-  if(batchReports.length){report.value=JSON.stringify({batch:{sizes,sortModes:modes,completed:batchReports.length,stopped:stopRequested,failed},results:batchReports},null,2);status.textContent='Comparison finished: '+batchReports.length+' of 6 runs recorded.';$('copy').disabled=false;$('export').disabled=false}
+  if(batchReports.length){report.value=JSON.stringify({batch:{sizes,sortModes,completed:batchReports.length,stopped:stopRequested,failed,controlledVariables:{worldSize:Number($('world').value)||1000,measuredFrames:Number($('frames').value),warmupFrames:30,seed:'xorshift32-0x6d2b79f5'}},results:batchReports},null,2);status.textContent='Scaling batch finished: '+batchReports.length+' of '+sizes.length+' population sizes recorded.';$('copy').disabled=false;$('export').disabled=false}
   else status.textContent=stopRequested?'Batch stopped before a result was recorded.':'Batch produced no results.';
  }
 }
 $('run').addEventListener('click',()=>{batchReports=[];runSingle()});
 $('batch').addEventListener('click',runBatch);
 $('copy').addEventListener('click',async()=>{const value=report.value;if(!value)return;try{await navigator.clipboard.writeText(value);status.textContent='All benchmark results copied to clipboard.'}catch(e){report.focus();report.select();status.textContent='Clipboard access was blocked. Results are selected; use your browser copy command.'}});
-$('stop').addEventListener('click',()=>{stopRequested=true;status.textContent='Stopping after current GPU dispatch…'});$('export').addEventListener('click',()=>{const payload=batchReports.length?{batch:{sizes:[1024,2048,4096],completed:batchReports.length},results:batchReports}:lastReport;if(!payload)return;const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='organoids-webgl2-device-profile-'+Date.now()+'.json';a.click();URL.revokeObjectURL(url)});
+$('stop').addEventListener('click',()=>{stopRequested=true;status.textContent='Stopping after current GPU dispatch…'});$('export').addEventListener('click',()=>{const payload=batchReports.length?{batch:{sizes:[2048,4096,5600,6144,6790,8192],sortModes:['merge'],completed:batchReports.length},results:batchReports}:lastReport;if(!payload)return;const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='organoids-webgl2-device-profile-'+Date.now()+'.json';a.click();URL.revokeObjectURL(url)});
 if(!gl){status.textContent='WebGL2 is not available. This page requires a WebGL2-capable browser.';report.value='No WebGL2 context.'}else report.value=JSON.stringify(deviceInfo(),null,2);
 </script>
 </body>
