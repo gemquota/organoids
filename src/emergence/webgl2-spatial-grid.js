@@ -60,6 +60,21 @@ void main(){
  }
  outKey=found?chosen:vec4(1e30,0.,0.,0.);
 }`;
+const BITONIC_FRAGMENT = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uSource;
+uniform int uStride;
+uniform int uSequenceSize;
+out vec4 outKey;
+bool lessKey(vec4 a,vec4 b){return a.x<b.x||(a.x==b.x&&a.y<b.y);}
+void main(){
+ int idx=int(gl_FragCoord.x),partner=idx^uStride;
+ vec4 self=texelFetch(uSource,ivec2(idx,0),0),other=texelFetch(uSource,ivec2(partner,0),0);
+ bool ascending=(idx&uSequenceSize)==0,lower=idx<partner,takeMin=ascending==lower;
+ bool ordered=lessKey(self,other);
+ outKey=takeMin?(ordered?self:other):(ordered?other:self);
+}`;
 function nextPowerOfTwo(n){let p=1;while(p<n)p*=2;return p}
 function compile(gl,type,source){const shader=gl.createShader(type);if(!shader)throw Error('Spatial sort shader allocation failed');try{gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader)||'Spatial sort shader compile failed');return shader}catch(e){gl.deleteShader(shader);throw e}}
 function makeProgram(gl,vs,fs){let v=null,f=null,p=null;try{v=compile(gl,gl.VERTEX_SHADER,vs);f=compile(gl,gl.FRAGMENT_SHADER,fs);p=gl.createProgram();if(!p)throw Error('Spatial sort program allocation failed');gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Spatial sort program link failed');return p}catch(e){if(p)gl.deleteProgram(p);throw e}finally{if(v)gl.deleteShader(v);if(f)gl.deleteShader(f)}}
@@ -69,19 +84,19 @@ precision highp float;
 void main(){vec2 p=gl_VertexID==0?vec2(-1.,-1.):(gl_VertexID==1?vec2(3.,-1.):vec2(-1.,3.));gl_Position=vec4(p,0.,1.);}`;
 
 export class WebGL2MergeSpatialIndex{
- static create(gl,capacity){
-  if(!gl||!gl.getExtension?.('EXT_color_buffer_float')||!Number.isInteger(capacity)||capacity<2)return null;
+ static create(gl,capacity,{sortMode='merge'}={}){
+  if(!gl||!gl.getExtension?.('EXT_color_buffer_float')||!Number.isInteger(capacity)||capacity<2||!['merge','bitonic'].includes(sortMode))return null;
   const sortCapacity=nextPowerOfTwo(capacity),max=gl.getParameter(gl.MAX_TEXTURE_SIZE);
   if(sortCapacity>max)return null;
-  try{return new WebGL2MergeSpatialIndex(gl,capacity,sortCapacity)}catch(error){console.warn('[Organoids] GPU spatial index unavailable',error);return null}
+  try{return new WebGL2MergeSpatialIndex(gl,capacity,sortCapacity,sortMode)}catch(error){console.warn('[Organoids] GPU spatial index unavailable',error);return null}
  }
- constructor(gl,capacity,sortCapacity){
-  this.gl=gl;this.capacity=capacity;this.sortCapacity=sortCapacity;this.maxTextureSize=gl.getParameter(gl.MAX_TEXTURE_SIZE);this.destroyed=false;this.keyDispatches=0;this.sortDispatches=0;this.builds=0;this.read=null;this.write=null;this.vao=null;this.keyProgram=null;this.sortProgram=null;this.rangeProgram=null;this.rangeTarget=null;this.rangeWidth=0;this.rangeHeight=0;this.rangeDispatches=0;
+ constructor(gl,capacity,sortCapacity,sortMode='merge'){
+  this.gl=gl;this.capacity=capacity;this.sortCapacity=sortCapacity;this.sortMode=sortMode;this.maxTextureSize=gl.getParameter(gl.MAX_TEXTURE_SIZE);this.destroyed=false;this.keyDispatches=0;this.sortDispatches=0;this.builds=0;this.read=null;this.write=null;this.vao=null;this.keyProgram=null;this.sortProgram=null;this.rangeProgram=null;this.bitonicProgram=null;this.rangeTarget=null;this.rangeWidth=0;this.rangeHeight=0;this.rangeDispatches=0;
   try{
    this.read=makeTarget(gl,sortCapacity);this.write=makeTarget(gl,sortCapacity);this.rangeTarget=makeTarget(gl,1,1);this.vao=gl.createVertexArray();if(!this.vao)throw Error('Spatial sort VAO allocation failed');
-   this.keyProgram=makeProgram(gl,FULLSCREEN,KEY_FRAGMENT);this.sortProgram=makeProgram(gl,FULLSCREEN,SORT_FRAGMENT);this.rangeProgram=makeProgram(gl,FULLSCREEN,RANGE_FRAGMENT);
+   this.keyProgram=makeProgram(gl,FULLSCREEN,KEY_FRAGMENT);this.sortProgram=makeProgram(gl,FULLSCREEN,SORT_FRAGMENT);this.rangeProgram=makeProgram(gl,FULLSCREEN,RANGE_FRAGMENT);if(this.sortMode==='bitonic')this.bitonicProgram=makeProgram(gl,FULLSCREEN,BITONIC_FRAGMENT);
    this.keyLoc=Object.fromEntries(['uState','uStateWidth','uCount','uCellSize','uGridWidth','uGridHeight'].map(n=>[n,gl.getUniformLocation(this.keyProgram,n)]));
-   this.sortLoc=Object.fromEntries(['uSource','uWidth'].map(n=>[n,gl.getUniformLocation(this.sortProgram,n)]));this.rangeLoc=Object.fromEntries(['uSorted','uCount','uGridWidth'].map(n=>[n,gl.getUniformLocation(this.rangeProgram,n)]));
+   this.sortLoc=Object.fromEntries(['uSource','uWidth'].map(n=>[n,gl.getUniformLocation(this.sortProgram,n)]));this.rangeLoc=Object.fromEntries(['uSorted','uCount','uGridWidth'].map(n=>[n,gl.getUniformLocation(this.rangeProgram,n)]));this.bitonicLoc=this.bitonicProgram?Object.fromEntries(['uSource','uStride','uSequenceSize'].map(n=>[n,gl.getUniformLocation(this.bitonicProgram,n)])):null;
   }catch(e){this.destroy();throw e}
   finally{if(!gl.isContextLost?.()){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null)}}
  }
@@ -95,7 +110,7 @@ export class WebGL2MergeSpatialIndex{
    gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.disable(gl.SCISSOR_TEST);gl.bindVertexArray(this.vao);gl.viewport(0,0,this.sortCapacity,1);
    gl.useProgram(this.keyProgram);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,stateTexture);gl.uniform1i(this.keyLoc.uState,0);gl.uniform1i(this.keyLoc.uStateWidth,stateWidth);gl.uniform1i(this.keyLoc.uCount,count);gl.uniform1f(this.keyLoc.uCellSize,cellSize);gl.uniform1i(this.keyLoc.uGridWidth,gridWidth);gl.uniform1i(this.keyLoc.uGridHeight,gridHeight);gl.bindFramebuffer(gl.FRAMEBUFFER,this.write.framebuffer);gl.drawArrays(gl.TRIANGLES,0,3);this.keyDispatches++;
    [this.read,this.write]=[this.write,this.read];
-   for(let width=1;width<this.sortCapacity;width*=2){gl.useProgram(this.sortProgram);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.read.texture);gl.uniform1i(this.sortLoc.uSource,0);gl.uniform1i(this.sortLoc.uWidth,width);gl.bindFramebuffer(gl.FRAMEBUFFER,this.write.framebuffer);gl.drawArrays(gl.TRIANGLES,0,3);[this.read,this.write]=[this.write,this.read];this.sortDispatches++}
+   if(this.sortMode==='bitonic'){for(let sequence=2;sequence<=this.sortCapacity;sequence*=2){for(let stride=sequence>>1;stride>0;stride>>=1){gl.useProgram(this.bitonicProgram);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.read.texture);gl.uniform1i(this.bitonicLoc.uSource,0);gl.uniform1i(this.bitonicLoc.uStride,stride);gl.uniform1i(this.bitonicLoc.uSequenceSize,sequence);gl.bindFramebuffer(gl.FRAMEBUFFER,this.write.framebuffer);gl.drawArrays(gl.TRIANGLES,0,3);[this.read,this.write]=[this.write,this.read];this.sortDispatches++}}}else{for(let width=1;width<this.sortCapacity;width*=2){gl.useProgram(this.sortProgram);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.read.texture);gl.uniform1i(this.sortLoc.uSource,0);gl.uniform1i(this.sortLoc.uWidth,width);gl.bindFramebuffer(gl.FRAMEBUFFER,this.write.framebuffer);gl.drawArrays(gl.TRIANGLES,0,3);[this.read,this.write]=[this.write,this.read];this.sortDispatches++}}
    if(this.rangeWidth!==gridWidth||this.rangeHeight!==gridHeight){
     gl.bindTexture(gl.TEXTURE_2D,this.rangeTarget.texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,gridWidth,gridHeight,0,gl.RGBA,gl.FLOAT,null);
     gl.bindFramebuffer(gl.FRAMEBUFFER,this.rangeTarget.framebuffer);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.rangeTarget.texture,0);
@@ -112,10 +127,10 @@ export class WebGL2MergeSpatialIndex{
  }
  getSortedTexture(){return this.destroyed?null:this.read?.texture||null}
  getCellRangesTexture(){return this.destroyed?null:this.rangeTarget?.texture||null}
- getDiagnostics(){return Object.freeze({backend:'webgl2-merge-grid-index',capacity:this.capacity,sortCapacity:this.sortCapacity,sortPassesPerBuild:Math.log2(this.sortCapacity),keyDispatches:this.keyDispatches,sortDispatches:this.sortDispatches,rangeDispatches:this.rangeDispatches,rangeTextureBytes:this.rangeWidth*this.rangeHeight*16,builds:this.builds,lastGrid:this.lastGrid?Object.freeze({...this.lastGrid}):null,sortedTextureAvailable:!!this.getSortedTexture(),destroyed:this.destroyed})}
- destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){for(const target of [this.read,this.write,this.rangeTarget])if(target){gl.deleteFramebuffer(target.framebuffer);gl.deleteTexture(target.texture)}for(const p of [this.keyProgram,this.sortProgram,this.rangeProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}this.read=this.write=this.rangeTarget=this.keyProgram=this.sortProgram=this.rangeProgram=this.vao=null}
+ getDiagnostics(){return Object.freeze({backend:'webgl2-'+this.sortMode+'-grid-index',sortMode:this.sortMode,capacity:this.capacity,sortCapacity:this.sortCapacity,sortPassesPerBuild:this.sortMode==='merge'?Math.log2(this.sortCapacity):Math.log2(this.sortCapacity)*(Math.log2(this.sortCapacity)+1)/2,keyDispatches:this.keyDispatches,sortDispatches:this.sortDispatches,rangeDispatches:this.rangeDispatches,rangeTextureBytes:this.rangeWidth*this.rangeHeight*16,builds:this.builds,lastGrid:this.lastGrid?Object.freeze({...this.lastGrid}):null,sortedTextureAvailable:!!this.getSortedTexture(),destroyed:this.destroyed})}
+ destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){for(const target of [this.read,this.write,this.rangeTarget])if(target){gl.deleteFramebuffer(target.framebuffer);gl.deleteTexture(target.texture)}for(const p of [this.keyProgram,this.sortProgram,this.rangeProgram,this.bitonicProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}this.read=this.write=this.rangeTarget=this.keyProgram=this.sortProgram=this.rangeProgram=this.bitonicProgram=this.vao=null}
 }
-export {KEY_FRAGMENT,SORT_FRAGMENT,nextPowerOfTwo};
+export {KEY_FRAGMENT,SORT_FRAGMENT,BITONIC_FRAGMENT,nextPowerOfTwo};
 
 export function buildGridPhysicsShader(source){
  const uniforms=`uniform sampler2D uPairs;`;
