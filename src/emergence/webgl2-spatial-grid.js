@@ -112,7 +112,7 @@ export class WebGL2MergeSpatialIndex{
  }
  getSortedTexture(){return this.destroyed?null:this.read?.texture||null}
  getCellRangesTexture(){return this.destroyed?null:this.rangeTarget?.texture||null}
- getDiagnostics(){return Object.freeze({backend:'webgl2-merge-grid-index',capacity:this.capacity,sortCapacity:this.sortCapacity,sortPassesPerBuild:Math.log2(this.sortCapacity),keyDispatches:this.keyDispatches,sortDispatches:this.sortDispatches,rangeDispatches:this.rangeDispatches,builds:this.builds,lastGrid:this.lastGrid?Object.freeze({...this.lastGrid}):null,sortedTextureAvailable:!!this.getSortedTexture(),destroyed:this.destroyed})}
+ getDiagnostics(){return Object.freeze({backend:'webgl2-merge-grid-index',capacity:this.capacity,sortCapacity:this.sortCapacity,sortPassesPerBuild:Math.log2(this.sortCapacity),keyDispatches:this.keyDispatches,sortDispatches:this.sortDispatches,rangeDispatches:this.rangeDispatches,rangeTextureBytes:this.rangeWidth*this.rangeHeight*16,builds:this.builds,lastGrid:this.lastGrid?Object.freeze({...this.lastGrid}):null,sortedTextureAvailable:!!this.getSortedTexture(),destroyed:this.destroyed})}
  destroy(){if(this.destroyed)return;this.destroyed=true;const gl=this.gl;if(!gl.isContextLost?.()){for(const target of [this.read,this.write,this.rangeTarget])if(target){gl.deleteFramebuffer(target.framebuffer);gl.deleteTexture(target.texture)}for(const p of [this.keyProgram,this.sortProgram,this.rangeProgram])if(p)gl.deleteProgram(p);if(this.vao)gl.deleteVertexArray(this.vao)}this.read=this.write=this.rangeTarget=this.keyProgram=this.sortProgram=this.rangeProgram=this.vao=null}
 }
 export {KEY_FRAGMENT,SORT_FRAGMENT,nextPowerOfTwo};
