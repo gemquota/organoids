@@ -506,3 +506,16 @@ test('live page wires the new force controls and atom metadata category into res
  const page=readFileSync(new URL('../accretion.html',import.meta.url),'utf8');
  for(const token of ['cohesionRadius:distance(params.cohesionRadius)','cohesionStrength:params.cohesionStrength','atomicCondensationRadius:distance(params.atomicCondensationRadius)','atomicCondensationStrength:params.atomicCondensationStrength','exclusionRadius:distance(params.exclusionRadius)','exclusionStrength:params.exclusionStrength',"e.type==='atom'?2:0"]) assert.ok(page.includes(token),'missing resident physics binding: '+token);
 });
+
+
+test('thermal neighbour traversal reuses the GPU cell-range index',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const thermal=readFileSync(new URL('../src/emergence/webgl2-thermal.js',import.meta.url),'utf8');
+ const runtime=readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js',import.meta.url),'utf8');
+ assert.match(thermal,/uniform sampler2D uCellRanges/);
+ assert.equal((thermal.match(/cellRange=texelFetch\(uCellRanges/g)||[]).length,2);
+ assert.doesNotMatch(thermal,/search=0;search<13/);
+ assert.match(thermal,/for\(let u=0;u<6;u\+\+\)/);
+ assert.match(runtime,/cellRanges:this\.spatialIndex\.getCellRangesTexture\(\)/);
+ assert.match(runtime,/rangeTextureBytes\|\|0/);
+});
