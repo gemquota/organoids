@@ -51,3 +51,31 @@ test("cell fission partitions biomass and creates an RNA-compatible daughter",()
   assert.equal(runtime.store.outgoing(daughter.id,"contains").map(id=>runtime.store.get(id)).filter(e=>e?.type==="membrane").length,1);
   assert.equal(biology.lifecycle.stage(parent),"mature");
 });
+
+
+test("vesicle assembly is idempotent across emergence ticks",()=>{
+  const runtime=createRuntime(),biology=new EmergenceProgression(runtime,{seed:17});
+  biology.assembleMembrane({x:20,y:20,count:8,radius:8});
+  assert.equal(biology.formVesiclesFromMembranes(),1);
+  assert.equal(biology.formVesiclesFromMembranes(),0);
+  assert.equal([...runtime.store.entities.values()].filter(e=>e.type==="vesicle").length,1);
+});
+
+test("nearby vesicles recruit an RNA polymer and catalytic network into an emerging protocell",()=>{
+  const runtime=createRuntime(),biology=new EmergenceProgression(runtime,{seed:18});
+  const membrane=biology.assembleMembrane({x:20,y:20,count:8,radius:8});
+  const vesicle=biology.wrapVesicle(membrane.id);
+  const polymer=biology.create("polymer",{x:45,y:20,sequence:["A","U","C","G"],mass:4,length:4,translationEligible:true},2);
+  const a=biology.create("catalyst",{x:46,y:19},.5),b=biology.create("catalyst",{x:48,y:21},.5);
+  const network=biology.buildAutocatalyticNetwork({members:[a.id,b.id],cycleGain:1.1});
+  assert.equal(biology.formProtocellsFromAssemblies({radius:8,captureRadius:40,cargoRadius:8}),1);
+  const cell=[...runtime.store.entities.values()].find(e=>e.type==="protocell");
+  assert.ok(cell);
+  assert.equal(cell.properties.genome.sequence,"AUCG");
+  assert.equal(vesicle.parent,cell.id);
+  assert.equal(polymer.parent,cell.id);
+  assert.equal(network.parent,cell.id);
+  assert.ok(Math.abs(cell.properties.x-46.5)<1);
+  assert.ok(Math.abs(cell.properties.y-20)<1);
+  assert.equal(biology.formProtocellsFromAssemblies({radius:8,captureRadius:40,cargoRadius:8}),0);
+});
