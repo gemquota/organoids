@@ -53,8 +53,8 @@ test("water emerges from an oxygen atom with two actual covalent hydrogen bonds"
   const h1=biology.create("atom",{x:16.2,y:20,atomicNumber:1,mass:1,elementSymbol:"H"});
   const o=biology.create("atom",{x:20,y:20,atomicNumber:8,mass:16,elementSymbol:"O"});
   const h2=biology.create("atom",{x:23.8,y:20,atomicNumber:1,mass:1,elementSymbol:"H"});
-  runtime.store.link(h1.id,o.id,"bond",{kind:"polar-covalent",order:1});
-  runtime.store.link(o.id,h2.id,"bond",{kind:"polar-covalent",order:1});
+  const bonds=biology.formChemicalBonds({types:["atom"],radius:5,rate:10,dt:1,energyCost:0,activationEnergy:0});
+  assert.equal(bonds,2);
   assert.equal(biology.assembleWater(),1);
   const water=[...runtime.store.entities.values()].find(e=>e.type==="water");
   assert.equal(water.properties.formula,"H2O");
@@ -99,8 +99,7 @@ test("the integrated molecular pass synthesizes water and organic feedstock from
   const waterH1=biology.create("atom",{x:6.2,y:10,atomicNumber:1,elementSymbol:"H",mass:1},.1);
   const waterO=biology.create("atom",{x:10,y:10,atomicNumber:8,elementSymbol:"O",mass:16},.1);
   const waterH2=biology.create("atom",{x:13.8,y:10,atomicNumber:1,elementSymbol:"H",mass:1},.1);
-  runtime.store.link(waterH1.id,waterO.id,"bond",{kind:"polar-covalent",order:1});
-  runtime.store.link(waterO.id,waterH2.id,"bond",{kind:"polar-covalent",order:1});
+  assert.equal(biology.formChemicalBonds({types:["atom"],radius:5,rate:10,dt:1,energyCost:0,activationEnergy:0}),2);
   for(let i=0;i<2;i++)biology.create("atom",{x:50+i,y:50,atomicNumber:6,elementSymbol:"C",mass:12},.1);
   for(let i=0;i<5;i++)biology.create("atom",{x:49+i*.5,y:52,atomicNumber:1,elementSymbol:"H",mass:1},.1);
   biology.create("atom",{x:50,y:51,atomicNumber:7,elementSymbol:"N",mass:14},.1);
