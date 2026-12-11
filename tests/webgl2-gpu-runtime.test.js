@@ -217,7 +217,9 @@ test('GPU thermal exchange uses precomputed GPU cell ranges',async()=>{
  assert.match(source,/uGridWidth/);
  assert.match(source,/uGridHeight/);
  assert.match(source,/for\(int oy=-1;oy<=1;oy\+\+\)/);
- assert.match(source,/uCellRanges/);\n assert.match(source,/for\(int slot=first;slot<last;slot\+\+\)/);\n assert.doesNotMatch(source,/for\(int s=0;s<13;s\+\+\)/);
+ assert.match(source,/uCellRanges/);
+ assert.match(source,/for\(int slot=first;slot<last;slot\+\+\)/);
+ assert.doesNotMatch(source,/for\(int s=0;s<13;s\+\+\)/);
  assert.match(source,/energyRead/);
  assert.match(source,/energyWrite/);
 });
