@@ -521,3 +521,17 @@ test('thermal neighbour traversal reuses the GPU cell-range index',async()=>{
  assert.match(runtime,/cellRanges:this\.spatialIndex\.getCellRangesTexture\(\)/);
  assert.match(runtime,/rangeTextureBytes\|\|0/);
 });
+
+
+test('bitonic GPU sort is selectable and reports its full sorting-network pass count',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const grid=readFileSync(new URL('../src/emergence/webgl2-spatial-grid.js',import.meta.url),'utf8');
+ const runtime=readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js',import.meta.url),'utf8');
+ assert.match(grid,/const BITONIC_FRAGMENT =/);
+ assert.match(grid,/idx\^uStride/);
+ assert.match(grid,/sequence=2;sequence<=this\.sortCapacity;sequence\*=2/);
+ assert.match(grid,/stride=sequence>>1;stride>0;stride>>=1/);
+ assert.match(grid,/sortMode:'webgl2-'/);
+ assert.match(grid,/sortMode==='merge'\?Math\.log2/);
+ assert.match(runtime,/spatialSortMode\|\|'merge'/);
+});
