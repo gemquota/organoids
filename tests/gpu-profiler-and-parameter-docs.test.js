@@ -90,12 +90,15 @@ test('runtime reports CPU submission timings separately from asynchronous GPU ti
 test('GPU profiler runs the three Adreno capacity benchmarks and exposes combined copy output', async () => {
   const source = readFileSync(new URL('../gpu-profiler.html', import.meta.url), 'utf8');
   assert.match(source, /async function runBatch\(\)/);
-  assert.match(source, /const sizes=\[1024,2048,4096\],modes=\['merge','bitonic'\]/);\n  assert.match(source, /for\(const sortMode of modes\)/);\n  assert.match(source, /for\(const count of sizes\)/);
+  assert.match(source, /const sizes=\[1024,2048,4096\],modes=\['merge','bitonic'\]/);
+  assert.match(source, /for\(const sortMode of modes\)/);
+  assert.match(source, /for\(const count of sizes\)/);
   assert.match(source, /id="batch"/);
   assert.match(source, /id="copy"/);
   assert.match(source, /<textarea id="report" readonly/);
   assert.match(source, /navigator\.clipboard\.writeText\(value\)/);
-  assert.match(source, /results:batchReports/);\n  assert.match(source, /completed:batchReports\.length,stopped:stopRequested,failed/);
+  assert.match(source, /results:batchReports/);
+  assert.match(source, /completed:batchReports\.length,stopped:stopRequested,failed/);
   assert.match(source, /\$\('count'\)\.value=originalCount/);
 });
 
