@@ -118,3 +118,13 @@ test('GPU spatial index builds compact per-cell ranges for resident physics', ()
   assert.match(runtime, /concat\(\['uSorted','uCellRanges'/);
   assert.match(runtime, /for\(let unit=0;unit<4;unit\+\+\)/);
 });
+
+
+test('profiler correctness probes exercise the selected spatial sort mode',()=>{
+ const source=readFileSync(new URL('../gpu-profiler.html',import.meta.url),'utf8');
+ assert.match(source,/verifyParity\(world,options,sortMode='merge'\)/);
+ assert.match(source,/verifyInteractionForces\(world,sortMode='merge'\)/);
+ assert.match(source,/verifyParity\(world,options,sortMode\)/);
+ assert.match(source,/verifyInteractionForces\(world,sortMode\)/);
+ assert.equal((source.match(/spatialSortMode:sortMode/g)||[]).length,3);
+});
