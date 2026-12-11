@@ -18,11 +18,11 @@
   <label>Measured frames<select id="frames"><option>120</option><option selected>240</option><option>480</option></select></label>
   <label>World size<input id="world" type="number" value="1000" min="100" max="100000"></label>
  </div>
- <div class="row" style="margin-top:12px"><button id="run">Run selected size</button><button id="batch">Run 1,024 + 2,048 + 4,096</button><button id="stop" disabled>Stop</button><button id="copy" disabled>Copy all results</button><button id="export" disabled>Export JSON</button></div>
+ <div class="row" style="margin-top:12px"><button id="run">Run selected size</button><button id="batch">Compare merge + bitonic · 6 runs</button><button id="stop" disabled>Stop</button><button id="copy" disabled>Copy all results</button><button id="export" disabled>Export JSON</button></div>
  <p id="status" class="muted">Waiting. Use Chrome on the target Android device for Adreno measurements.</p>
  <canvas id="view" width="900" height="180"></canvas>
 </section>
-<section class="panel"><strong>Combined device benchmark results</strong><textarea id="report" readonly spellcheck="false">No benchmark has run.</textarea><p class="muted">The batch runs 1,024, 2,048 and 4,096 particles sequentially, preserving the same frame count, world size and deterministic seed for each run.</p></section>
+<section class="panel"><strong>Combined device benchmark results</strong><textarea id="report" readonly spellcheck="false">No benchmark has run.</textarea><p class="muted">The comparison runs merge sort and bitonic sort at 1,024, 2,048 and 4,096 particles. Each pair uses the same frame count, world size and deterministic seed. Bitonic is experimental and may be slower on some drivers.</p></section>
 <script type="module">
 import {WebGL2ResidentRuntime} from './src/emergence/webgl2-gpu-runtime.js';
 import {stepResidentReference} from './src/emergence/webgl2-gpu-reference.js';
@@ -85,22 +85,28 @@ finally{cancelAnimationFrame(raf);runtime?.destroy();runtime=null;running=false;
 async function runBatch(){
  if(running)return;
  batchReports=[];batchActive=true;stopRequested=false;$('batch').disabled=true;$('run').disabled=true;$('sortMode').disabled=true;$('copy').disabled=true;$('export').disabled=true;
- report.value=JSON.stringify({batch:{sizes:[1024,2048,4096],status:'starting'},results:[]},null,2);
- const originalCount=$('count').value;
+ const sizes=[1024,2048,4096],modes=['merge','bitonic'];
+ report.value=JSON.stringify({batch:{sizes,sortModes:modes,status:'starting'},results:[]},null,2);
+ const originalCount=$('count').value,originalSortMode=$('sortMode').value;
+ let failed=false;
  try{
-  for(const count of [1024,2048,4096]){
-   if(stopRequested)break;
-   $('count').value=String(count);
-   status.textContent='Batch benchmark: preparing '+count.toLocaleString()+' particles…';
-   await runSingle();
-   if(lastReport)batchReports.push(lastReport);
-   report.value=JSON.stringify({batch:{sizes:[1024,2048,4096],completed:batchReports.length,stopped:stopRequested},results:batchReports},null,2);
-   $('copy').disabled=batchReports.length===0;$('export').disabled=batchReports.length===0;
-   if(lastReport?.error||lastReport?.result?.failures?.length)break;
+  for(const sortMode of modes){
+   $('sortMode').value=sortMode;
+   for(const count of sizes){
+    if(stopRequested||failed)break;
+    $('count').value=String(count);
+    status.textContent='Batch benchmark: '+sortMode+' sort · '+count.toLocaleString()+' particles…';
+    await runSingle();
+    if(lastReport)batchReports.push(lastReport);
+    report.value=JSON.stringify({batch:{sizes,sortModes:modes,completed:batchReports.length,stopped:stopRequested},results:batchReports},null,2);
+    $('copy').disabled=batchReports.length===0;$('export').disabled=batchReports.length===0;
+    if(lastReport?.error||lastReport?.result?.failures?.length)failed=true;
+   }
+   if(stopRequested||failed)break;
   }
  }finally{
-  $('count').value=originalCount;batchActive=false;$('sortMode').disabled=false;$('run').disabled=false;$('batch').disabled=false;
-  if(batchReports.length){report.value=JSON.stringify({batch:{sizes:[1024,2048,4096],completed:batchReports.length,stopped:stopRequested},results:batchReports},null,2);status.textContent='Batch finished: '+batchReports.length+' of 3 benchmark sizes recorded.';$('copy').disabled=false;$('export').disabled=false}
+  $('count').value=originalCount;$('sortMode').value=originalSortMode;batchActive=false;$('sortMode').disabled=false;$('run').disabled=false;$('batch').disabled=false;
+  if(batchReports.length){report.value=JSON.stringify({batch:{sizes,sortModes:modes,completed:batchReports.length,stopped:stopRequested,failed},results:batchReports},null,2);status.textContent='Comparison finished: '+batchReports.length+' of 6 runs recorded.';$('copy').disabled=false;$('export').disabled=false}
   else status.textContent=stopRequested?'Batch stopped before a result was recorded.':'Batch produced no results.';
  }
 }
