@@ -20,8 +20,8 @@ test('device profiler benchmarks the current resident force shader, including at
     'syncFrame++,8',
     'probe.syncEntities(entities,syncFrame++,8)',
     'probe.syncEntities(entities,syncFrame++,1)',
-    'async function verifyInteractionForces(world)',
-    'const interactionResponse=await verifyInteractionForces(world)',
+    'async function verifyInteractionForces(world,sortMode=\'merge\')',
+    'const interactionResponse=await verifyInteractionForces(world,sortMode)',
     'atomic-condensation'
   ]) assert.ok(source.includes(token), 'profiler missing: ' + token);
   assert.equal(source.match(/probe\.syncEntities\(entities,syncFrame\+\+,8\)/g)?.length, 2, 'parity readback polling must advance its frame token');
@@ -126,5 +126,5 @@ test('profiler correctness probes exercise the selected spatial sort mode',()=>{
  assert.match(source,/verifyInteractionForces\(world,sortMode='merge'\)/);
  assert.match(source,/verifyParity\(world,options,sortMode\)/);
  assert.match(source,/verifyInteractionForces\(world,sortMode\)/);
- assert.equal((source.match(/spatialSortMode:sortMode/g)||[]).length,3);
+ assert.equal((source.match(/spatialSortMode:sortMode/g)||[]).length,4);
 });
