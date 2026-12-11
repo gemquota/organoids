@@ -179,10 +179,10 @@ export class WebGL2ResidentRuntime{
   if(!Number.isInteger(max)||max<2)return{runtime:null,error:'Requested particle capacity is invalid'};
   const maxTexture=gl.getParameter(gl.MAX_TEXTURE_SIZE);
   if(maxTexture<max)return{runtime:null,error:'MAX_TEXTURE_SIZE '+maxTexture+' is below requested capacity '+max};
-  try{return{runtime:new WebGL2ResidentRuntime(gl,max),error:null,capacity:max,maxTexture}}
+  try{return{runtime:new WebGL2ResidentRuntime(gl,max,options),error:null,capacity:max,maxTexture}}
   catch(e){return{runtime:null,error:String(e?.message||e),capacity:max,maxTexture}}
  }
- constructor(gl,capacity){
+ constructor(gl,capacity,options={}){
   this.gl=gl;this.capacity=capacity;this.width=capacity;this.height=1;this.count=0;
   this.destroyed=false;this.generation=1;this.steps=0;this.broadphaseDispatches=0;this.renderDispatches=0;
   this.membership=[];this.readback=null;this.pendingEntities=null;this.lastSyncFrame=0;
@@ -195,7 +195,7 @@ export class WebGL2ResidentRuntime{
    this.state=WebGL2StatePingPong.create(gl,capacity,1);
    if(!this.state)throw Error('RGBA32F ping-pong unavailable');
    this.meta=texture(gl,capacity,1);this.renderMeta=texture(gl,capacity,1);
-   this.spatialIndex=WebGL2MergeSpatialIndex.create(gl,capacity);
+   this.spatialIndex=WebGL2MergeSpatialIndex.create(gl,capacity,{sortMode:options.spatialSortMode||'merge'});
    if(this.spatialIndex){
     try{this.physicsProgram=program(gl,VERTEX,PHYSICS_GRID);this.physicsLoc=uniforms(gl,this.physicsProgram,GRID_PHYSICS_UNIFORMS);this.broadLoc=null}
     catch(error){this.spatialIndex.destroy();this.spatialIndex=null;console.warn('[Organoids] grid physics shader unavailable; using all-pairs fallback',error)}
