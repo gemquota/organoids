@@ -6,10 +6,23 @@ import {WebGL2TransportPass,transportReference} from '../src/emergence/webgl2-tr
 import {WebGL2InventoryPass,inventoryReference} from '../src/emergence/webgl2-inventory.js';
 
 test('resident backend is bounded for mobile texture memory',()=>{
- assert.equal(MAX_PARTICLES,6144);
+ assert.equal(MAX_PARTICLES,8192);
  assert.equal(WebGL2ResidentRuntime.create(null),null);
 });
 
+test('resident capacity refuses the quadratic pair-mask fallback on larger mobile workloads',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js',import.meta.url),'utf8');
+ assert.match(source,/MAX_ALL_PAIRS_FALLBACK = 2048/);
+ assert.match(source,/refusing O\(N²\) pair-mask fallback/);
+});
+test('resident diagnostics account for completed and pending state readback bytes',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js',import.meta.url),'utf8');
+ assert.match(source,/completedCount\|\|0\)\*\(readback\?\.bytesPerRequest\|\|0\)/);
+ assert.match(source,/pendingReadbackBytes/);
+ assert.match(source,/readback,readbackBytes,pendingReadbackBytes/);
+});
 test('GPU broadphase evaluates candidate pairs from GPU state and metadata',()=>{
  assert.match(BROADPHASE,/gl_FragCoord/);
  assert.match(BROADPHASE,/texelFetch\(uState/);
@@ -20,7 +33,7 @@ test('GPU broadphase evaluates candidate pairs from GPU state and metadata',()=>
 
 test('GPU physics consumes the broadphase mask without CPU neighbour lists',()=>{
  assert.match(PHYSICS,/texelFetch\(uPairs/);
- assert.match(PHYSICS,/for\(int j=0;j<6144;j\+\+\)/);
+ assert.match(PHYSICS,/for\(int j=0;j<8192;j\+\+\)/);
  assert.match(PHYSICS,/outState=vec4\(pos,vel\)/);
  assert.doesNotMatch(PHYSICS,/uNeighbours|uNeighbourCounts/);
 });
