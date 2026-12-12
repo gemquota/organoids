@@ -185,10 +185,11 @@ test("atomic feedstock can synthesize amphiphiles that assemble into a membrane 
   const runtime=createRuntime(),biology=new EmergenceProgression(runtime,{seed:41});
   const centers=Array.from({length:8},(_,i)=>({x:80+Math.cos(i*Math.PI/4)*8,y:80+Math.sin(i*Math.PI/4)*8}));
   for(const center of centers) {
-    for(let i=0;i<8;i++)biology.create("atom",{x:center.x+(i%4)*.03,y:center.y+Math.floor(i/4)*.03,atomicNumber:6,elementSymbol:"C",mass:12});
-    for(let i=0;i<16;i++)biology.create("atom",{x:center.x+(i%4)*.025,y:center.y+Math.floor(i/4)*.025+.2,atomicNumber:1,elementSymbol:"H",mass:1});
-    for(let i=0;i<2;i++)biology.create("atom",{x:center.x+i*.03,y:center.y-.2,atomicNumber:8,elementSymbol:"O",mass:16});
+    for(let i=0;i<8;i++)biology.create("atom",{x:center.x+(i%4)*.03,y:center.y+Math.floor(i/4)*.03,atomicNumber:6,elementSymbol:"C",mass:12},.01);
+    for(let i=0;i<16;i++)biology.create("atom",{x:center.x+(i%4)*.025,y:center.y+Math.floor(i/4)*.025+.2,atomicNumber:1,elementSymbol:"H",mass:1},.01);
+    for(let i=0;i<2;i++)biology.create("atom",{x:center.x+i*.03,y:center.y-.2,atomicNumber:8,elementSymbol:"O",mass:16},.01);
   }
+  assert.equal(biology.formFattyAcidBonds({radius:3,rate:50,dt:1,activationEnergy:.025,reactionEnergy:.012}),8);
   assert.equal(biology.assembleAmphiphiles({radius:3}),8);
   const lipids=[...runtime.store.entities.values()].filter(e=>e.type==="lipid");
   assert.equal(lipids.length,8);
