@@ -13,6 +13,9 @@ test("lipid-origin scenario seeds explicit water and balanced C/H/O feedstock",(
  assert.ok(html.includes("get('scenario')==='lipid'"));
  assert.ok(html.includes("biology.create('water'"));
  assert.ok(html.includes("biology.assembleAmphiphiles"));
+ assert.ok(html.includes("const initialEnergyBaseline=[...sim.store.entities.values()]"));
+ assert.ok(html.includes("sim.energy.audit(sim.store,initialEnergyBaseline)"));
+ assert.ok(!html.includes("sim.energy.audit(sim.store,30.4)"));
  assert.ok(molecular.includes("const fattyAcidBonds=this.formFattyAcidBonds"));
  assert.ok(html.includes("biology.selfAssembleMembranes"));
  const runtime=createRuntime({width:120,height:80,cols:12,rows:8}),biology=new EmergenceProgression(runtime,{seed:71});
