@@ -9,7 +9,7 @@ const source=html.slice(start,end).split("import('./src/emergence.js')")[0];
 const {createRuntime}=await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
 
 test("lipid-origin scenario seeds explicit water and balanced C/H/O feedstock",()=>{
- assert.ok(html.includes("scenario=lipid"));
+ assert.ok(html.includes("get('scenario')==='lipid'"));
  assert.ok(html.includes("biology.create('water'"));
  assert.ok(html.includes("biology.assembleAmphiphiles"));
  assert.ok(html.includes("biology.selfAssembleMembranes"));
