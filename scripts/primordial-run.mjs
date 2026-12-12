@@ -52,15 +52,21 @@ function atomInventory(){
  for(const e of all){const z=e.properties.atomicNumber,k=symbols[z]||String(z);counts[k]=(counts[k]||0)+1;if(!e.parent)freeCounts[k]=(freeCounts[k]||0)+1}
  return{all:counts,free:freeCounts,total:all.length,freeTotal:free.length};
 }
+function waterInventory(){
+ const waters=[...sim.store.entities.values()].filter(e=>e.type==='water'&&(e.state==='active'||e.state==='bound'));
+ let atomCount=0,totalMass=0;
+ for(const water of waters){atomCount+=sim.store.descendants(water.id).filter(e=>e.type==='atom').length;totalMass+=Math.max(0,Number(water.properties.mass)||0)}
+ return{molecules:waters.length,boundAtoms:atomCount,totalMass};
+}
 function pathwaySnapshot(step,atomic={},chemistry={}){
- const types=countTypes(),atoms=atomInventory(),pathway=biology.diagnosePrimordialPathway({radius:distance(48),initialEnergy}),availability=pathway.atoms.availability,atomicFusion=biology.diagnoseAtomicFusion({fusionRadius:distance(fusionRadius),maxFusionSpeed:velocity(3),maxAtomicNumber:18,minFusionAtomicNumber,fusionChannels,atomizationDelay});
+ const types=countTypes(),atoms=atomInventory(),water=waterInventory(),pathway=biology.diagnosePrimordialPathway({radius:distance(48),initialEnergy}),availability=pathway.atoms.availability,atomicFusion=biology.diagnoseAtomicFusion({fusionRadius:distance(fusionRadius),maxFusionSpeed:velocity(3),maxAtomicNumber:18,minFusionAtomicNumber,fusionChannels,atomizationDelay});
  const products=pathway.products;
  const atomization=biology.diagnoseAtomization({radius:distance(atomizationRadius),atomizationDelay});
  const stage={
   elements:{carbon:atoms.all.C||0,nitrogen:atoms.all.N||0,oxygen:atoms.all.O||0,phosphorus:atoms.all.P||0},
   freeElements:{carbon:atoms.free.C||0,nitrogen:atoms.free.N||0,oxygen:atoms.free.O||0,phosphorus:atoms.free.P||0},
   feedstock:{global:availability.globallyPossible,localClusters:availability.localClusters,freeAtomsByElement:availability.freeAtomsByElement},pathwayDiagnostics:pathway,
-  products,atomicFusion,atomization,atomicEvents:atomic,atomicEventsCumulative:{...atomicEventTotals},chemistryEvents:chemistry,chemistryEventsCumulative:{...chemistryEventTotals},
+  products,water,atomicFusion,atomization,atomicEvents:atomic,atomicEventsCumulative:{...atomicEventTotals},chemistryEvents:chemistry,chemistryEventsCumulative:{...chemistryEventTotals},
   blockers:pathway.blockers,
   energy:sim.energy.inventory(sim.store),energyAudit:sim.energy.audit(sim.store,initialEnergy),
   entities:types,metrics:biology.metrics

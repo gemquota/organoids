@@ -1,160 +1,198 @@
-const STORAGE_KEY = 'organoids.simulationSliders.v1';
+const STORAGE_KEY = 'organoids.parameters.v2';
+const GROUPS = [
+  ['initial','Initial conditions',['WORLD & INITIAL CONDITIONS']],
+  ['physics','Particle physics',['PARTICLE INTERACTIONS']],
+  ['chemistry','Assembly & chemistry',['MOLECULAR CHEMISTRY','NUCLEAR ASSEMBLY','ATOMIC & NUCLEAR ASSEMBLY']],
+  ['compartments','Compartments & membranes',['COMPARTMENTS & PROTOCELLS']],
+  ['cellular','Cellular physiology',['CELLULAR PHYSIOLOGY']],
+  ['evolution','Evolution & ecology',['EVOLUTION & SYMBIOSIS']],
+  ['development','Multicellular & neural development',['MULTICELLULAR DEVELOPMENT','NEURAL NETWORKS']],
+  ['fields','Fields & environment',['ENERGY, FIELDS & ENVIRONMENT']],
+  ['performance','Simulation & performance',['SIMULATION PERFORMANCE']]
+];
+const RESET_REQUIRED = new Set(['initialUpQuarks','initialDownQuarks','initialGluons','initialElectrons','initialMatterSpread','initialVelocity','initialQuarkEnergy','initialGluonEnergy','initialElectronEnergy','randomSeed','spatialGridCols','spatialGridRows','initialStimulusStrength']);
+const GPU_RESIDENT_PARAMS = new Set(['electrostaticStrength','thermalConductance','cohesionRadius','cohesionStrength','atomicCondensationRadius','atomicCondensationStrength','exclusionRadius','exclusionStrength','electrostaticRadius','electrostaticSoftening','maxAcceleration','nuclearAttractionRadius','nuclearForceStrength','nuclearForceRange','nuclearMaxForce','collisionRadius','collisionRestitution','collisionMaxCorrection','thermalRadius','velocityDamping','boundaryBounce','physicsInterval']);
 
-const readStore = () => {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; }
-  catch { return {}; }
+const PRESETS = [
+  {id:'diffuse',name:'Diffuse universe',description:'Broad initial distribution with weak aggregation.',values:{initialMatterSpread:1,initialVelocity:.22,cohesionStrength:.003,atomicCondensationStrength:.003,exclusionStrength:.18,velocityDamping:.998}},
+  {id:'condense',name:'Particle condensation',description:'Encourages local aggregation while retaining short-range exclusion.',values:{cohesionRadius:54,cohesionStrength:.035,atomicCondensationRadius:560,atomicCondensationStrength:.035,exclusionRadius:12,exclusionStrength:.38}},
+  {id:'nuclear',name:'Nuclear formation',description:'Strengthens short-range nuclear attraction and raises the force cap.',values:{nuclearAttractionRadius:32,nuclearForceStrength:.22,nuclearForceRange:12,nuclearMaxForce:.09,collisionRestitution:.05}},
+  {id:'atomic',name:'Atomic formation',description:'Raises atomic-scale condensation and broadens electron interaction reach.',values:{atomicCondensationRadius:620,atomicCondensationStrength:.05,electrostaticStrength:4.5,electrostaticRadius:38,electrostaticSoftening:6}},
+  {id:'fusion',name:'Fusion experiments',description:'Increases fusion opportunity and throughput. Reset the world to reseed initial populations.',values:{fusionRadius:110,fusionProbability:.035,maxFusionSpeed:4.5,maxAtomicNumber:28,minFusionAtomicNumber:1,smallNucleusFraction:.3,fusionThroughput:2}},
+  {id:'chemistry',name:'Molecular chemistry',description:'Raises molecular encounter range and bond formation probability.',values:{moleculeRadius:64,bondRadius:34,bondRate:.48,reactionEnergy:.00025,polymerEnergyCost:.001}},
+  {id:'protocell',name:'Protocell formation',description:'Promotes lipid clustering, membrane formation and permeability.',values:{micelleRadius:18,membraneRadius:26,membranePermeability:.28,protocellRadius:20,minMicelleLipids:3,maxMicelleLipids:10,minMembraneLipids:6}},
+  {id:'metabolism',name:'Metabolic activity',description:'Increases uptake and metabolic throughput while retaining moderate efficiency.',values:{uptakeRadius:64,uptakeAmount:.16,metabolismAmount:.075,metabolicEfficiency:.8,growthAmount:.004}},
+  {id:'symbiosis',name:'Symbiotic emergence',description:'Increases contact range and opportunity for symbiosis and multicellular adhesion.',values:{symbiosisRadius:36,symbiosisRate:.009,adhesionRadius:36,minimumCells:3,morphogenesisRadius:20}},
+  {id:'neural',name:'Neural development',description:'Increases neural reach, connection count and learning rate.',values:{neuralRadius:68,neuralConnections:6,learningRate:.04,neuralEnergyCost:.00015}},
+  {id:'stress',name:'High-energy stress test',description:'A deliberately energetic setup for testing stability and collision response.',values:{initialVelocity:.48,initialQuarkEnergy:.35,initialGluonEnergy:.12,initialElectronEnergy:.2,maxAcceleration:.12,collisionRestitution:.65,thermalConductance:.065}},
+  {id:'survival',name:'Low-energy survival test',description:'Constrains available energy and tests uptake, maintenance and metabolic efficiency.',values:{initialQuarkEnergy:.025,initialGluonEnergy:.002,initialElectronEnergy:.01,maintenanceEnergySource:.000025,maintenanceEnergyDrain:.00011,uptakeAmount:.12,metabolicEfficiency:.9,growthAmount:.0007}}
+];
+const DETAILS = {
+  cohesionRadius:['Sets the distance over which generic long-range cohesion can act.','Controls the radius of the live CPU interaction rule and resident GPU force pass.','Higher values allow more distant particles to contribute to aggregation; lower values localise clustering.','Couples to cohesion strength, exclusion strength, spatial density and spatial cell size.','This interaction is evaluated by the CPU interaction engine and resident GPU physics shader.'],
+  cohesionStrength:['Scales the generic long-range cohesion force.','Weights the live CPU interaction rule and resident GPU force pass.','Higher values increase attraction between eligible particles; lower values weaken clustering.','Couples to cohesion radius, exclusion strength and velocity damping.','This rule is evaluated by the CPU interaction engine and resident GPU physics shader.'],
+  atomicCondensationRadius:['Sets the interaction range for atom-to-atom condensation.','Controls the radius of the live atom-condensation rule. Atoms are identified by a dedicated resident metadata category.','Higher values let atoms influence one another at greater distances; lower values restrict condensation to close neighbours.','Couples to atomic-condensation strength and the population of atoms.','This rule is evaluated by the CPU interaction engine and resident GPU physics shader.'],
+  atomicCondensationStrength:['Scales attraction between atoms during condensation.','Weights the live atom-condensation rule on CPU and resident GPU.','Higher values strengthen atom clustering; lower values weaken it.','Couples to atomic-condensation radius, exclusion and thermal motion.','This rule is evaluated by the CPU interaction engine and resident GPU physics shader.'],
+  exclusionRadius:['Sets the distance within which the generic short-range repulsion acts.','Controls the radius of the live short-range exclusion rule on CPU and resident GPU.','Higher values keep particles separated over a wider distance; lower values permit closer packing.','Couples to exclusion strength, collision radius and cohesion.','This rule is evaluated by the CPU interaction engine and resident GPU physics shader.'],
+  exclusionStrength:['Scales generic short-range repulsion.','Weights the live short-range exclusion rule on CPU and resident GPU.','Higher values push eligible particles apart more strongly; lower values allow denser local packing.','Couples to exclusion radius, collision correction and cohesion strength.','This rule is evaluated by the CPU interaction engine and resident GPU physics shader.'],
+  electrostaticStrength:['Scales the charge-dependent force between charged particles.','Used by the particle-force solver; resident GPU mode receives the corresponding physics uniform.','Higher values amplify charge separation and attraction/repulsion. Lower values make charge less influential.','Couples strongly to charge distribution, electrostatic search radius, softening and maximum acceleration.','Increase with search radius for longer-range charge organisation; excessive strength can dominate nuclear and collision dynamics.'],
+  thermalConductance:['Controls the rate of thermal energy exchange between nearby particles.','Scales pairwise heat transfer in the thermal exchange stage.','Higher values equalise neighbouring temperatures faster; lower values preserve local thermal differences.','Interacts with thermal exchange radius, heat capacity and energy availability.','Raise radius and conductance together when testing rapid thermal equilibration.'],
+  fusionProbability:['Sets the per-opportunity probability used by the fusion decision.','Consumed by the nuclear fusion candidate/acceptance path.','Higher values increase fusion attempts that pass the other eligibility checks; lower values suppress them.','Interacts with fusion radius, maximum fusion speed, minimum atomic number and throughput.','A high probability cannot force fusion when candidates fail eligibility or energy constraints.'],
+  fusionThroughput:['Scales the number/rate of fusion opportunities processed.','Applied in the fusion processing path as a throughput control.','Higher values allow more opportunities per interval; lower values throttle processing.','Interacts with fusion probability, fusion radius and frame/assembly intervals.','Watch event counts and frame time when increasing it.'],
+  bondRate:['Controls the baseline rate of molecular bond formation.','Passed into molecular assembly alongside candidate geometry and energy checks.','Higher values make eligible bonds more likely; lower values reduce assembly.','Interacts with bond radius, reaction energy, temperature and valence constraints.','It does not bypass chemistry validity or transaction checks.'],
+  membranePermeability:['Controls passive material permeability through membranes.','Passed to membrane transport candidate evaluation and transport commits.','Higher values permit faster exchange; lower values isolate compartment contents.','Interacts with uptake radius, channel conductance/selectivity and substrate gradients.','High permeability can erase gradients needed to sustain metabolism.'],
+  uptakeAmount:['Sets the requested substrate uptake amount per eligible cellular update.','Used by nutrient transport and metabolism request construction.','Higher values increase demand, subject to available substrate and membrane transport.','Interacts with uptake radius, permeability, metabolism amount and energy conversion.','Actual accepted transfer can be lower than the requested amount.'],
+  metabolismAmount:['Sets the requested substrate consumption for metabolism.','Feeds the metabolism proposal and authoritative biology transaction.','Higher values increase potential metabolic throughput; lower values conserve substrate.','Interacts with uptake amount, metabolic efficiency and maintenance drain.','The material ledger limits actual consumption to available substrate.'],
+  metabolicEfficiency:['Controls the fraction of consumed substrate converted into useful energy.','Used by the metabolism conversion pathway.','Higher values yield more useful energy per consumed substrate; lower values increase losses.','Interacts with metabolism amount, growth cost and maintenance drain.','Efficiency is not a substitute for sufficient substrate supply.'],
+  growthAmount:['Sets the amount of growth requested during eligible cellular updates.','Used by cellular growth logic subject to energy and maturity checks.','Higher values accelerate size increase when conditions permit; lower values slow growth.','Interacts with growth cost, reproduction cost, maturity threshold and energy supply.','Growth can remain dormant if its preconditions are not met.'],
+  reproductionInterval:['Sets the interval between reproduction eligibility checks.','Read by the cellular reproduction scheduler.','Lower intervals create more frequent opportunities; higher intervals delay them.','Interacts with maturity threshold, reproduction cost/share and available energy.','An interval creates an opportunity, not a guarantee of reproduction.'],
+  heatDiffusion:['Controls diffusion of the heat field between neighbouring field cells.','Used by the field update step.','Higher values smooth thermal gradients faster; lower values preserve localised heat.','Interacts with field update timing, thermal exchange and heat sources/sinks.','Large diffusion can erase local thermal niches.'],
+  morphogenDiffusion:['Controls spatial spreading of morphogen field values.','Used by the morphogen field update.','Higher values broaden signals; lower values keep them local.','Interacts with morphogen decay, morphogenesis radius and development interval.','Diffusion and decay should be tuned together.'],
+  morphogenDecay:['Controls loss of morphogen signal over time.','Applied during the morphogen field update.','Higher values shorten signal persistence; lower values allow signals to accumulate.','Interacts with morphogen diffusion, signal production and development interval.','Near-zero decay can allow persistent field accumulation.'],
+  learningRate:['Scales neural weight adaptation during learning updates.','Used by the neural learning step when eligible connections receive updates.','Higher values adapt weights faster; lower values make learning slower.','Interacts with neural connections, neural radius, energy cost and update interval.','Large values can destabilise learning dynamics.']
 };
-const writeStore = value => {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(value)); }
-  catch { /* Storage may be unavailable in private browsing. */ }
-};
 
-export function enhanceSimulationSliderDrawer({ root, params, onChange = () => {}, onReset = () => {} }) {
-  if (!root || !params) throw new TypeError('Slider drawer requires a root and parameter object');
-  const saved = readStore();
-  const controls = [...root.querySelectorAll('input[type="range"]')];
-  const defaults = new Map();
-  const groups = [...root.querySelectorAll('.setting-group')];
+Object.assign(DETAILS,{
+  electrostaticRadius:['Sets the neighbour-search distance for charged-particle interactions.','Passed to the resident physics broadphase and electrostatic force calculation.','Larger values include more distant charged neighbours; smaller values make charge interactions more local.','Couples to electrostatic strength, softening, particle density and spatial-grid cell size.','Large radii increase broadphase work and may make long-range charge dominate local structure.'],
+  electrostaticSoftening:['Softens the electrostatic force at very short separation.','Provides a distance floor in the charge-force denominator to avoid singular or extreme accelerations.','Higher values reduce close-range force spikes; lower values make near-contact charge interactions sharper.','Couples to electrostatic strength, maximum acceleration and collision radius.','Do not set to zero unless the force equation explicitly protects the denominator.'],
+  maxAcceleration:['Caps acceleration produced by the particle physics solver.','Applied as a bound after force contributions are accumulated.','Higher values permit sharper acceleration changes; lower values limit instability but can suppress strong interactions.','Couples to all force strengths, timestep, velocity damping and collision correction.','A low cap can make other force sliders appear ineffective.'],
+  nuclearAttractionRadius:['Sets the reach of the nuclear attraction between eligible nuclear constituents.','Passed to the resident physics pair search and nuclear force evaluation.','Larger values allow more distant constituents to attract; smaller values restrict attraction to close pairs.','Couples to nuclear force strength, force range, maximum force and constituent density.','The attraction only applies to entities in the nuclear metadata category.'],
+  nuclearForceStrength:['Scales the nuclear attraction contribution.','Weights the nuclear force term in the resident physics solver.','Higher values strengthen eligible nuclear attraction; lower values weaken binding tendency.','Couples to nuclear radius, force range, maximum force and acceleration cap.','A force increase cannot create a bound nucleus without eligible particles and suitable energy.'],
+  nuclearForceRange:['Controls the effective falloff/range of the nuclear force term.','Passed as the nuclear force range parameter to the physics solver.','Increasing it broadens the effective interaction profile; decreasing it localises the force.','Couples to nuclear attraction radius, force strength and maximum force.','The exact shape is defined by the shader force law; the search radius remains a separate limit.'],
+  nuclearMaxForce:['Caps the magnitude of the nuclear force contribution.','Passed to the resident nuclear force shader as a force ceiling.','Higher values permit stronger binding impulses; lower values limit nuclear acceleration.','Couples to nuclear strength, force range, maximum acceleration and timestep.','The global acceleration cap can still constrain the final result.'],
+  collisionRadius:['Sets the particle collision size used for overlap detection.','Consumed by broadphase pair selection and the collision correction pass.','Larger radii cause earlier contact and more separation; smaller radii allow closer packing.','Couples to collision correction, restitution, particle mass and spatial search reach.','Changing collision size does not resize the rendered sprite unless the render scale is also changed.'],
+  collisionRestitution:['Controls the fraction of relative normal speed retained after a collision.','Used by the collision impulse calculation.','Higher values produce more elastic rebounds; lower values dissipate more normal kinetic energy.','Couples to collision radius, mass, damping and collision frequency.','Repeated high-restitution contacts can keep a dense system energetic.'],
+  collisionMaxCorrection:['Limits positional correction applied to overlapping particles.','Bounds the collision solver correction per physics step.','Higher values resolve overlap more aggressively; lower values spread correction over more steps.','Couples to collision radius, solver iterations, timestep and particle density.','Excessive correction can create visible jumps; too little can leave persistent overlap.'],
+  thermalRadius:['Sets the neighbour distance used for thermal exchange.','Passed to the thermal pair-search and exchange proposal pass.','Larger values permit heat exchange across wider gaps; smaller values keep transfer local.','Couples to thermal conductance, heat capacity, field diffusion and particle density.','A larger radius increases pair work and can flatten local thermal gradients.'],
+  nuclearRadius:['Sets the characteristic nuclear assembly scale used by the CPU chemistry/assembly path.','Read by nuclear assembly and candidate geometry checks.','Larger values broaden candidate proximity; smaller values demand tighter clustering.','Couples to hadron radius, nuclear force settings, energy and constituent counts.','This is distinct from the resident physics nuclear attraction radius.'],
+  hadronRadius:['Sets the characteristic hadron assembly scale.','Used by the CPU assembly path when evaluating constituent proximity and hadron geometry.','Larger values allow more spread-out constituents; smaller values require tighter assembly.','Couples to nuclear radius, constituent density, thermal motion and assembly interval.','It does not directly alter the resident GPU collision radius.'],
+  atomRadius:['Sets the characteristic atom-scale assembly/interaction distance.','Consumed by the CPU atom formation and atomic geometry path.','Larger values permit more spread-out atomic configurations; smaller values make assembly more compact.','Couples to nuclear structure, electron proximity and atomic condensation radius.','The exact atom-formation eligibility checks remain authoritative.'],
+  bondRadius:['Sets the maximum geometric reach for molecular bond candidates.','Passed into molecular assembly candidate discovery before reaction proposal and validation.','Larger values admit more distant candidate pairs; smaller values require closer molecular contacts.','Couples to bond rate, molecule radius, reaction energy, thermal state and valence.','Candidate geometry alone does not guarantee a bond.'],
+  reactionEnergy:['Sets the energy threshold/cost parameter used by molecular reaction eligibility.','Read by the chemistry reaction and energy-transaction path.','Increasing it makes reactions more energetically demanding; decreasing it relaxes the energy condition.','Couples to bond rate, thermal energy, molecular composition and available energy.','The authoritative energy ledger can still reject an unaffordable reaction.'],
+  moleculeRadius:['Sets the molecular encounter/assembly distance scale.','Used by molecular candidate discovery and assembly neighbourhood checks.','Larger values admit more distant molecular candidates; smaller values localise encounters.','Couples to bond radius, bond rate, reaction energy and entity density.','Large search radii can increase candidate workload and false opportunities filtered later.'],
+  fusionRadius:['Sets the geometric reach for fusion candidate pairs.','Consumed by the CPU fusion candidate discovery path.','Larger values create more eligible encounters; smaller values restrict fusion to close nuclei.','Couples to fusion probability, maximum fusion speed, nuclear size and throughput.','Candidates still need to satisfy speed, composition, energy and atomic-number rules.'],
+  maxFusionSpeed:['Sets the maximum relative speed allowed for fusion candidates.','Read by fusion eligibility checks.','Higher values admit faster encounters; lower values require slower, more captured interactions.','Couples to fusion radius, probability, nuclear mass and thermal motion.','Increasing it can admit disruptive collisions, not just productive fusion.'],
+  maxAtomicNumber:['Caps the atomic number of fusion products.','Used by the fusion product eligibility and product-construction path.','Higher values permit heavier products; lower values restrict the product range.','Couples to minimum fusion atomic number, fusion channels and available constituent inventory.','This is a discrete integer-like limit; product availability remains channel-dependent.'],
+  atomizationDelay:['Sets the delay before eligible structures can be atomized or recycled.','Consumed by the atomization/lifecycle timing path.','Longer delays retain structures for longer; shorter delays permit earlier breakdown.','Couples to structure stability, energy, chemistry throughput and simulation intervals.','The delay only applies to entities meeting the atomization conditions.'],
+  minFusionAtomicNumber:['Sets the lower atomic-number bound for fusion eligibility.','Read by fusion candidate and product constraints.','Raising it excludes lighter nuclei; lowering it admits a wider set of small nuclei.','Couples to maximum atomic number, fusion channels and small-nucleus fraction.','Keep the minimum at or below the maximum to avoid an empty eligibility interval.'],
+  smallNucleusFraction:['Controls the fraction/weight assigned to small-nucleus fusion pathways.','Consumed by the fusion channel selection logic.','Higher values bias opportunity toward the small-nucleus route; lower values reduce that route\'s share.','Couples to minimum/maximum atomic number, fusion throughput and channel availability.','It redistributes eligible opportunities; it does not create missing reactants.'],
+  polymerEnergyCost:['Sets the energy cost associated with polymer growth/extension.','Consumed by the polymer assembly energy accounting.','Higher values make polymer extension more expensive; lower values reduce the required energy.','Couples to reaction energy, available substrate, metabolism and polymer length.','The energy ledger can reject growth when the required cost is unavailable.'],
+  micelleRadius:['Sets the geometric scale for lipid micelle clustering.','Used by lipid aggregation and micelle formation checks.','Larger values permit more spread-out lipid clusters; smaller values require tighter clusters.','Couples to membrane radius, lipid counts, temperature and particle density.','The lipid-count thresholds still constrain formation.'],
+  membraneRadius:['Sets the characteristic size used for membrane assembly.','Consumed by membrane geometry and lipid arrangement checks.','Larger values permit larger membrane structures; smaller values favour compact assemblies.','Couples to micelle radius, minimum membrane lipids, protocell radius and permeability.','A radius change alone cannot form a membrane without enough eligible lipids.'],
+  protocellRadius:['Sets the characteristic radius for protocell formation and compartment geometry.','Read by protocell assembly and containment checks.','Larger values allow larger compartments; smaller values constrain assembly to compact structures.','Couples to membrane radius, lipid inventory and permeability.','The value does not override membrane integrity or minimum-lipid requirements.'],
+  minMicelleLipids:['Sets the minimum lipid count required for a micelle candidate.','Used by micelle assembly eligibility.','Higher values require larger lipid clusters; lower values allow smaller clusters.','Couples to maximum micelle lipids, micelle radius and available lipid population.','Keep the minimum at or below the maximum.'],
+  maxMicelleLipids:['Sets the upper lipid count accepted for micelle assembly.','Used by micelle assembly limits.','Higher values allow larger micelles; lower values cap cluster size.','Couples to minimum micelle lipids, micelle radius and lipid supply.','A maximum below the minimum prevents valid cluster sizes.'],
+  minMembraneLipids:['Sets the minimum lipid inventory required to form a membrane.','Used by membrane assembly eligibility.','Higher values require more lipid material; lower values allow smaller membrane precursors.','Couples to membrane radius, protocell radius and available lipid substrate.','A lower threshold can permit fragile or undersized compartments.'],
+  reproductionInterval:['Sets the interval between cellular reproduction checks.','Read by the cellular reproduction scheduler.','Shorter intervals create more frequent opportunities; longer intervals slow the opportunity cycle.','Couples to maturity, reproduction cost/share, maintenance and cellular update interval.','A check does not guarantee reproduction if energy or maturity conditions fail.'],
+  reproductionCost:['Sets the energy cost required for a reproduction event.','Consumed by the reproduction transaction and energy checks.','Higher costs make reproduction harder to afford; lower costs reduce the energy barrier.','Couples to maintenance drain, growth cost, reproduction share and available energy.','The transaction remains bounded by the authoritative energy ledger.'],
+  growthCost:['Sets the energy cost associated with cellular growth.','Consumed by cellular growth accounting.','Higher costs slow or prevent growth when energy is scarce; lower costs make growth cheaper.','Couples to growth amount, metabolic efficiency, maintenance and reproduction cost.','Growth still depends on maturity and lifecycle eligibility.'],
+  maturityThreshold:['Sets the maturity requirement for lifecycle transitions such as reproduction.','Read by cellular lifecycle eligibility checks.','Higher thresholds delay maturity-dependent transitions; lower thresholds allow earlier eligibility.','Couples to growth amount, reproduction interval, cell energy and developmental state.','Lowering the threshold does not bypass other lifecycle requirements.'],
+  reproductionShare:['Sets the fraction/share of resources allocated during reproduction.','Consumed by the reproduction resource split/transfer path.','Higher values allocate a larger share to offspring; lower values retain more resources in the parent.','Couples to reproduction cost, parent energy, offspring viability and maintenance.','Extreme values can leave either parent or offspring under-resourced.'],
+  minimumMetabolicEvents:['Sets the minimum metabolic activity required by an eligibility gate.','Read by the relevant cellular/evolution readiness checks.','Higher values require more completed metabolic events; lower values relax that gate.','Couples to metabolism amount, uptake, maintenance and evolution energy.','This is an event-count threshold, not a metabolic rate.'],
+  minimumEvolutionEnergy:['Sets the minimum energy threshold for evolution eligibility.','Read by evolutionary transition checks.','Higher values make transitions more selective; lower values permit transitions with less stored energy.','Couples to maintenance, metabolism, reproduction and evolution interval.','Eligibility still depends on the required lineage/state conditions.'],
+  symbiosisRadius:['Sets the distance for symbiotic partner discovery.','Used by the CPU symbiosis candidate search.','Larger values allow more distant potential partners; smaller values require close contact.','Couples to symbiosis rate, entity density, adhesion radius and energy state.','A candidate pair must still satisfy compatibility and lifecycle checks.'],
+  symbiosisRate:['Scales the probability/rate of symbiotic association for eligible candidates.','Consumed by symbiosis event selection.','Higher values increase successful associations among eligible candidates; lower values suppress them.','Couples to symbiosis radius, partner availability, energy and update interval.','It cannot create partners or bypass compatibility rules.'],
+  adhesionRadius:['Sets the reach for cell-to-cell adhesion.','Used by multicellular contact and adhesion candidate checks.','Larger values allow cells to adhere across wider gaps; smaller values require tighter contact.','Couples to symbiosis radius, minimum cell count and morphogenesis radius.','Adhesion only occurs for eligible compatible cells.'],
+  minimumCells:['Sets the minimum cell count for multicellular development eligibility.','Read by multicellular transition checks.','Higher values require larger assemblies; lower values permit smaller groups.','Couples to adhesion radius, morphogenesis radius and available cell population.','It is a threshold, not a command to create cells.'],
+  morphogenesisRadius:['Sets the spatial reach for morphogenetic organisation.','Used by multicellular development and morphogenetic neighbourhood checks.','Larger values coordinate across wider regions; smaller values localise organisation.','Couples to morphogen diffusion/decay, adhesion and development interval.','Large radii can blur local pattern boundaries.'],
+  neuralRadius:['Sets the neighbourhood reach for neural connection candidates.','Used by neural network connection discovery.','Larger values allow more distant neurons to connect; smaller values localise the network.','Couples to neural connection count, energy cost and neural update interval.','Connection eligibility and energy constraints still apply.'],
+  neuralConnections:['Sets the target/maximum number of neural connections per eligible node.','Consumed by neural graph construction.','Higher values permit denser connectivity; lower values create sparser networks.','Couples to neural radius, learning rate and neural energy cost.','Actual degree can be lower when there are too few eligible neighbours.'],
+  neuralEnergyCost:['Sets the energy cost associated with neural activity or connection maintenance.','Consumed by neural energy accounting.','Higher costs make dense or active networks more expensive; lower costs reduce the burden.','Couples to neural connection count, learning rate, metabolism and maintenance.','Energy scarcity can limit neural development regardless of connection settings.'],
+  initialUpQuarks:['Sets the starting count of up quarks.','Consumed when the initial world population is seeded.','Higher values increase the initial up-quark population; lower values reduce it.','Couples to down-quark count, gluons, electrons, world spread and initial energy.','WORLD RESET REQUIRED · this only changes a newly seeded world.'],
+  initialDownQuarks:['Sets the starting count of down quarks.','Consumed when the initial world population is seeded.','Higher values increase the initial down-quark population; lower values reduce it.','Couples to up-quark count, gluons, proton/neutron composition and initial energy.','WORLD RESET REQUIRED · this only changes a newly seeded world.'],
+  initialGluons:['Sets the starting gluon population.','Consumed by initial world seeding.','Higher values increase available gluons; lower values reduce the initial strong-interaction carriers.','Couples to quark counts, initial gluon energy and early hadron formation.','WORLD RESET REQUIRED · this only changes a newly seeded world.'],
+  initialElectrons:['Sets the starting electron population.','Consumed by initial world seeding.','Higher values increase available electrons; lower values reduce the initial electron population.','Couples to charge balance, atom formation and initial electron energy.','WORLD RESET REQUIRED · this only changes a newly seeded world.'],
+  initialMatterSpread:['Sets the spatial spread of the initial matter distribution.','Consumed by initial position generation.','Higher values distribute initial entities across more of the world; lower values concentrate them more tightly.','Couples to world size, initial velocity and early interaction radii.','WORLD RESET REQUIRED · this only changes a newly seeded world.'],
+  initialVelocity:['Sets the starting velocity scale for seeded entities.','Consumed by initial velocity generation.','Higher values create more energetic initial motion; lower values start the world more quietly.','Couples to force strength, collision restitution, damping and thermal state.','WORLD RESET REQUIRED · this only changes a newly seeded world.'],
+  initialQuarkEnergy:['Sets the starting energy assigned to quarks.','Consumed by initial entity energy seeding.','Higher values increase initial quark energy reserves; lower values constrain early reactions.','Couples to gluon/electron energy, fusion and early assembly costs.','WORLD RESET REQUIRED · this only changes a newly seeded world.'],
+  initialGluonEnergy:['Sets the starting energy assigned to gluons.','Consumed by initial entity energy seeding.','Higher values increase initial gluon energy; lower values constrain strong-interaction activity.','Couples to gluon population, quark energy and early nuclear assembly.','WORLD RESET REQUIRED · this only changes a newly seeded world.'],
+  initialElectronEnergy:['Sets the starting energy assigned to electrons.','Consumed by initial entity energy seeding.','Higher values increase initial electron energy; lower values constrain early atomic processes.','Couples to electron population, charge interactions and atom formation.','WORLD RESET REQUIRED · this only changes a newly seeded world.'],
+  randomSeed:['Sets the deterministic seed used to generate the initial world.','Consumed by the seeded random initialisation path.','Changing it changes the generated arrangement while keeping the same configuration reproducible.','Use with initial population, spread and velocity controls when comparing scenarios.','WORLD RESET REQUIRED · same seed and settings should reproduce the same initialisation path.'],
+  physicsInterval:['Sets how often the particle physics update is dispatched.','Consumed by the simulation scheduler and resident GPU physics cadence.','Smaller intervals update physics more frequently; larger intervals reduce update frequency.','Couples to timestep, maximum frame delta, force strength and numerical stability.','Changing cadence changes effective dynamics and performance, not just visual smoothness.'],
+  cellularInterval:['Sets the cadence of cellular physiology updates.','Consumed by the cellular update scheduler.','Smaller intervals run cellular processes more often; larger intervals slow their progression.','Couples to metabolism, growth, reproduction and maintenance rates.','Rate parameters should be interpreted relative to this interval.'],
+  evolutionInterval:['Sets the cadence of evolutionary evaluation.','Consumed by the evolution scheduler.','Shorter intervals evaluate evolutionary transitions more often; longer intervals slow them.','Couples to minimum evolution energy, metabolic event thresholds and population size.','Frequent checks do not guarantee an evolutionary event.'],
+  developmentInterval:['Sets the cadence of multicellular and morphogenetic development updates.','Consumed by the development scheduler.','Shorter intervals advance development more frequently; longer intervals slow pattern formation.','Couples to morphogen diffusion/decay, morphogenesis radius and cell count.','Development still requires eligible multicellular structures.'],
+  neuralInterval:['Sets the cadence of neural network updates.','Consumed by the neural scheduler.','Shorter intervals update neural state more frequently; longer intervals reduce update frequency.','Couples to learning rate, neural radius, connection count and energy cost.','Very frequent updates increase CPU-side work.'],
+  assemblyInterval:['Sets the cadence of molecular and structural assembly work.','Consumed by the assembly scheduler.','Shorter intervals create more frequent assembly opportunities; longer intervals slow construction.','Couples to bond rate, reaction energy, fusion throughput and candidate workload.','Assembly checks still depend on eligible candidates and available energy.'],
+  statisticsInterval:['Sets the interval between statistics and diagnostics updates.','Consumed by the statistics scheduler.','Shorter intervals refresh diagnostics more often; longer intervals reduce monitoring overhead.','Couples to UI refresh cadence and performance measurement.','This is primarily an observability/performance control, not a physics force.'],
+  maxFrameDelta:['Caps the frame-time delta admitted to simulation stepping.','Consumed by the frame scheduler to limit large timestep jumps.','Higher values allow larger catch-up steps after stalls; lower values discard more elapsed time during long frames.','Couples to physics interval, solver stability and mobile frame pacing.','A lower cap can slow simulated time during sustained frame drops.'],
+  velocityDamping:['Controls velocity retention between physics updates.','Applied by the resident physics integration step.','Values nearer one preserve momentum; lower values damp motion more strongly.','Couples to force strengths, collision restitution, timestep and thermal motion.','Excessive damping can hide weak forces; too little can preserve unwanted energy.'],
+  boundaryBounce:['Controls velocity response when particles reach world boundaries.','Applied by the resident physics boundary handling.','Higher values retain more normal velocity on impact; lower values absorb more motion.','Couples to world dimensions, damping, collision restitution and initial velocity.','This does not enable world wrapping; it controls boundary response.'],
+  maintenanceEnergySource:['Sets the baseline energy supplied to eligible cells during maintenance.','Consumed by cellular maintenance energy accounting.','Higher values provide more maintenance energy; lower values make survival more resource-limited.','Couples to maintenance drain, metabolism amount, uptake and population size.','Energy supply is still constrained by the model\'s ledger and eligibility rules.'],
+  maintenanceEnergyDrain:['Sets the baseline energy consumed by cellular maintenance.','Consumed by cellular maintenance energy accounting.','Higher values increase upkeep demand; lower values reduce the energy burden.','Couples to maintenance source, metabolic efficiency, growth and reproduction.','If drain exceeds available supply, growth and reproduction may stall.'],
+  stimulusDiffusion:['Controls spatial spreading of the stimulus field.','Consumed by the stimulus field update.','Higher values spread stimulus more broadly; lower values keep it local.','Couples to stimulus decay, initial stimulus strength and field update cadence.','Large diffusion can erase local stimulus gradients.'],
+  stimulusDecay:['Controls loss of stimulus field intensity over time.','Consumed by the stimulus field update.','Higher values shorten stimulus persistence; lower values allow signals to persist.','Couples to stimulus diffusion, stimulus production and development response.','Near-zero decay can allow signal accumulation.'],
+  initialStimulusStrength:['Sets the initial intensity of the stimulus field.','Consumed when the initial stimulus field is seeded.','Higher values start with a stronger stimulus; lower values start with a weaker one.','Couples to stimulus diffusion/decay and any behaviour that responds to the stimulus field.','WORLD RESET REQUIRED · this only changes a newly seeded world.'],
+  constraintIterations:['Sets the number of constraint-solver iterations per physics update.','Consumed by the constraint solver during each simulation step.','More iterations can resolve constraints more accurately but cost more CPU time; fewer iterations are cheaper but may leave residual error.','Couples to collision correction, density, timestep and frame budget.','The solver clamps this to at least one iteration.'],
+  spatialCellSize:['Sets the spatial cell scale used for neighbour indexing.','Consumed by spatial partitioning and broadphase construction.','Smaller cells localise buckets but can increase bucket traversal; larger cells reduce bucket count but increase candidate density.','Couples to interaction radii, maximum force reach, world size and particle count.','Poor cell sizing can erase the performance benefit of spatial indexing.'],
+  fusionThroughput:['Scales the number/rate of fusion opportunities processed.','Applied in the fusion processing path as a throughput control.','Higher values allow more opportunities per interval; lower values throttle processing.','Interacts with fusion probability, fusion radius and frame/assembly intervals.','Watch event counts and frame time when increasing it.']
+});
 
+Object.assign(DETAILS,{
+  uptakeRadius:['Sets the spatial reach for nutrient/substrate uptake candidate discovery.','Used by the cellular uptake and transport request path.','Larger values allow uptake candidates to be found farther away; smaller values make uptake more local.','Couples to membrane permeability, uptake amount, substrate gradients and cell density.','Candidate reach does not guarantee material transfer; membrane and inventory checks still apply.'],
+  spatialGridCols:['Sets the number of columns in the simulation spatial field/grid.','Consumed when the world spatial grid is created and when spatial indexing is configured.','More columns create narrower horizontal cells; fewer columns create wider cells.','Couples to grid rows, world dimensions, spatial cell size and field resolution.','WORLD RESET REQUIRED · grid dimensions are allocated at world initialisation.'],
+  spatialGridRows:['Sets the number of rows in the simulation spatial field/grid.','Consumed when the world spatial grid is created and when spatial indexing is configured.','More rows create narrower vertical cells; fewer rows create taller cells.','Couples to grid columns, world dimensions, spatial cell size and field resolution.','WORLD RESET REQUIRED · grid dimensions are allocated at world initialisation.']
+});
+function readStore(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}')||{}}catch{return{}}}
+function writeStore(value){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(value))}catch{}}
+const safe=(value,fallback)=>Number.isFinite(Number(value))?Number(value):fallback;
+export function enhanceSimulationSliderDrawer({root,params,onChange=()=>{},onReset=()=>{}}){
+  if(!root||!params)throw new TypeError('Slider drawer requires a root and parameter object');
+  const saved=readStore(),controls=[...root.querySelectorAll('input[type="range"]')],defaults=new Map(),groups=[...root.querySelectorAll('.setting-group')];
   root.classList.add('simulation-slider-drawer');
-  root.insertAdjacentHTML('afterbegin', '<div class="slider-drawer-toolbar"><span>LIVE PARAMETERS</span><div class="slider-drawer-actions"><button type="button" data-slider-reset-ranges>RESET RANGES</button><button type="button" data-slider-reset>RESET ALL</button></div></div>');
-  root.insertAdjacentHTML('beforeend', '<p class="slider-drawer-help">Drag to adjust · Hold a slider to edit its range · Changes save automatically</p>');
-
-  const persist = () => {
-    const state = { values: {}, ranges: {}, collapsed: {} };
-    for (const input of controls) {
-      state.values[input.id] = Number(input.value);
-      state.ranges[input.id] = { min: Number(input.min), max: Number(input.max), step: input.step };
-    }
-    groups.forEach((group, index) => { state.collapsed[index] = group.classList.contains('is-collapsed'); });
-    writeStore(state);
-  };
-
-  for (const group of groups) {
-    const heading = group.querySelector('.setting-title');
-    if (!heading) continue;
-    const label = heading.textContent.trim();
-    heading.setAttribute('role', 'button');
-    heading.setAttribute('tabindex', '0');
-    heading.setAttribute('aria-expanded', 'true');
-    heading.insertAdjacentHTML('beforeend', '<span class="group-chevron" aria-hidden="true">▾</span>');
-    const toggle = () => {
-      const collapsed = group.classList.toggle('is-collapsed');
-      heading.setAttribute('aria-expanded', String(!collapsed));
-      persist();
-    };
-    heading.addEventListener('click', toggle);
-    heading.addEventListener('keydown', event => {
-      if (event.target !== heading) return;
-      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); }
-    });
-    const reset = document.createElement('button');
-    reset.type = 'button'; reset.className = 'group-reset'; reset.textContent = 'RESET';
-    reset.title = 'Reset ' + label + ' parameters';
-    reset.addEventListener('click', event => {
-      event.stopPropagation();
-      for (const input of group.querySelectorAll('input[type="range"]')) {
-        const value = defaults.get(input.id);
-        if (value === undefined) continue;
-        input.value = String(value); input.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-      persist();
-    });
-    heading.append(reset);
+  const originalGroups=new Map(groups.map(g=>[g.querySelector('.setting-title')?.textContent.trim(),g]));
+  const reorganized=document.createDocumentFragment();
+  for(const [id,label,names] of GROUPS){
+    const section=document.createElement('section');section.className='setting-group parameter-group';section.dataset.group=id;
+    const heading=document.createElement('button');heading.type='button';heading.className='setting-title';heading.setAttribute('aria-expanded','true');heading.innerHTML='<span>'+label+'</span><span class="group-chevron" aria-hidden="true">▾</span>';
+    const body=document.createElement('div');body.className='parameter-group-body';const header=document.createElement('div');header.className='parameter-group-header';header.append(heading);section.append(header,body);const resetGroup=document.createElement('button');resetGroup.type='button';resetGroup.className='group-reset';resetGroup.textContent='RESET GROUP';resetGroup.addEventListener('click',event=>{event.stopPropagation();for(const input of body.querySelectorAll('input[type="range"]')){input.min=input.dataset.defaultMin;input.max=input.dataset.defaultMax;input.step=input.dataset.defaultStep;input.value=String(defaults.get(input.id));input.dispatchEvent(new Event('input',{bubbles:true}))}persist()});header.append(resetGroup);
+    for(const name of names){const old=originalGroups.get(name);if(old){for(const child of [...old.querySelectorAll('.range-control')])body.append(child);}}
+    heading.addEventListener('click',()=>{const collapsed=section.classList.toggle('is-collapsed');heading.setAttribute('aria-expanded',String(!collapsed));persist()});
+    reorganized.append(section);
   }
-
-  for (const input of controls) {
-    const output = root.querySelector('#' + CSS.escape(input.id + 'Value'));
-    const defaultValue = Number(input.dataset.default ?? input.defaultValue ?? input.value);
-    input.dataset.default = String(defaultValue);
-    input.dataset.min = input.getAttribute('min') ?? '0';
-    input.dataset.max = input.getAttribute('max') ?? '100';
-    input.dataset.step = input.getAttribute('step') ?? '1';
-    defaults.set(input.id, defaultValue);
-    const range = saved.ranges?.[input.id];
-    if (range && Number.isFinite(range.min) && Number.isFinite(range.max) && range.min < range.max) {
-      input.min = String(range.min); input.max = String(range.max);
-      if (range.step) input.step = range.step;
-    }
-    const value = saved.values?.[input.id];
-    if (Number.isFinite(value)) input.value = String(Math.max(Number(input.min), Math.min(Number(input.max), value)));
-    const row = input.closest('.range-control');
-    const limits = document.createElement('div');
-    limits.className = 'slider-limits';
-    const min = document.createElement('span'); const max = document.createElement('span');
-    min.className = 'slider-min'; max.className = 'slider-max';
-    limits.append(min, max); row.append(limits);
-    const format = n => Number(n).toLocaleString(undefined, { maximumFractionDigits: 5 });
-    const refresh = () => {
-      if (output) output.textContent = format(input.value);
-      min.textContent = format(input.min); max.textContent = format(input.max);
-    };
-    const apply = () => {
-      const next = Number(input.value);
-      params[input.id] = next;
-      refresh(); persist(); onChange(input.id, next);
-    };
-    input.addEventListener('input', apply);
-    input.addEventListener('change', apply);
-
-    let holdTimer = 0, held = false;
-    const startHold = () => {
-      held = false;
-      holdTimer = setTimeout(() => {
-        held = true;
-        const nextMin = prompt('Minimum value for ' + input.labels?.[0]?.textContent.trim() + ':', input.min);
-        if (nextMin === null) return;
-        const nextMax = prompt('Maximum value for ' + input.labels?.[0]?.textContent.trim() + ':', input.max);
-        if (nextMax === null) return;
-        const low = Number(nextMin), high = Number(nextMax);
-        if (!Number.isFinite(low) || !Number.isFinite(high) || low >= high) {
-          alert('Enter valid bounds. Minimum must be less than maximum.');
-          return;
-        }
-        input.min = String(low); input.max = String(high);
-        input.value = String(Math.max(low, Math.min(high, Number(input.value))));
-        refresh(); apply();
-      }, 650);
-    };
-    const stopHold = () => clearTimeout(holdTimer);
-    input.addEventListener('pointerdown', startHold);
-    for (const event of ['pointerup', 'pointercancel', 'pointerleave']) input.addEventListener(event, stopHold);
-    input.addEventListener('contextmenu', event => { event.preventDefault(); startHold(); setTimeout(stopHold, 700); });
-    refresh();
-    params[input.id] = Number(input.value);
+  groups.forEach(g=>g.remove());
+  const toolbar=document.createElement('div');toolbar.className='slider-drawer-toolbar';toolbar.innerHTML='<span>LIVE PARAMETERS · '+controls.length+'</span><div class="slider-drawer-actions"><button type="button" data-slider-reset-ranges>RESET RANGES</button><button type="button" data-slider-reset>RESET ALL</button></div>';
+  root.insertBefore(toolbar,root.firstChild);root.append(reorganized);
+  const presetWrap=document.createElement('section');presetWrap.className='preset-section';presetWrap.innerHTML='<label for="parameterPreset">SCENARIO PARAMETER PRESETS</label><select id="parameterPreset"><option value="">Choose a parameter profile…</option>'+PRESETS.map(p=>'<option value="'+p.id+'">'+p.name+'</option>').join('')+'</select><p class="preset-description" aria-live="polite">Profiles are coordinated slider bundles for repeatable experiments, not autonomous AI behaviours. They change only the listed parameters; unrelated settings stay untouched.</p><button type="button" data-apply-preset disabled>APPLY PRESET</button>';
+  root.insertBefore(presetWrap,root.children[1]||null);
+  const info=document.createElement('section');info.className='parameter-info';info.hidden=true;info.setAttribute('role','dialog');info.setAttribute('aria-modal','false');info.innerHTML='<header><strong data-info-title></strong><button type="button" data-info-close aria-label="Close parameter information">×</button></header><div class="parameter-info-content"><section><h3>CURRENT CONFIGURATION</h3><p data-info-current></p></section><section><h3>DESCRIPTION</h3><p data-info-description></p></section><section><h3>MECHANICS</h3><p data-info-mechanics></p></section><section><h3>EFFECTS</h3><p data-info-effects></p></section><section><h3>INTERACTIONS & SYNERGIES</h3><p data-info-interactions></p></section><section><h3>LIMITATIONS</h3><p data-info-caveats></p></section><small data-info-status></small></div>';
+  root.append(info);
+  const rangeEditor=document.createElement('section');rangeEditor.className='parameter-range-editor';rangeEditor.hidden=true;rangeEditor.innerHTML='<header><strong>EDIT SLIDER RANGE</strong><button type="button" data-range-close>×</button></header><label>Minimum <input type="number" data-range-min></label><label>Maximum <input type="number" data-range-max></label><div><button type="button" data-range-cancel>CANCEL</button><button type="button" data-range-apply>APPLY</button></div>';
+  root.append(rangeEditor);
+  const persist=()=>{const state={values:{},ranges:{},collapsed:{}};for(const input of controls){state.values[input.id]=Number(input.value);state.ranges[input.id]={min:Number(input.min),max:Number(input.max),step:input.step}}root.querySelectorAll('.parameter-group').forEach(g=>state.collapsed[g.dataset.group]=g.classList.contains('is-collapsed'));writeStore(state)};
+  const format=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:5});
+  const refresh=input=>{const output=root.querySelector('#'+CSS.escape(input.id+'Value'));if(output)output.textContent=format(input.value);const limits=input.closest('.range-control')?.querySelector('.slider-limits');if(limits){limits.children[0].textContent=format(input.min);limits.children[1].textContent=format(input.max)}};
+  for(const input of controls){
+    const defaultValue=safe(input.dataset.default??input.defaultValue??input.value,0);input.dataset.default=String(defaultValue);input.dataset.defaultMin=input.getAttribute('min')||'0';input.dataset.defaultMax=input.getAttribute('max')||'100';input.dataset.defaultStep=input.getAttribute('step')||'1';defaults.set(input.id,defaultValue);
+    const range=saved.ranges?.[input.id];if(range&&Number.isFinite(range.min)&&Number.isFinite(range.max)&&range.min<range.max){input.min=String(range.min);input.max=String(range.max);if(range.step)input.step=range.step}
+    const value=saved.values?.[input.id];if(Number.isFinite(value))input.value=String(Math.max(Number(input.min),Math.min(Number(input.max),value)));
+    const row=input.closest('.range-control'),label=row?.querySelector('label');if(label){const open=event=>{event.preventDefault();openInfo(input,label.textContent.trim())};label.addEventListener('click',open);label.tabIndex=0;label.setAttribute('role','button');label.setAttribute('aria-label','Explain '+label.textContent.trim());label.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openInfo(input,label.textContent.trim())}});const name=document.createElement('button');name.type='button';name.className='parameter-info-trigger';name.textContent='ⓘ';name.setAttribute('aria-label','Explain '+label.textContent.trim());label.after(name);const status=document.createElement('span');status.className='parameter-status '+(RESET_REQUIRED.has(input.id)?'reset':GPU_RESIDENT_PARAMS.has(input.id)?'gpu':'cpu');status.textContent=RESET_REQUIRED.has(input.id)?'RESET':GPU_RESIDENT_PARAMS.has(input.id)?'GPU':'CPU';status.title=RESET_REQUIRED.has(input.id)?'World reset required':GPU_RESIDENT_PARAMS.has(input.id)?'Live resident GPU physics control':'Live CPU biology/field control';label.after(status);name.addEventListener('click',()=>openInfo(input,label.textContent.trim()))}
+    const limits=document.createElement('div');limits.className='slider-limits';limits.innerHTML='<span></span><span></span>';row?.append(limits);
+    const apply=()=>{const next=Number(input.value);params[input.id]=next;refresh(input);persist();onChange(input.id,next)};
+    input.addEventListener('input',apply);input.addEventListener('change',apply);refresh(input);params[input.id]=Number(input.value);
   }
-
-  groups.forEach((group, index) => {
-    if (saved.collapsed?.[index]) {
-      group.classList.add('is-collapsed');
-      group.querySelector('.setting-title')?.setAttribute('aria-expanded', 'false');
-    }
-  });
-
-  root.querySelector('[data-slider-reset-ranges]')?.addEventListener('click', () => {
-    for (const input of controls) {
-      input.min = input.dataset.min;
-      input.max = input.dataset.max;
-      input.step = input.dataset.step;
-      input.value = String(Math.max(Number(input.min), Math.min(Number(input.max), Number(input.value))));
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    persist();
-  });
-  root.querySelector('[data-slider-reset]')?.addEventListener('click', () => {
-    for (const input of controls) {
-      input.min = input.dataset.min || input.getAttribute('min');
-      input.max = input.dataset.max || input.getAttribute('max');
-      input.step = input.dataset.step || input.getAttribute('step');
-      input.value = String(defaults.get(input.id));
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    onReset();
-    persist();
-  });
+  function openInfo(input,label){const d=DETAILS[input.id]||[];const documented=d.length===5;info.hidden=false;info.dataset.parameter=input.id;info.querySelector('[data-info-title]').textContent=label;info.querySelector('[data-info-current]').textContent='Current: '+format(input.value)+' · Default: '+format(defaults.get(input.id))+' · Range: '+format(input.min)+' to '+format(input.max)+' · Step: '+input.step+' · ID: '+input.id;info.querySelector('[data-info-description]').textContent=d[0]||'Parameter-specific documentation is pending source-level verification. The label and identifier describe its intended role, but this panel will not invent a mechanism.';info.querySelector('[data-info-mechanics]').textContent=d[1]||'The UI binds this value to the simulation configuration as '+input.id+'. The exact consumer and calculation have not yet been verified for this parameter.';info.querySelector('[data-info-effects]').textContent=d[2]||'Direction and magnitude of the effect are not yet documented. Treat changes as experimental until the source consumer and a controlled response test are recorded.';info.querySelector('[data-info-interactions]').textContent=d[3]||'Coupled parameters have not yet been verified. No synergy is asserted here until the relevant calculation paths have been traced.';info.querySelector('[data-info-caveats]').textContent=d[4]||'DOCUMENTATION PENDING · backend coverage, eligibility conditions and numerical effect require source-level review and a controlled test.';info.querySelector('[data-info-status]').textContent=RESET_REQUIRED.has(input.id)?'STATUS: WORLD RESET REQUIRED · this value seeds or sizes the world at startup':(documented?'DOCUMENTATION: SOURCE-TRACED · ':'DOCUMENTATION: NEEDS VALIDATION · ')+(GPU_RESIDENT_PARAMS.has(input.id)?'BACKEND: CPU + RESIDENT GPU PHYSICS':'BACKEND: CPU-SIDE SUBSYSTEM · GPU migration/coverage not claimed');}
+  info.querySelector('[data-info-close]').addEventListener('click',()=>info.hidden=true);
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'){info.hidden=true;rangeEditor.hidden=true;activeRange=null}});
+  document.addEventListener('pointerdown',event=>{if(info.hidden)return;if(info.contains(event.target)||event.target.closest?.('.parameter-info-trigger')||event.target.closest?.('.range-control label'))return;info.hidden=true});
+  root.querySelectorAll('.parameter-group').forEach(g=>{if(saved.collapsed?.[g.dataset.group]){g.classList.add('is-collapsed');g.querySelector('.setting-title').setAttribute('aria-expanded','false')}});
+  let activeRange=null;
+  const openRange=input=>{activeRange=input;rangeEditor.hidden=false;rangeEditor.querySelector('[data-range-min]').value=input.min;rangeEditor.querySelector('[data-range-max]').value=input.max;rangeEditor.querySelector('[data-range-min]').focus()};
+  const closeRange=()=>{rangeEditor.hidden=true;activeRange=null};
+  rangeEditor.querySelector('[data-range-close]').addEventListener('click',closeRange);rangeEditor.querySelector('[data-range-cancel]').addEventListener('click',closeRange);
+  rangeEditor.querySelector('[data-range-apply]').addEventListener('click',()=>{if(!activeRange)return;const min=Number(rangeEditor.querySelector('[data-range-min]').value),max=Number(rangeEditor.querySelector('[data-range-max]').value);if(!Number.isFinite(min)||!Number.isFinite(max)||min>=max){rangeEditor.querySelector('[data-range-min]').setCustomValidity('Minimum must be finite and less than maximum');rangeEditor.querySelector('[data-range-min]').reportValidity();return}activeRange.min=String(min);activeRange.max=String(max);activeRange.value=String(Math.max(min,Math.min(max,Number(activeRange.value))));activeRange.dispatchEvent(new Event('input',{bubbles:true}));closeRange()});
+  for(const input of controls){let timer=0,startX=0,startY=0,moved=false,pressValue=input.value;input.addEventListener('pointerdown',e=>{moved=false;pressValue=input.value;startX=e.clientX;startY=e.clientY;timer=setTimeout(()=>{if(!moved){input.value=pressValue;input.dispatchEvent(new Event('input',{bubbles:true}));openRange(input)}},600)});input.addEventListener('pointermove',e=>{if(Math.abs(e.clientX-startX)>8||Math.abs(e.clientY-startY)>8){moved=true;clearTimeout(timer)}});for(const event of ['pointerup','pointercancel','pointerleave'])input.addEventListener(event,()=>clearTimeout(timer));const row=input.closest('.range-control');const edit=document.createElement('button');edit.type='button';edit.className='parameter-range-trigger';edit.textContent='RANGE';edit.setAttribute('aria-label','Edit range for '+(row?.querySelector('label')?.textContent||input.id));edit.addEventListener('click',()=>openRange(input));row?.append(edit)}
+  const presetSelect=presetWrap.querySelector('select'),presetDescription=presetWrap.querySelector('.preset-description'),applyPreset=presetWrap.querySelector('[data-apply-preset]');presetSelect.addEventListener('change',()=>{const p=PRESETS.find(x=>x.id===presetSelect.value);presetDescription.textContent=p?p.description+' '+Object.keys(p.values).length+' parameters will change.'+(Object.keys(p.values).some(id=>RESET_REQUIRED.has(id))?' World reset required for initial-condition changes.':''):'Presets change only listed parameters.';applyPreset.disabled=!p});applyPreset.addEventListener('click',()=>{const p=PRESETS.find(x=>x.id===presetSelect.value);if(!p)return;for(const [id,value] of Object.entries(p.values)){const input=root.querySelector('#'+CSS.escape(id));if(!input)continue;input.value=String(Math.max(Number(input.min),Math.min(Number(input.max),value)));input.dispatchEvent(new Event('input',{bubbles:true}))}presetDescription.textContent=p.name+' applied. Unlisted parameters were left unchanged.'});
+  root.querySelector('[data-slider-reset-ranges]').addEventListener('click',()=>{for(const input of controls){input.min=input.dataset.defaultMin;input.max=input.dataset.defaultMax;input.step=input.dataset.defaultStep;input.value=String(Math.max(Number(input.min),Math.min(Number(input.max),Number(input.value))));input.dispatchEvent(new Event('input',{bubbles:true}))}persist()});
+  root.querySelector('[data-slider-reset]').addEventListener('click',()=>{for(const input of controls){input.min=input.dataset.defaultMin;input.max=input.dataset.defaultMax;input.step=input.dataset.defaultStep;input.value=String(defaults.get(input.id));input.dispatchEvent(new Event('input',{bubbles:true}))}onReset();persist()});
+  root.insertAdjacentHTML('beforeend','<p class="slider-drawer-help">Drag to adjust · Hold a slider or use RANGE to edit bounds · Tap ⓘ for mechanics · Changes save automatically</p>');
+  const style=document.createElement('style');style.textContent=`
+    #settings.simulation-slider-drawer{width:min(420px,calc(100vw - 16px));max-height:calc(100dvh - 64px);padding:10px;overflow:auto;overscroll-behavior:contain}
+    .slider-drawer-toolbar,.parameter-info header,.parameter-range-editor header{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#8ec4b9;font-size:10px;letter-spacing:.08em}
+    .slider-drawer-actions{display:flex;gap:5px}.slider-drawer-toolbar button,.parameter-range-editor button,.preset-section button{border:1px solid #31575a;border-radius:4px;background:#10282b;color:#bce3dc;padding:6px 8px;font:9px ui-monospace,monospace}
+    .parameter-group{margin-top:10px;padding-top:8px;border-top:1px solid #244447} .parameter-group-header{display:flex;align-items:center;gap:8px}.parameter-group .setting-title{flex:1;width:auto;display:flex;align-items:center;justify-content:space-between;border:0;background:transparent;color:#b8d8d5;text-align:left;padding:7px 3px;font:600 10px ui-monospace,monospace;letter-spacing:.06em}.parameter-group.is-collapsed .parameter-group-body{display:none}.parameter-group.is-collapsed .group-chevron{transform:rotate(-90deg)}
+    .parameter-group-body .range-control{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 7px;margin:10px 0;align-items:center}.parameter-group-body .range-control>label{font-size:10px;color:#b8d8d5}.parameter-group-body .range-control output{font-size:10px;color:#e0f5ee}.parameter-group-body input[type=range]{grid-column:1/-1;grid-row:2;width:100%;accent-color:#65b8a8}.slider-limits{grid-column:1/-1;display:flex;justify-content:space-between;color:#719a94;font-size:9px}.parameter-status{border-radius:3px;padding:2px 4px;font:8px ui-monospace,monospace;letter-spacing:.04em}.parameter-status.gpu{background:#153b37;color:#8ed6c7}.parameter-status.cpu{background:#1b2b30;color:#9db5b0}.parameter-status.reset{background:#493323;color:#f2bd83}.parameter-info-trigger,.parameter-range-trigger{border:1px solid #31575a;border-radius:3px;background:#10282b;color:#91c9bd;padding:3px 5px;font:9px ui-monospace,monospace}.parameter-range-trigger{grid-column:3;grid-row:1}.preset-section{display:grid;gap:6px;margin:12px 0;padding:9px;border:1px solid #244447;border-radius:5px}.preset-section label{color:#8ec4b9;font-size:10px;letter-spacing:.08em}.preset-section select,.parameter-range-editor input{width:100%;padding:7px;background:#061013;color:#d6eeea;border:1px solid #31575a;border-radius:4px}.preset-description,.slider-drawer-help{color:#88aaa3;font-size:9px;line-height:1.45;margin:3px 0}.parameter-info,.parameter-range-editor{position:sticky;bottom:0;z-index:2;margin-top:10px;padding:10px;background:#0b2024;border:1px solid #47766e;border-radius:5px;box-shadow:0 6px 24px #000b}.parameter-info[hidden],.parameter-range-editor[hidden]{display:none}.parameter-info header button,.parameter-range-editor header button{border:0;background:transparent;color:#d6eeea;font-size:18px}.parameter-info-content{max-height:44vh;overflow:auto}.parameter-info h3{margin:10px 0 3px;color:#8ec4b9;font:600 9px ui-monospace,monospace;letter-spacing:.08em}.parameter-info p{margin:0;color:#c2d9d3;font:11px/1.45 system-ui,sans-serif}.parameter-info small{display:block;margin-top:10px;color:#8ab0a7;font-size:9px}.parameter-range-editor{display:grid;gap:8px}.parameter-range-editor label{display:grid;gap:4px;color:#b8d8d5;font-size:10px}.parameter-range-editor>div{display:flex;justify-content:flex-end;gap:6px} .parameter-group .range-control label{cursor:pointer}
+  `;root.append(style);
   persist();
-  return { persist, defaults };
+  return{persist,defaults,presets:PRESETS,openInfo};
 }
-
-// Expose the browser entry point for the inline simulation module.
-if (typeof globalThis !== 'undefined') globalThis.enhanceSimulationSliderDrawer = enhanceSimulationSliderDrawer;
+if(typeof globalThis!=='undefined')globalThis.enhanceSimulationSliderDrawer=enhanceSimulationSliderDrawer;

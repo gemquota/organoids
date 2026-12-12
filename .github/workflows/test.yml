@@ -1,7 +1,7 @@
 name: Validate emergence engine
 on:
   push:
-    branches: [main, 'feat/**']
+    branches: [main, 'feat/**', 'webgl2/**']
   pull_request:
     branches: [main]
 jobs:
@@ -15,3 +15,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: node scripts/check-inline.mjs
+      - name: Run unseeded primordial water audit
+        run: node scripts/primordial-run.mjs --steps=3000 --sampleEvery=300 --populationScale=1 --spread=0.08 --physicsEvery=2 --output=primordial-water-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: primordial-water-audit
+          path: primordial-water-audit.json
+          if-no-files-found: error

@@ -20,7 +20,7 @@ export const methods = {
     const findRoot=id=>{let root=id;while(roots.has(root)&&roots.get(root)!==root)root=roots.get(root);return root};
     const join=(a,b)=>{const ra=findRoot(a),rb=findRoot(b);if(ra!==rb)roots.set(ra,rb)};
     for(const link of this.store.activeLinks)if(link.type==='bond'){if(degree.has(link.a))degree.set(link.a,degree.get(link.a)+Math.max(1,finite(link.properties?.order,1)));if(degree.has(link.b))degree.set(link.b,degree.get(link.b)+Math.max(1,finite(link.properties?.order,1)));if(roots.has(link.a)&&roots.has(link.b))join(link.a,link.b)}
-    let formed=0;
+    let formed=0;const gpuReactionData=[],gpuReactionOwners=[],gpuReactionRuntime=options.gpuReactionRuntime,reactionCache=options.reactionCache instanceof Map?options.reactionCache:null;
     for(const a of entities) {
       const pa=a.properties,isAtom=a.type==='atom',profile=isAtom?(profiles.get(Math.floor(finite(pa.atomicNumber,0)))||{valence:0,electronegativity:0,radius:2}):null;
       const capacity=isAtom?profile.valence:Math.max(1,finite(pa.valence,2));
@@ -44,8 +44,11 @@ export const methods = {
         const thermal=(Math.max(0,a.energy)/Math.max(.001,finite(pa.heatCapacity,1))+Math.max(0,b.energy)/Math.max(.001,finite(pb.heatCapacity,1)))*.5;
         const optimal=isAtom?profile.radius+bProfile.radius:radius*.55;
         const geometry=isAtom?Math.exp(-Math.pow((distance-optimal)/Math.max(2,optimal),2)):.7;
-        const probability=1-Math.exp(-rate*affinity*geometry*Math.exp(-activation/Math.max(.02,thermal+.05))*dt);
         const availableEnergy=Math.max(0,finite(a.energy))+Math.max(0,finite(b.energy));
+        const key=a.id+'\\u0000'+b.id,weightedAffinity=rate*dt*affinity*Math.exp(-activation/Math.max(.02,thermal+.05));
+        let probability=1-Math.exp(-weightedAffinity*geometry);
+        if(isAtom&&reactionCache){const cached=reactionCache.get(key),snapshot=cached?.owner;if(snapshot&&cached.valid&&Number.isFinite(cached.probability)&&snapshot.a===a&&snapshot.b===b&&snapshot.ax===finite(pa.x)&&snapshot.ay===finite(pa.y)&&snapshot.bx===finite(pb.x)&&snapshot.by===finite(pb.y)&&snapshot.ae===finite(a.energy)&&snapshot.be===finite(b.energy)&&snapshot.za===za&&snapshot.zb===zb)probability=Math.max(0,Math.min(1,cached.probability))}
+        if(isAtom&&gpuReactionRuntime){const owner={key,a,b,ax:finite(pa.x),ay:finite(pa.y),bx:finite(pb.x),by:finite(pb.y),ae:finite(a.energy),be:finite(b.energy),za,zb};gpuReactionOwners.push(owner);gpuReactionData.push(distance,optimal,weightedAffinity,thermal,Math.max(0,finite(a.energy)),Math.max(0,finite(b.energy)),energyCost,1)}
         if(this.rng.next()>probability||availableEnergy+1e-12<energyCost)continue;
         const electronegativityDelta=isAtom?Math.abs(profile.electronegativity-bProfile.electronegativity):0;
         const kind=isAtom?(electronegativityDelta>1.7?'ionic':electronegativityDelta>.8?'polar-covalent':'covalent'):'complementary';
@@ -63,6 +66,7 @@ export const methods = {
         if(!isAtom)break;
       }
     }
+    if(gpuReactionRuntime&&gpuReactionOwners.length)gpuReactionRuntime.dispatchReactions(new Float32Array(gpuReactionData),gpuReactionOwners); 
     return formed;
   },
   breakChemicalBonds(options={}) {
@@ -187,14 +191,39 @@ export const methods = {
     for(const rna of rnas){const protein=this.translateRNA(rna.id,options);if(protein)proteins.push(protein)}
     return proteins;
   },
-  assembleWater(options={}) {
-    const atoms=[...this.store.entities.values()].filter(e=>e.type==='atom'&&e.state==='active'&&!e.parent),oxygen=atoms.filter(e=>e.properties.atomicNumber===8),hydrogen=atoms.filter(e=>e.properties.atomicNumber===1);
-    const radius=Math.max(.01,finite(options.radius,18));let formed=0;
-    for(const o of oxygen){if(o.parent)continue;const hs=hydrogen.filter(h=>!h.parent&&Math.hypot(h.properties.x-o.properties.x,h.properties.y-o.properties.y)<=radius).sort((a,b)=>Math.hypot(a.properties.x-o.properties.x,a.properties.y-o.properties.y)-Math.hypot(b.properties.x-o.properties.x,b.properties.y-o.properties.y)).slice(0,2);if(hs.length<2)continue;
-      const x=(o.properties.x+hs[0].properties.x+hs[1].properties.x)/3,y=(o.properties.y+hs[0].properties.y+hs[1].properties.y)/3,mass=o.properties.mass+hs.reduce((s,e)=>s+e.properties.mass,0),actions=[{op:'create',type:'water',properties:{x,y,mass,formula:'H2O',bondAngle:104.5,polar:true,dipole:1.85,hydrogenBondSites:2,catalogueId:'water',name:'Water',categoryId:'chemistry',catalogueColor:'#f0a66e'},energy:0,as:'water'},{op:'compose',parent:{ref:'water'},child:o.id},...hs.map(h=>({op:'compose',parent:{ref:'water'},child:h.id}))];
-      for(const e of [o,...hs])if(e.energy>0)actions.push({op:'transfer',from:e.id,to:{ref:'water'},amount:e.energy});
-      const result=this.store.transact(actions,{energy:this.energy,fields:this.energy.fields});if(!result.ok)throw result.error;
-      this._record('water-formation',{parents:[o.id,...hs.map(h=>h.id)],children:[result.refs.water],formula:'H2O'});formed++;
+  assembleWater() {
+    // Proximity alone is not chemistry. Promote only a bonded H-O-H component.
+    const atoms=[...this.store.entities.values()].filter(e=>e.type==='atom'&&e.state==='active'&&!e.parent);
+    const byId=new Map(atoms.map(e=>[e.id,e])),adjacency=new Map(atoms.map(e=>[e.id,[]]));
+    for(const link of this.store.activeLinks) {
+      if(link.type!=='bond'||!byId.has(link.a)||!byId.has(link.b))continue;
+      adjacency.get(link.a).push({id:link.b,link});
+      adjacency.get(link.b).push({id:link.a,link});
+    }
+    const visited=new Set();let formed=0;
+    for(const atom of atoms) {
+      if(visited.has(atom.id)||!adjacency.get(atom.id).length)continue;
+      const ids=[],stack=[atom.id];visited.add(atom.id);
+      while(stack.length) {
+        const id=stack.pop();ids.push(id);
+        for(const edge of adjacency.get(id))if(!visited.has(edge.id)){visited.add(edge.id);stack.push(edge.id)}
+      }
+      if(ids.length!==3)continue;
+      const members=ids.map(id=>byId.get(id)),oxygen=members.filter(e=>finite(e.properties.atomicNumber)===8),hydrogens=members.filter(e=>finite(e.properties.atomicNumber)===1);
+      if(oxygen.length!==1||hydrogens.length!==2)continue;
+      const o=oxygen[0],hs=hydrogens;
+      if(adjacency.get(o.id).length!==2||hs.some(h=>adjacency.get(h.id).length!==1))continue;
+      const waterLinks=adjacency.get(o.id).filter(edge=>hs.some(h=>h.id===edge.id));
+      if(waterLinks.length!==2||waterLinks.some(edge=>edge.link.properties?.kind&&!['covalent','polar-covalent'].includes(edge.link.properties.kind)))continue;
+      const mass=members.reduce((sum,e)=>sum+Math.max(0,finite(e.properties.mass)),0);
+      const x=members.reduce((sum,e)=>sum+finite(e.properties.x)*Math.max(0,finite(e.properties.mass)),0)/Math.max(.001,mass);
+      const y=members.reduce((sum,e)=>sum+finite(e.properties.y)*Math.max(0,finite(e.properties.mass)),0)/Math.max(.001,mass);
+      const actions=[{op:'create',type:'water',properties:{x,y,mass,formula:'H2O',bondAngle:104.5,polar:true,dipole:1.85,hydrogenBondSites:2,bondCount:2,reaction:'covalent-association',formedAt:this.runtime.scheduler.time,catalogueId:'water',name:'Water',categoryId:'chemistry',catalogueColor:'#75bde0'},energy:0,as:'water'},...ids.map(id=>({op:'compose',parent:{ref:'water'},child:id}))];
+      for(const e of members)if(e.energy>0)actions.push({op:'transfer',from:e.id,to:{ref:'water'},amount:e.energy});
+      const result=this.store.transact(actions,{energy:this.energy,fields:this.energy.fields});
+      if(!result.ok)continue;
+      this._record('water-formation',{parents:ids,children:[result.refs.water],formula:'H2O',reaction:'covalent-association',bonds:waterLinks.map(edge=>edge.link.id)});
+      formed++;
     }
     return formed;
   },
@@ -423,30 +452,68 @@ export const methods = {
     }
     return formed;
   },
-  assembleAmphiphiles(options={}) {
-    const atoms=[...this.store.entities.values()].filter(e=>e.type==='atom'&&e.state==='active'&&!e.parent);
-    const radius=Math.max(.01,finite(options.radius,20)),used=new Set();
-    const available=number=>atoms.filter(e=>!e.parent&&!used.has(e.id)&&e.properties.atomicNumber===number);
-    const nearest=(pool,x,y,count)=>pool.slice().sort((a,b)=>Math.hypot(finite(a.properties.x)-x,finite(a.properties.y)-y)-Math.hypot(finite(b.properties.x)-x,finite(b.properties.y)-y)).slice(0,count);
-    let formed=0;
-    for(const anchor of available(6)) {
-      if(anchor.parent||used.has(anchor.id))continue;
-      const ax=finite(anchor.properties.x),ay=finite(anchor.properties.y);
-      const carbon=[anchor,...nearest(available(6).filter(e=>e.id!==anchor.id),ax,ay,7)];
-      const oxygen=nearest(available(8),ax,ay,2);
-      if(carbon.length<8||oxygen.length<2)continue;
-      const core=[...carbon,...oxygen],cx=core.reduce((sum,e)=>sum+finite(e.properties.x),0)/core.length,cy=core.reduce((sum,e)=>sum+finite(e.properties.y),0)/core.length;
-      const hydrogen=nearest(available(1),cx,cy,16);
-      if(hydrogen.length<16)continue;
-      const members=[...core,...hydrogen],x=members.reduce((sum,e)=>sum+finite(e.properties.x),0)/members.length,y=members.reduce((sum,e)=>sum+finite(e.properties.y),0)/members.length;
-      if(members.some(e=>Math.hypot(finite(e.properties.x)-x,finite(e.properties.y)-y)>radius))continue;
-      const mass=members.reduce((sum,e)=>sum+Math.max(0,finite(e.properties.mass)),0);
-      const actions=[{op:'create',type:'lipid',properties:{x,y,mass,formula:'C8H16O2',moleculeName:'Octanoic acid',amphiphileKind:'fatty-acid',headPolarity:.9,tailHydrophobicity:.95,hydrophobicTailLength:7,catalogueId:'lipids',name:'Fatty-acid amphiphile',categoryId:'selforg',catalogueColor:'#e58b9d'},energy:0,as:'lipid'},...members.map(e=>({op:'compose',parent:{ref:'lipid'},child:e.id}))];
-      for(const e of members)if(e.energy>0)actions.push({op:'transfer',from:e.id,to:{ref:'lipid'},amount:e.energy});
+  formFattyAcidBonds(options={}) {
+    const radius=Math.max(.01,finite(options.radius,20)),rate=Math.max(0,finite(options.rate,.08)),dt=Math.max(0,finite(options.dt,1));
+    const activationEnergy=Math.max(0,finite(options.activationEnergy,.025)),reactionEnergy=Math.max(0,finite(options.reactionEnergy,.012));
+    if(!rate||!dt)return 0;
+    const atoms=[...this.store.entities.values()].filter(e=>e.type==="atom"&&e.state==="active"&&!e.parent);
+    const free=atoms.filter(e=>!this.store.neighbours(e.id,"bond").length);
+    const used=new Set();let formed=0;
+    for(const anchor of free) {
+      if(used.has(anchor.id))continue;
+      const x=finite(anchor.properties.x),y=finite(anchor.properties.y);
+      const local=free.filter(e=>!used.has(e.id)&&Math.hypot(finite(e.properties.x)-x,finite(e.properties.y)-y)<=radius);
+      const take=(z,n)=>local.filter(e=>Math.floor(finite(e.properties.atomicNumber))===z).sort((a,b)=>Math.hypot(finite(a.properties.x)-x,finite(a.properties.y)-y)-Math.hypot(finite(b.properties.x)-x,finite(b.properties.y)-y)).slice(0,n);
+      const carbon=take(6,8),oxygen=take(8,2),hydrogen=take(1,16);
+      if(carbon.length!==8||oxygen.length!==2||hydrogen.length!==16)continue;
+      const members=[...carbon,...oxygen,...hydrogen],available=members.reduce((sum,e)=>sum+Math.max(0,finite(e.energy)),0);
+      if(available+1e-12<reactionEnergy+activationEnergy)continue;
+      const thermal=available/members.length,probability=1-Math.exp(-rate*dt*Math.exp(-activationEnergy/Math.max(.001,thermal)));
+      if(this.rng.next()>probability)continue;
+      const links=[],add=(a,b,order=1)=>links.push({op:"link",from:a.id,to:b.id,type:"bond",properties:{kind:"covalent",order,equilibriumDistance:finite(options.bondLength,3),bondEnergy:Math.max(.001,reactionEnergy/32),reaction:"fatty-acid-condensation"}});
+      for(let i=0;i<7;i++)add(carbon[i],carbon[i+1]);
+      add(carbon[7],oxygen[0],2);add(carbon[7],oxygen[1]);
+      let hi=0;for(let ci=0;ci<7;ci++){const n=ci===0?3:2;for(let k=0;k<n;k++)add(carbon[ci],hydrogen[hi++]);}
+      add(oxygen[1],hydrogen[hi++]);
+      if(hi!==16)throw Error("Fatty-acid hydrogen stoichiometry mismatch");
+      const actions=[...links];
+      let remaining=reactionEnergy+activationEnergy;
+      for(const atom of members){const paid=Math.min(Math.max(0,finite(atom.energy)),remaining);if(paid>0){actions.push({op:"dissipate",id:atom.id,amount:paid});remaining-=paid;}if(remaining<=1e-12)break;}
       const result=this.store.transact(actions,{energy:this.energy,fields:this.energy.fields});
       if(!result.ok)continue;
-      for(const e of members)used.add(e.id);
-      this._record('lipid-synthesis',{parents:members.map(e=>e.id),children:[result.refs.lipid],formula:'C8H16O2',amphiphileKind:'fatty-acid'});formed++;
+      for(const atom of members)used.add(atom.id);
+      for(const link of links)this.runtime.constraints.add({a:link.from,b:link.to,rest:finite(options.bondLength,3),stiffness:.72});
+      this._record("fatty-acid-synthesis",{parents:members.map(e=>e.id),relation:"covalent-reaction-network",formula:"C8H16O2",bondCount:links.length,energy:reactionEnergy+activationEnergy,activationEnergy});
+      formed++;
+    }
+    return formed;
+  },
+  assembleAmphiphiles(options={}) {
+    const atoms=[...this.store.entities.values()].filter(e=>e.type==="atom"&&e.state==="active"&&!e.parent),radius=Math.max(.01,finite(options.radius,20));
+    const adjacency=new Map(atoms.map(e=>[e.id,[]]));
+    for(const link of this.store.activeLinks)if(link.type==="bond"&&adjacency.has(link.a)&&adjacency.has(link.b)){adjacency.get(link.a).push(link.b);adjacency.get(link.b).push(link.a);}
+    const seen=new Set();let formed=0;
+    for(const atom of atoms) {
+      if(seen.has(atom.id)||Math.floor(finite(atom.properties.atomicNumber))!==6)continue;
+      const ids=[],stack=[atom.id];seen.add(atom.id);
+      while(stack.length){const id=stack.pop();ids.push(id);for(const next of adjacency.get(id)||[])if(!seen.has(next)){seen.add(next);stack.push(next);}}
+      if(ids.length!==26)continue;
+      const members=ids.map(id=>this.store.get(id)).filter(Boolean),counts={};
+      for(const e of members){const z=Math.floor(finite(e.properties.atomicNumber));counts[z]=(counts[z]||0)+1;}
+      if(counts[6]!==8||counts[1]!==16||counts[8]!==2)continue;
+      const carbon=members.filter(e=>Math.floor(finite(e.properties.atomicNumber))===6);
+      const oxygen=members.filter(e=>Math.floor(finite(e.properties.atomicNumber))===8);
+      const hydrogen=members.filter(e=>Math.floor(finite(e.properties.atomicNumber))===1);
+      const ccarbons=carbon.filter(e=>(adjacency.get(e.id)||[]).filter(id=>Math.floor(finite(this.store.get(id)?.properties.atomicNumber))===6).length>0);
+      if(ccarbons.length!==8||oxygen.some(e=>(adjacency.get(e.id)||[]).length===0)||hydrogen.some(e=>(adjacency.get(e.id)||[]).length!==1))continue;
+      const x=members.reduce((sum,e)=>sum+finite(e.properties.x),0)/members.length,y=members.reduce((sum,e)=>sum+finite(e.properties.y),0)/members.length;
+      if(members.some(e=>Math.hypot(finite(e.properties.x)-x,finite(e.properties.y)-y)>radius))continue;
+      const mass=members.reduce((sum,e)=>sum+Math.max(0,finite(e.properties.mass)),0);
+      const actions=[{op:"create",type:"lipid",properties:{x,y,mass,formula:"C8H16O2",moleculeName:"Octanoic acid",amphiphileKind:"fatty-acid",headPolarity:.9,tailHydrophobicity:.95,hydrophobicTailLength:7,catalogueId:"lipids",name:"Fatty-acid amphiphile",categoryId:"selforg",catalogueColor:"#e58b9d",synthesizedFromBondNetwork:true},energy:0,as:"lipid"},...members.map(e=>({op:"compose",parent:{ref:"lipid"},child:e.id}))];
+      for(const e of members)if(e.energy>0)actions.push({op:"transfer",from:e.id,to:{ref:"lipid"},amount:e.energy});
+      const result=this.store.transact(actions,{energy:this.energy,fields:this.energy.fields});
+      if(!result.ok)continue;
+      this._record("lipid-synthesis",{parents:members.map(e=>e.id),children:[result.refs.lipid],formula:"C8H16O2",amphiphileKind:"fatty-acid",bondedAtomNetwork:true});formed++;
     }
     return formed;
   },
@@ -527,17 +594,23 @@ export const methods = {
     const phosphates=this.assemblePhosphoricAcid({radius:finite(options.phosphateRadius,finite(options.radius,16))});
     const nucleotidePrecursors=this.assembleNucleotidePrecursors({radius:finite(options.nucleotideRadius,finite(options.radius,22))});
     const nucleotides=this.condenseNucleotidePrecursors({radius:finite(options.condensationRadius,finite(options.radius,24)),energyCost:finite(options.condensationEnergyCost,0)});
+    // Fatty-acid formation is a reaction over free atoms, not a recipe that
+    // directly consumes an unbonded C/H/O inventory. Amphiphiles are assembled
+    // only on a later pass once the covalent network exists.
+    const fattyAcidBonds=this.formFattyAcidBonds({radius:finite(options.fattyAcidRadius,finite(options.radius,20)),rate:finite(options.fattyAcidRate,1.8),dt:finite(options.dt,1),activationEnergy:finite(options.fattyAcidActivationEnergy,.025),reactionEnergy:finite(options.fattyAcidReactionEnergy,.012)});
     const lipids=this.assembleAmphiphiles({radius:finite(options.amphiphileRadius,finite(options.radius,20))});
     const organic=this.assembleOrganicMolecules({radius:finite(options.organicRadius,finite(options.radius,20))});
     const phosphodiesterBonds=this.formPhosphodiesterBonds({radius:finite(options.phosphodiesterRadius,16),rate:finite(options.phosphodiesterRate,.25),dt:finite(options.dt,1),energyCost:finite(options.phosphodiesterEnergyCost,.0001)});
-    const water=this.assembleWater({radius:finite(options.waterRadius,finite(options.radius,18))});
+
     const bondDissociations=this.breakChemicalBonds({rate:finite(options.bondBreakRate,.002),dt:finite(options.dt,1),activationEnergy:finite(options.bondBreakActivationEnergy,.004),bondEnergy:finite(options.bondEnergy,.001)});
     const monomerBonds=this.formChemicalBonds({types:['monomer'],radius:finite(options.bondRadius,13),candidatePairs:options.candidatePairs,candidateEntities:options.candidateEntities,rate:finite(options.bondRate,.22),dt:finite(options.dt,1),energyCost:finite(options.bondEnergyCost,.0001),activationEnergy:finite(options.activationEnergy,.002),bondEnergy:finite(options.bondEnergy,.001)});
     const polymers=this.polymerize({monomerTypes:['monomer'],minLength:3,energyCost:finite(options.polymerEnergyCost,.002)});
     const bonds=this.formChemicalBonds({types:['atom'],radius:finite(options.bondRadius,13),candidatePairs:options.candidatePairs,candidateEntities:options.candidateEntities,rate:finite(options.bondRate,.22),dt:finite(options.dt,1),energyCost:finite(options.bondEnergyCost,.0001),activationEnergy:finite(options.activationEnergy,.002)});
+    // H2O is created only after two real O-H bonds exist.
+    const water=this.assembleWater();
     const molecules=this.formMolecules({types:['atom'],minSize:2});
     const proteins=this.translateAllRNA(options),networks=this.assembleAutocatalyticNetworks(options),complexes=this.assembleMacromolecularComplexes(options);
-    return{elements,bonds,bondDissociations,monomerBonds,molecules,water,organic,lipids,monomers,ribose,phosphates,nucleotidePrecursors,nucleotides,phosphodiesterBonds,polymers,proteins:proteins.length,networks,complexes};
+    return{elements,bonds,bondDissociations,monomerBonds,molecules,water,organic,fattyAcidBonds,lipids,monomers,ribose,phosphates,nucleotidePrecursors,nucleotides,phosphodiesterBonds,polymers,proteins:proteins.length,networks,complexes};
   },
   assembleMacromolecularComplexes(options={}) {
     const rnas=[...this.store.entities.values()].filter(e=>e.type==='polymer'&&e.state==='active'&&!e.parent),proteins=[...this.store.entities.values()].filter(e=>e.type==='protein'&&e.state==='active'&&!e.parent),radius=Math.max(.01,finite(options.radius,28));let formed=0;

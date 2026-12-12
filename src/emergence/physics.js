@@ -57,6 +57,60 @@ export const methods = {
     return pairs;
   },
 
+  applyMolecularInteractions(options={}) {
+    const radius=Math.max(.001,finite(options.radius,28));
+    const equilibrium=Math.max(.001,finite(options.equilibriumDistance,12));
+    const strength=Math.max(0,finite(options.strength,.012));
+    const maxAcceleration=Math.max(0,finite(options.maxAcceleration,.018));
+    const dt=Math.max(0,finite(options.dt,1));
+    const angularStrength=Math.max(0,finite(options.angularStrength,.006));
+    const entities=[...this.store.entities.values()].filter(e=>active(e)&&!e.parent&&e.type==='water'&&Number.isFinite(e.properties.x)&&Number.isFinite(e.properties.y));
+    if(entities.length<2||!dt||!maxAcceleration||!strength)return{pairs:0,hydrogenBonds:0};
+    const entitySet=new Set(entities);
+    const candidatePairs=Array.isArray(options.candidatePairs)&&Array.isArray(options.candidateEntities)
+      ?options.candidatePairs.map(([i,j])=>[options.candidateEntities[i],options.candidateEntities[j]]).filter(([a,b])=>a&&b)
+      :null;
+    const index=candidatePairs?null:this.runtime.spatial.rebuild(entities);
+    const pairs=candidatePairs||entities.flatMap(a=>index.query(a.properties.x,a.properties.y,radius,[]).filter(b=>b.id>a.id).map(b=>[a,b]));
+    let interactions=0,hydrogenBonds=0;
+    for(const[a,b]of pairs) {
+      if(!a||!b||a===b||!entitySet.has(a)||!entitySet.has(b)||!active(a)||!active(b)||a.parent||b.parent)continue;
+      const pa=a.properties,pb=b.properties,dx=finite(pb.x)-finite(pa.x),dy=finite(pb.y)-finite(pa.y);
+      const distance=Math.hypot(dx,dy);
+      if(distance<1e-6||distance>radius)continue;
+      const nx=dx/distance,ny=dy/distance;
+      const offset=(distance-equilibrium)/equilibrium;
+      const envelope=Math.exp(-Math.pow(offset*1.35,2));
+      // A soft repulsive core and a shallow cohesive well. The equal and
+      // opposite impulse preserves pair momentum and avoids singular forces.
+      const radial=Math.max(-maxAcceleration,Math.min(maxAcceleration,strength*offset*envelope));
+      const angle=Math.atan2(dy,dx);
+      const orientationA=finite(pa.orientation,0),orientationB=finite(pb.orientation,Math.PI);
+      const alignmentA=Math.max(0,Math.cos(orientationA-angle));
+      const alignmentB=Math.max(0,Math.cos(orientationB-angle-Math.PI));
+      const alignment=alignmentA*alignmentB;
+      const hydrogenBond=alignment>.35&&distance<=radius*.72;
+      const directional=hydrogenBond?Math.min(maxAcceleration*.55,angularStrength*alignment):0;
+      const force=radial+directional;
+      const massA=Math.max(.001,finite(pa.mass,18)),massB=Math.max(.001,finite(pb.mass,18));
+      pa.vx=finite(pa.vx)+nx*force/massA*dt;
+      pa.vy=finite(pa.vy)+ny*force/massA*dt;
+      pb.vx=finite(pb.vx)-nx*force/massB*dt;
+      pb.vy=finite(pb.vy)-ny*force/massB*dt;
+      if(hydrogenBond) {
+        const torqueA=Math.max(-angularStrength,Math.min(angularStrength,Math.sin(angle-orientationA)*alignment*angularStrength));
+        const torqueB=Math.max(-angularStrength,Math.min(angularStrength,Math.sin(angle+Math.PI-orientationB)*alignment*angularStrength));
+        pa.angularVelocity=finite(pa.angularVelocity)*.98+torqueA*dt;
+        pb.angularVelocity=finite(pb.angularVelocity)*.98+torqueB*dt;
+        pa.orientation=orientationA+finite(pa.angularVelocity)*dt;
+        pb.orientation=orientationB+finite(pb.angularVelocity)*dt;
+        hydrogenBonds++;
+      }
+      interactions++;
+    }
+    return{pairs:interactions,hydrogenBonds};
+  },
+
   exchangeThermalEnergy(options={}) {
     const radius=Math.max(.001,finite(options.radius,24));
     const conductance=clamp(finite(options.conductance,.04));

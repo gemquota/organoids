@@ -7,6 +7,7 @@ in float aIndex;
 uniform sampler2D uState;
 uniform sampler2D uMeta;
 uniform sampler2D uNeighbours;
+uniform sampler2D uNeighbourCounts;
 uniform int uStateWidth;
 uniform float uDt;
 uniform float uElectrostaticRadius;
@@ -36,7 +37,7 @@ void main() {
   vec2 acceleration = vec2(0.0);
   vec2 collisionPositionDelta = vec2(0.0);
   vec2 collisionVelocityDelta = vec2(0.0);
-  int neighbourCount = int(meta.w + 0.5);
+  int neighbourCount = int(texelFetch(uNeighbourCounts, coord, 0).r + 0.5);
 
   for (int n = 0; n < 32; n++) {
     if (n >= neighbourCount) break;
@@ -118,6 +119,34 @@ function createTexture(gl, width, height, internalFormat, format, data) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, format, gl.FLOAT, data);
   return value;
+}
+
+function createTransformFeedbackProgram(gl) {
+  const program = gl.createProgram();
+  let vertex = null;
+  let fragment = null;
+  try {
+    vertex = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
+    fragment = compileShader(
+      gl,
+      gl.FRAGMENT_SHADER,
+      '#version 300 es\\nprecision highp float; out vec4 colour; void main(){ colour=vec4(0.0); }'
+    );
+    gl.attachShader(program, vertex);
+    gl.attachShader(program, fragment);
+    gl.transformFeedbackVaryings(program, ['vState'], gl.INTERLEAVED_ATTRIBS);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(program) || 'WebGL2 program link failed');
+    }
+    return program;
+  } catch (error) {
+    gl.deleteProgram(program);
+    throw error;
+  } finally {
+    if (vertex) gl.deleteShader(vertex);
+    if (fragment) gl.deleteShader(fragment);
+  }
 }
 
 export function applyCpuCollisions(entities, options = {}, spatial, isActive = entity => entity.state === 'active' || entity.state === 'bound') {
@@ -206,6 +235,21 @@ export function applyCpuCollisions(entities, options = {}, spatial, isActive = e
 export class WebGL2ParticlePhysics {
   static create(gl) {
     if (!gl || typeof gl.createTransformFeedback !== 'function') return null;
+    // This solver samples float textures in the vertex stage. WebGL2 guarantees
+    // float texture sampling, but implementations may expose zero vertex units.
+    if (typeof gl.getParameter === 'function' && gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS !== undefined) {
+      const vertexTextureUnits = gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS);
+      if (Number.isFinite(vertexTextureUnits) && vertexTextureUnits < 4) return null;
+    }
+    if (typeof gl.getParameter === 'function' && gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS !== undefined) {
+      const components = gl.getParameter(gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS);
+      if (Number.isFinite(components) && components < 4) return null;
+    }
+    if (typeof gl.getParameter === 'function' && gl.MAX_TEXTURE_SIZE !== undefined) {
+      const textureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+      // Neighbour texture is 32 columns wide; smaller limits cannot represent it.
+      if (Number.isFinite(textureSize) && textureSize < 32) return null;
+    }
     try {
       return new WebGL2ParticlePhysics(gl);
     } catch (error) {
@@ -216,26 +260,19 @@ export class WebGL2ParticlePhysics {
 
   constructor(gl) {
     this.gl = gl;
+    this.destroyed = false;
     this.capacity = 0;
-    this.program = gl.createProgram();
-    const vertex = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
-    const fragment = compileShader(
-      gl,
-      gl.FRAGMENT_SHADER,
-      '#version 300 es\nprecision highp float; out vec4 colour; void main(){ colour=vec4(0.0); }'
-    );
-    gl.attachShader(this.program, vertex);
-    gl.attachShader(this.program, fragment);
-    gl.transformFeedbackVaryings(this.program, ['vState'], gl.INTERLEAVED_ATTRIBS);
-    gl.linkProgram(this.program);
-    gl.deleteShader(vertex);
-    gl.deleteShader(fragment);
-    if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(this.program) || 'WebGL2 program link failed');
-    }
+    this.capabilities = Object.freeze({
+      vertexTextureUnits: gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS === undefined ? null : gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS),
+      maxTextureSize: gl.MAX_TEXTURE_SIZE === undefined ? null : gl.getParameter(gl.MAX_TEXTURE_SIZE),
+      maxTransformFeedbackComponents: gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS === undefined
+        ? null
+        : gl.getParameter(gl.MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS)
+    });
+    this.program = createTransformFeedbackProgram(gl);
 
     this.locations = Object.fromEntries([
-      'uState', 'uMeta', 'uNeighbours', 'uStateWidth', 'uDt',
+      'uState', 'uMeta', 'uNeighbours', 'uNeighbourCounts', 'uStateWidth', 'uDt',
       'uElectrostaticRadius', 'uNuclearRadius', 'uStrength', 'uSoftening',
       'uMaxAcceleration', 'uNuclearStrength', 'uNuclearRange', 'uNuclearMaxForce',
       'uCollisionRadius', 'uRestitution', 'uMaxCorrection'
@@ -248,9 +285,16 @@ export class WebGL2ParticlePhysics {
     this.stateTexture = null;
     this.metaTexture = null;
     this.neighbourTexture = null;
+    this.neighbourCountTexture = null;
     this.stateData = new Float32Array(0);
     this.metaData = new Float32Array(0);
     this.neighbourData = new Float32Array(0);
+    this.neighbourCountData = new Float32Array(0);
+    this.metadataSignatureData = new Float32Array(0);
+    this.stateUploadView = null;
+    this.metaUploadView = null;
+    this.neighbourUploadView = null;
+    this.neighbourCountUploadView = null;
     this.indices = new Float32Array(0);
     this.outputData = new Float32Array(0);
     this.dispatchCount = 0;
@@ -259,6 +303,7 @@ export class WebGL2ParticlePhysics {
     this.lastUploadMs = 0;
     this.lastGpuSubmitMs = 0;
     this.lastReadbackMs = 0;
+    this.lastReadbackBytes = 0;
     this.lastUploadBytes = 0;
     this.lastUploadRows = 0;
     this.lastNeighbourOverflow = false;
@@ -270,22 +315,36 @@ export class WebGL2ParticlePhysics {
     this.slotEntities = [];
     this.membershipVersion = 0;
     this.lastMembershipChanged = false;
+    this.lastActiveCount = 0;
+    this.lastNeighbourCount = 0;
   }
 
   ensureCapacity(count) {
-    if (count <= this.capacity) return;
+    if (count <= this.capacity) return true;
     const gl = this.gl;
-    this.capacity = Math.max(256, 2 ** Math.ceil(Math.log2(count)));
-    this.stateWidth = Math.min(1024, this.capacity);
+    const nextCapacity = Math.max(256, 2 ** Math.ceil(Math.log2(count)));
+    const maxTextureSize = this.capabilities.maxTextureSize;
+    if (Number.isFinite(maxTextureSize) &&
+        (nextCapacity > maxTextureSize || Math.ceil(nextCapacity / Math.min(1024, maxTextureSize)) > maxTextureSize)) {
+      return false;
+    }
+    this.capacity = nextCapacity;
+    this.stateWidth = Math.min(1024, this.capabilities.maxTextureSize || 1024, this.capacity);
     this.stateHeight = Math.ceil(this.capacity / this.stateWidth);
 
     this.stateData = new Float32Array(this.capacity * 4);
     this.metaData = new Float32Array(this.capacity * 4);
     this.neighbourData = new Float32Array(this.capacity * 32);
+    this.neighbourCountData = new Float32Array(this.capacity);
+    this.metadataSignatureData = new Float32Array(this.capacity * 3);
+    this.stateUploadView = null;
+    this.metaUploadView = null;
+    this.neighbourUploadView = null;
+    this.neighbourCountUploadView = null;
     this.indices = new Float32Array(this.capacity);
     this.outputData = new Float32Array(this.capacity * 4);
-    this.cpuArrayBytes = this.capacity * (4 + 4 + 32 + 1 + 4) * Float32Array.BYTES_PER_ELEMENT;
-    this.gpuResourceBytes = this.capacity * (4 + 4 + 32 + 4 + 1) * Float32Array.BYTES_PER_ELEMENT;
+    this.cpuArrayBytes = this.capacity * (4 + 4 + 32 + 1 + 3 + 1 + 4) * Float32Array.BYTES_PER_ELEMENT;
+    this.gpuResourceBytes = this.capacity * (4 + 4 + 32 + 1 + 4 + 1) * Float32Array.BYTES_PER_ELEMENT;
     for (let i = 0; i < this.capacity; i++) this.indices[i] = i;
 
     gl.bindVertexArray(this.vao);
@@ -302,7 +361,7 @@ export class WebGL2ParticlePhysics {
     gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
     gl.bindVertexArray(null);
 
-    for (const old of [this.stateTexture, this.metaTexture, this.neighbourTexture]) {
+    for (const old of [this.stateTexture, this.metaTexture, this.neighbourTexture, this.neighbourCountTexture]) {
       if (old) gl.deleteTexture(old);
     }
     const emptyState = new Float32Array(this.stateWidth * this.stateHeight * 4);
@@ -310,6 +369,8 @@ export class WebGL2ParticlePhysics {
     this.stateTexture = createTexture(gl, this.stateWidth, this.stateHeight, gl.RGBA32F, gl.RGBA, emptyState);
     this.metaTexture = createTexture(gl, this.stateWidth, this.stateHeight, gl.RGBA32F, gl.RGBA, emptyState);
     this.neighbourTexture = createTexture(gl, 32, this.capacity, gl.R32F, gl.RED, emptyNeighbours);
+    this.neighbourCountTexture = createTexture(gl, this.stateWidth, this.stateHeight, gl.R32F, gl.RED, new Float32Array(this.stateWidth * this.stateHeight));
+    return true;
   }
 
   // Explicit CPU synchronisation boundary. Keeping this separate allows a future
@@ -318,7 +379,12 @@ export class WebGL2ParticlePhysics {
     const gl = this.gl;
     const started = performance.now();
     const length = Math.max(0, Math.min(count, entities.length, this.capacity, this.outputData.length / 4));
-    if (!length) { this.lastReadbackMs = performance.now() - started; return 0; }
+    if (!length) {
+      this.lastReadbackBytes = 0;
+      this.lastReadbackMs = performance.now() - started;
+      return 0;
+    }
+    this.lastReadbackBytes = length * 4 * Float32Array.BYTES_PER_ELEMENT;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.outputBuffer);
     gl.getBufferSubData(gl.ARRAY_BUFFER, 0, this.outputData, 0, length * 4);
     for (let i = 0; i < length; i++) {
@@ -335,10 +401,28 @@ export class WebGL2ParticlePhysics {
 
   apply(entities, options, spatial, isActive = entity => entity.state === 'active' || entity.state === 'bound') {
     const gl = this.gl;
+    // A lost context cannot safely execute GL calls. Returning null asks the
+    // caller to run the existing CPU path for this frame.
+    if (this.destroyed || (typeof gl.isContextLost === 'function' && gl.isContextLost())) return null;
     const started = performance.now();
     const electrostaticsEnabled = Number(options.strength) !== 0 && Number(options.maxAcceleration) > 0;
     const nuclearEnabled = Number(options.nuclearStrength) > 0 && Number(options.nuclearMaxForce) > 0;
     const collisionRadius = Math.max(0, Number(options.collisionRadius) || 0);
+    const candidateRadius = Math.max(0, Number(options.candidateRadius) || 0);
+    // No interaction workload means no broadphase, uploads, or transform-feedback
+    // dispatch is necessary for this frame.
+    if (!electrostaticsEnabled && !nuclearEnabled && collisionRadius === 0 && candidateRadius === 0) {
+      this.lastActiveCount = 0;
+      this.lastNeighbourCount = 0;
+      this.lastBroadphaseMs = 0;
+      this.lastUploadMs = 0;
+      this.lastGpuSubmitMs = 0;
+      this.lastReadbackMs = 0;
+      this.lastReadbackBytes = 0;
+      this.lastUploadBytes = 0;
+      this.lastNeighbourIndexUploadBytes = 0;
+      return 0;
+    }
     const particles = this.particleScratch;
     particles.length = 0;
 
@@ -350,6 +434,8 @@ export class WebGL2ParticlePhysics {
 
     particles.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     const count = particles.length;
+    this.lastActiveCount = count;
+    this.lastNeighbourCount = 0;
     let membershipChanged = particles.length !== this.slotEntities.length;
     if (!membershipChanged) {
       for (let i = 0; i < count; i++) {
@@ -368,12 +454,24 @@ export class WebGL2ParticlePhysics {
     this.lastThermalPairOverflow = false;
     this.lastNeighbourOverflow = false;
     if (count < 2) return 0;
-    this.ensureCapacity(count);
+    if (!this.ensureCapacity(count)) {
+      this.lastCapacityUnsupported = true;
+      return null;
+    }
+    this.lastCapacityUnsupported = false;
 
+    if (!spatial || typeof spatial.rebuild !== 'function' || typeof spatial.query !== 'function') {
+      this.lastBroadphaseUnavailable = true;
+      return null;
+    }
+    this.lastBroadphaseUnavailable = false;
     const broadphaseStarted = performance.now();
     const state = this.stateData;
     const meta = this.metaData;
     const neighbours = this.neighbourData;
+    const neighbourCounts = this.neighbourCountData;
+    let metadataChanged = membershipChanged;
+    let totalNeighbourCount = 0;
     spatial.rebuild(particles);
     const indexByEntity = this.indexByEntity;
     if (membershipChanged) {
@@ -382,10 +480,12 @@ export class WebGL2ParticlePhysics {
     }
     const electrostaticRadius = Math.max(0.001, Number(options.electrostaticRadius ?? options.forceRadius ?? options.radius) || 1);
     const nuclearRadius = Math.max(0.001, Number(options.nuclearRadius) || 0.001);
-    let maxMass = 0.01;
-    for (const entity of particles) maxMass = Math.max(maxMass, Number(entity.properties.mass) || 1);
-    const collisionSearchRadius = collisionRadius * 2 * Math.sqrt(maxMass);
-    const candidateRadius = Math.max(0, Number(options.candidateRadius) || 0);
+    let collisionSearchRadius = 0;
+    if (collisionRadius > 0) {
+      let maxMass = 0.01;
+      for (const entity of particles) maxMass = Math.max(maxMass, Number(entity.properties.mass) || 1);
+      collisionSearchRadius = collisionRadius * 2 * Math.sqrt(maxMass);
+    }
     const searchRadius = Math.max(electrostaticRadius, nuclearRadius, collisionSearchRadius, candidateRadius);
     const candidateRadiusSquared = candidateRadius * candidateRadius;
     const thermalPairLimit = count * 8;
@@ -401,9 +501,21 @@ export class WebGL2ParticlePhysics {
       state[k + 1] = p.y;
       state[k + 2] = Number(p.vx) || 0;
       state[k + 3] = Number(p.vy) || 0;
-      meta[k] = Number(p.charge) || 0;
-      meta[k + 1] = Math.max(0.001, Number(p.mass) || 1);
-      meta[k + 2] = entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope' ? 1 : 0;
+      const charge = Number(p.charge) || 0;
+      const mass = Math.max(0.001, Number(p.mass) || 1);
+      const nucleonFlag = entity.type === 'proton' || entity.type === 'neutron' || entity.type === 'isotope' ? 1 : 0;
+      const signature = i * 3;
+      if (membershipChanged || this.metadataSignatureData[signature] !== charge ||
+          this.metadataSignatureData[signature + 1] !== mass || this.metadataSignatureData[signature + 2] !== nucleonFlag) {
+        this.metadataSignatureData[signature] = charge;
+        this.metadataSignatureData[signature + 1] = mass;
+        this.metadataSignatureData[signature + 2] = nucleonFlag;
+        meta[k] = charge;
+        meta[k + 1] = mass;
+        meta[k + 2] = nucleonFlag;
+        meta[k + 3] = 0;
+        metadataChanged = true;
+      }
 
       const charged = electrostaticsEnabled && Math.abs(Number(p.charge) || 0) > 1e-9;
       const nucleon = nuclearEnabled && isNucleon(entity);
@@ -439,22 +551,38 @@ export class WebGL2ParticlePhysics {
         neighbours[i * 32 + neighbourCount] = j;
         neighbourCount++;
       }
-      meta[k + 3] = neighbourCount;
+      neighbourCounts[i] = neighbourCount;
+      totalNeighbourCount += neighbourCount;
     }
+    this.lastNeighbourCount = totalNeighbourCount;
     this.lastBroadphaseMs = performance.now() - broadphaseStarted;
 
     const uploadStarted = performance.now();
     const activeRows = Math.ceil(count / this.stateWidth);
+    const stateLength = activeRows * this.stateWidth * 4;
+    const scalarLength = activeRows * this.stateWidth;
+    const neighbourLength = count * 32;
+    if (!this.stateUploadView || this.stateUploadView.length !== stateLength) this.stateUploadView = state.subarray(0, stateLength);
+    if (metadataChanged && (!this.metaUploadView || this.metaUploadView.length !== stateLength)) this.metaUploadView = meta.subarray(0, stateLength);
+    if (totalNeighbourCount > 0 && (!this.neighbourUploadView || this.neighbourUploadView.length !== neighbourLength)) this.neighbourUploadView = neighbours.subarray(0, neighbourLength);
+    if (!this.neighbourCountUploadView || this.neighbourCountUploadView.length !== scalarLength) this.neighbourCountUploadView = neighbourCounts.subarray(0, scalarLength);
     this.lastUploadRows = activeRows;
-    this.lastUploadBytes = (activeRows * this.stateWidth * 8 + count * 32) * Float32Array.BYTES_PER_ELEMENT;
+    this.lastUploadBytes = (stateLength + scalarLength + (totalNeighbourCount > 0 ? neighbourLength : 0) + (metadataChanged ? stateLength : 0)) * Float32Array.BYTES_PER_ELEMENT;
+    this.lastNeighbourIndexUploadBytes = totalNeighbourCount > 0 ? neighbourLength * Float32Array.BYTES_PER_ELEMENT : 0;
     const previousActiveTexture = gl.getParameter(gl.ACTIVE_TEXTURE);
     const uploadTextureBinding = gl.getParameter(gl.TEXTURE_BINDING_2D);
     gl.bindTexture(gl.TEXTURE_2D, this.stateTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, activeRows, gl.RGBA, gl.FLOAT, state);
-    gl.bindTexture(gl.TEXTURE_2D, this.metaTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, activeRows, gl.RGBA, gl.FLOAT, meta);
-    gl.bindTexture(gl.TEXTURE_2D, this.neighbourTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, count, gl.RED, gl.FLOAT, neighbours);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, activeRows, gl.RGBA, gl.FLOAT, this.stateUploadView);
+    if (metadataChanged) {
+      gl.bindTexture(gl.TEXTURE_2D, this.metaTexture);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, activeRows, gl.RGBA, gl.FLOAT, this.metaUploadView);
+    }
+    if (totalNeighbourCount > 0) {
+      gl.bindTexture(gl.TEXTURE_2D, this.neighbourTexture);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, count, gl.RED, gl.FLOAT, this.neighbourUploadView);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.neighbourCountTexture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stateWidth, activeRows, gl.RED, gl.FLOAT, this.neighbourCountUploadView);
     gl.bindTexture(gl.TEXTURE_2D, uploadTextureBinding);
     this.lastUploadMs = performance.now() - uploadStarted;
 
@@ -463,7 +591,7 @@ export class WebGL2ParticlePhysics {
     const previousArrayBuffer = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
     const previousTransformFeedback = gl.getParameter(gl.TRANSFORM_FEEDBACK_BINDING);
     const previousTextureBindings = [];
-    for (let unit = 0; unit < 3; unit++) {
+    for (let unit = 0; unit < 4; unit++) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       previousTextureBindings.push(gl.getParameter(gl.TEXTURE_BINDING_2D));
     }
@@ -472,11 +600,15 @@ export class WebGL2ParticlePhysics {
     try {
       gl.useProgram(this.program);
       const set1i = (name, value) => gl.uniform1i(this.locations[name], value);
-      const set1f = (name, value) => gl.uniform1f(this.locations[name], Number(value) || 0);
+      const set1f = (name, value) => {
+        const numeric = Number(value);
+        gl.uniform1f(this.locations[name], Number.isFinite(numeric) ? numeric : 0);
+      };
       for (const [unit, texture, name] of [
         [0, this.stateTexture, 'uState'],
         [1, this.metaTexture, 'uMeta'],
-        [2, this.neighbourTexture, 'uNeighbours']
+        [2, this.neighbourTexture, 'uNeighbours'],
+        [3, this.neighbourCountTexture, 'uNeighbourCounts']
       ]) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -511,7 +643,7 @@ export class WebGL2ParticlePhysics {
     } finally {
       if (previousRasterizerDiscard) gl.enable(gl.RASTERIZER_DISCARD);
       else gl.disable(gl.RASTERIZER_DISCARD);
-      for (let unit = 0; unit < 3; unit++) {
+      for (let unit = 0; unit < 4; unit++) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, previousTextureBindings[unit]);
       }
@@ -527,10 +659,34 @@ export class WebGL2ParticlePhysics {
     return count;
   }
 
+  getDiagnostics() {
+    return {
+      backend: 'webgl2-transform-feedback',
+      capacity: this.capacity,
+      dispatchCount: this.dispatchCount,
+      membershipVersion: this.membershipVersion,
+      capabilities: this.capabilities,
+      cpuArrayBytes: this.cpuArrayBytes || 0,
+      gpuResourceBytes: this.gpuResourceBytes || 0,
+      lastUploadBytes: this.lastUploadBytes || 0,
+      lastNeighbourIndexUploadBytes: this.lastNeighbourIndexUploadBytes || 0,
+      activeCount: this.lastActiveCount || 0,
+      neighbourCount: this.lastNeighbourCount || 0,
+      lastBroadphaseMs: this.lastBroadphaseMs || 0,
+      lastUploadMs: this.lastUploadMs || 0,
+      lastGpuSubmitMs: this.lastGpuSubmitMs || 0,
+      lastReadbackMs: this.lastReadbackMs || 0,
+      lastReadbackBytes: this.lastReadbackBytes || 0,
+      destroyed: this.destroyed,
+      contextLost: typeof this.gl.isContextLost === 'function' ? this.gl.isContextLost() : false
+    };
+  }
+
   destroy() {
     const gl = this.gl;
-    if (!gl) return;
-    for (const value of [this.stateTexture, this.metaTexture, this.neighbourTexture]) {
+    if (!gl || this.destroyed) return;
+    this.destroyed = true;
+    for (const value of [this.stateTexture, this.metaTexture, this.neighbourTexture, this.neighbourCountTexture]) {
       if (value) gl.deleteTexture(value);
     }
     if (this.program) gl.deleteProgram(this.program);
@@ -538,11 +694,35 @@ export class WebGL2ParticlePhysics {
     if (this.indexBuffer) gl.deleteBuffer(this.indexBuffer);
     if (this.outputBuffer) gl.deleteBuffer(this.outputBuffer);
     if (this.feedback) gl.deleteTransformFeedback(this.feedback);
+    this.stateTexture = null;
+    this.metaTexture = null;
+    this.neighbourTexture = null;
+    this.neighbourCountTexture = null;
+    this.program = null;
+    this.vao = null;
+    this.indexBuffer = null;
+    this.outputBuffer = null;
+    this.feedback = null;
+    this.lastEntities = [];
     this.capacity = 0;
     this.cpuArrayBytes = 0;
     this.gpuResourceBytes = 0;
     this.slotEntities.length = 0;
     this.particleScratch.length = 0;
+    this.candidateScratch.length = 0;
     this.indexByEntity.clear();
+    this.stateData = new Float32Array(0);
+    this.metaData = new Float32Array(0);
+    this.neighbourData = new Float32Array(0);
+    this.neighbourCountData = new Float32Array(0);
+    this.metadataSignatureData = new Float32Array(0);
+    this.indices = new Float32Array(0);
+    this.outputData = new Float32Array(0);
+    this.stateUploadView = null;
+    this.metaUploadView = null;
+    this.neighbourUploadView = null;
+    this.neighbourCountUploadView = null;
+    this.lastActiveCount = 0;
+    this.lastNeighbourCount = 0;
   }
 }
