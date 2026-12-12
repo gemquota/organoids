@@ -236,10 +236,35 @@ function drawParticlesGpu(){
 let gpuRendererReady=false;if(gl){try{gpuRendererReady=initGpuParticleRenderer()}catch(error){console.error('[Organoids GPU renderer disabled]',error);gpuParticleProgram=null;gpuParticleBuffer=null;gpuRendererReady=false}}
 const gpuCapabilities=probeGpuShaderLimits();gpuCapabilities.rendererPath=gpuRendererReady?'WebGL2 particle shaders':g?'Canvas 2D fallback':'WebGL2 safe fallback';gpuCapabilities.computePath=gpuPhysics?'WebGL2 transform-feedback forces and collisions':'CPU physics fallback';gpuCapabilities.customShaderPrograms=gpuRendererReady?1:0;gpuCapabilities.maxPointSize=gl?Array.from(gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)):null;gpuCapabilities.activeShaderUsage=gl?'one particle shader program; one point draw call per frame':'no custom shaders; Canvas 2D fallback';gpuCapabilities.shaderResources=gl?{vertexAttributes:{used:3,limit:gpuCapabilities.limits.maxVertexAttribs},vertexUniformVectors:{used:2,limit:gpuCapabilities.limits.maxVertexUniformVectors},fragmentUniformVectors:{used:0,limit:gpuCapabilities.limits.maxFragmentUniformVectors}}:null;console.info('[Organoids GPU capabilities]',gpuCapabilities);
 const debugPanel=document.querySelector('#debugConsole'),debugOutput=document.querySelector('#debugLog'),debugHint=document.querySelector('#debugHint'),settings=document.querySelector('#settings'),debugToggle=document.querySelector('#debugEnabled');
-const debugLines=[];let debugEnabled=true;
+const debugLines=[];const debugGroups=new Map();let debugEnabled=true,debugRenderQueued=false;
 try{debugEnabled=localStorage.getItem('organoids.debugConsole')!=='off'}catch{}
 debugToggle.checked=debugEnabled;debugPanel.hidden=!debugEnabled;
-function log(level,message,data){const stamp=new Date().toLocaleTimeString();const detail=data===undefined?'': ' '+(typeof data==='string'?data:JSON.stringify(data));debugLines.push('['+stamp+'] '+level.toUpperCase().padEnd(5)+' '+message+detail);if(debugLines.length>400)debugLines.shift();debugOutput.textContent=debugLines.join('\n');debugOutput.scrollTop=debugOutput.scrollHeight}
+function compactLogData(message,data){
+ if(!data||typeof data!=='object'||Array.isArray(data))return data;
+ if(message==='Resident GPU runtime metrics'){
+  const r=data.readback||{},i=data.inventory||{},sp=data.spatialIndex||{},rx=data.reactions||{},tr=data.transport||{},met=data.metabolism||{};
+  return{backend:data.backend,particles:data.activeCount+'/'+data.capacity,steps:data.steps,broadphase:data.broadphase,dispatches:data.broadphaseDispatches,grid:sp.lastGrid,inventory:i.count+'/'+i.capacity,inventoryUploads:i.uploads,reactionDispatches:rx.dispatches,transportDispatches:tr.dispatches,metabolismDispatches:met.dispatches,renderDispatches:data.renderDispatches,readback:r.completedCount+'/'+r.requestCount,pending:r.pending};
+ }
+ if(message==='Runtime step breakdown')return Object.fromEntries(['entities','active','spatialMs','schedulerMs','totalMs'].filter(k=>data[k]!==undefined).map(k=>[k,data[k]]));
+ if(message==='Frame stage profile')return{fps:data.fps,entities:data.entities,frameMs:data.sampledFrameStageMs,stages:(data.stages||[]).slice(0,4).map(x=>({stage:x.stage,avgMs:x.avgMs,maxMs:x.maxMs})),gpu:data.gpu?{renderer:data.gpu.renderer,compute:data.gpu.compute,drawCalls:data.gpu.drawCalls}:undefined};
+ if(message==='Runtime snapshot')return{frame:data.frame,tick:data.tick,entities:data.entities,byType:data.byType,atoms:data.atomsByElement,freeAtoms:data.freeAtomsByElement,molecules:data.molecules,bonds:data.bonds,products:data.products,blockers:data.blockers?.map(x=>x.stage+': '+x.reason),energyAudit:data.energyAudit?{balanced:data.energyAudit.balanced,residual:data.energyAudit.residual}:undefined};
+ return data;
+}
+function scheduleDebugRender(){if(debugRenderQueued)return;debugRenderQueued=true;setTimeout(()=>{debugRenderQueued=false;debugOutput.textContent=debugLines.join('\n');debugOutput.scrollTop=debugOutput.scrollHeight},180)}
+function log(level,message,data){
+ const now=Date.now(),stamp=new Date(now).toLocaleTimeString(),compact=compactLogData(message,data),detail=compact===undefined?'':' '+(typeof compact==='string'?compact:JSON.stringify(compact));
+ const batchable=level==='debug'||level==='perf',key=level+'|'+message,group=debugGroups.get(key);
+ if(batchable&&group&&now-group.started<5000){
+  group.count++;group.last=stamp;group.detail=detail;debugLines[group.index]='['+group.first+'] '+level.toUpperCase().padEnd(5)+' '+message+' ×'+group.count+' in 5s · latest'+detail;
+ }else{
+  const line='['+stamp+'] '+level.toUpperCase().padEnd(5)+' '+message+detail;
+  debugLines.push(line);
+  if(batchable)debugGroups.set(key,{started:now,first:stamp,last:stamp,count:1,detail,index:debugLines.length-1});
+  if(debugLines.length>400){debugLines.shift();for(const g of debugGroups.values())g.index--}
+ }
+ if(batchable&&(!group||now-group.started>=5000))setTimeout(()=>{const g=debugGroups.get(key);if(g&&now-g.started>=5000)debugGroups.delete(key)},5100);
+ scheduleDebugRender();
+}
 const params={electrostaticStrength:3,thermalConductance:.025,bondRadius:24,bondRate:.22,reactionEnergy:.0005,moleculeRadius:48,nuclearRadius:16,hadronRadius:24,atomRadius:90,fusionRadius:80,fusionProbability:.01,maxFusionSpeed:3,maxAtomicNumber:18,atomizationDelay:60,minFusionAtomicNumber:1,smallNucleusFraction:.2,polymerEnergyCost:.002,micelleRadius:12,membraneRadius:18,membranePermeability:.15,protocellRadius:14,minMicelleLipids:3,maxMicelleLipids:7,minMembraneLipids:8,uptakeRadius:48,uptakeAmount:.08,metabolismAmount:.04,metabolicEfficiency:.72,growthAmount:.002,growthCost:.0005,maturityThreshold:1.5,reproductionInterval:1800,reproductionCost:.01,reproductionShare:.25,minimumMetabolicEvents:3,minimumEvolutionEnergy:.25,velocityDamping:.994,boundaryBounce:.8,maintenanceEnergySource:.00008,maintenanceEnergyDrain:.00008,heatDiffusion:.08,morphogenDiffusion:.02,morphogenDecay:.001,stimulusDiffusion:.05,stimulusDecay:.005,initialStimulusStrength:.8,constraintIterations:2,spatialCellSize:24,fusionThroughput:1,symbiosisRadius:24,symbiosisRate:.002,adhesionRadius:24,minimumCells:3,morphogenesisRadius:14,neuralRadius:44,neuralConnections:3,learningRate:.015,neuralEnergyCost:.0001,cohesionRadius:36,cohesionStrength:.012,atomicCondensationRadius:420,atomicCondensationStrength:.012,exclusionRadius:10,exclusionStrength:.28,electrostaticRadius:24,electrostaticSoftening:8,maxAcceleration:.04,nuclearAttractionRadius:24,nuclearForceStrength:.08,nuclearForceRange:8,nuclearMaxForce:.04,collisionRadius:1.15,collisionRestitution:.12,collisionMaxCorrection:1.25,thermalRadius:12,initialUpQuarks:300,initialDownQuarks:300,initialGluons:600,initialElectrons:200,initialMatterSpread:.8,initialVelocity:.12,initialQuarkEnergy:.1,initialGluonEnergy:.01,initialElectronEnergy:.05,randomSeed:20261115,spatialGridCols:120,spatialGridRows:68,physicsInterval:4,cellularInterval:8,evolutionInterval:60,developmentInterval:30,neuralInterval:4,assemblyInterval:2,statisticsInterval:300,maxFrameDelta:35};
 globalThis.enhanceSimulationSliderDrawer({root:settings,params,onChange:(key,value)=>log('info','Simulation parameter updated',{key,value})});
 document.querySelector('#settingsToggle').addEventListener('click',()=>settings.classList.toggle('open'));document.querySelector('#resetWorld').addEventListener('click',()=>{if(confirm('Reset the world and restart the simulation?'))location.reload()});
