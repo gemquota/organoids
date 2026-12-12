@@ -10,7 +10,8 @@ const files=[
   ['accretion.html','index.html'],
   ['profiler.html','profiler.html'],
   ['gpu-profiler.html','gpu-profiler.html'],
-  ['hitchhikers-guide.html','hitchhikers-guide.html']
+  ['hitchhikers-guide.html','hitchhikers-guide.html'],
+  ['lipid-origin.html','lipid-origin.html']
 ];
 for(const [source,destination] of files){
   const from=resolve(root,source),to=resolve(out,destination);
