@@ -495,13 +495,23 @@ test('persistent inventory validates against the authoritative CPU ledger and in
 test('committed inventory deltas update the validation mirror only after GPU apply succeeds',()=>{let applied=0;const runtime={inventoryReady:true,count:2,inventoryMirror:new Float32Array([3,4]),inventory:{applyDeltas(deltas,count){applied++;return count===2}}};runtime.applyInventoryDeltas=WebGL2ResidentRuntime.prototype.applyInventoryDeltas;assert.equal(runtime.applyInventoryDeltas(new Float32Array([-1,2])),true);assert.equal(applied,1);assert.deepEqual([...runtime.inventoryMirror],[2,6]);runtime.inventory.applyDeltas=()=>false;assert.equal(runtime.applyInventoryDeltas(new Float32Array([1,1])),false);assert.deepEqual([...runtime.inventoryMirror],[2,6])});
 
 test('resident physics evaluates cohesion, atomic condensation and exclusion on the GPU',()=>{
- for(const uniform of ['uCohesionRadius','uCohesionStrength','uAtomicRadius','uAtomicStrength','uExclusionRadius','uExclusionStrength']) {
+ for(const uniform of ['uCohesionRadius','uCohesionStrength','uMolecularRadius','uMolecularStrength','uMolecularMaxAcceleration','uMolecularEquilibrium','uAtomicRadius','uAtomicStrength','uExclusionRadius','uExclusionStrength']) {
   assert.match(PHYSICS,new RegExp('uniform float '+uniform+';'));
  }
- for(const radius of ['uCohesionRadius','uAtomicRadius','uExclusionRadius']) assert.match(BROADPHASE,new RegExp(radius));
- assert.match(PHYSICS,/m\.z>1\.5&&om\.z>1\.5/);
+ for(const radius of ['uCohesionRadius','uMolecularRadius','uAtomicRadius','uExclusionRadius']) assert.match(BROADPHASE,new RegExp(radius));
+ assert.match(PHYSICS,/m\.z>1\.5&&m\.z<2\.5&&om\.z>1\.5&&om\.z<2\.5/);
  assert.match(PHYSICS,/m\.z<1\.5/);
  assert.match(PHYSICS,/om\.z<1\.5/);
+});
+
+test('resident molecular force is restricted to explicit water entities',()=>{
+ assert.match(PHYSICS,/m\.z>2\.5&&om\.z>2\.5&&uMolecularStrength>0/);
+ assert.match(BROADPHASE,/ma\.z>2\.5&&mb\.z>2\.5&&d2<=uMolecularRadius/);
+ assert.match(PHYSICS,/uMolecularEquilibrium/);
+ assert.match(PHYSICS,/uMolecularMaxAcceleration/);
+ const page=readFileSync(new URL('../accretion.html',import.meta.url),'utf8');
+ assert.match(page,/e\.type==='water'\?3:0/);
+ assert.match(page,/molecularRadius:distance\(18\),molecularStrength:\.012,molecularMaxAcceleration:\.018,molecularEquilibrium:distance\(7\)/);
 });
 
 test('CPU reference matches directional effects of new resident interaction forces',()=>{
@@ -519,7 +529,7 @@ test('CPU reference matches directional effects of new resident interaction forc
 test('live page wires the new force controls and atom metadata category into resident physics',async()=>{
  const {readFileSync}=await import('node:fs');
  const page=readFileSync(new URL('../accretion.html',import.meta.url),'utf8');
- for(const token of ['cohesionRadius:distance(params.cohesionRadius)','cohesionStrength:params.cohesionStrength','atomicCondensationRadius:distance(params.atomicCondensationRadius)','atomicCondensationStrength:params.atomicCondensationStrength','exclusionRadius:distance(params.exclusionRadius)','exclusionStrength:params.exclusionStrength',"e.type==='atom'?2:0"]) assert.ok(page.includes(token),'missing resident physics binding: '+token);
+ for(const token of ['cohesionRadius:distance(params.cohesionRadius)','cohesionStrength:params.cohesionStrength','atomicCondensationRadius:distance(params.atomicCondensationRadius)','atomicCondensationStrength:params.atomicCondensationStrength','exclusionRadius:distance(params.exclusionRadius)','exclusionStrength:params.exclusionStrength',"e.type==='atom'?2:e.type==='water'?3:0"]) assert.ok(page.includes(token),'missing resident physics binding: '+token);
 });
 
 
