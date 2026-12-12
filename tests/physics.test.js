@@ -7,6 +7,32 @@ const html=readFileSync(new URL("../accretion.html",import.meta.url),"utf8");
 const source=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1].split("import('./src/emergence.js')")[0];
 const {createRuntime}=await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
 
+test("coarse-grained water has cohesive short-range interactions and conserves pair momentum",()=>{
+  const runtime=createRuntime({width:100,height:100,cols:10,rows:10}),biology=new EmergenceProgression(runtime);
+  const a=biology.create("water",{x:40,y:50,vx:0,vy:0,mass:18,orientation:0,heatCapacity:4.18},.01);
+  const b=biology.create("water",{x:52,y:50,vx:0,vy:0,mass:18,orientation:Math.PI,heatCapacity:4.18},.01);
+  const result=biology.applyMolecularInteractions({radius:20,equilibriumDistance:8,strength:.02,maxAcceleration:.04,dt:1});
+  assert.equal(result.pairs,1);
+  assert.ok(a.properties.vx>0&&b.properties.vx<0);
+  assert.ok(Math.abs(a.properties.vx*18+b.properties.vx*18)<1e-12);
+});
+
+test("coarse-grained water steric core repels overlapping molecules",()=>{
+  const runtime=createRuntime({width:100,height:100,cols:10,rows:10}),biology=new EmergenceProgression(runtime);
+  const a=biology.create("water",{x:40,y:50,vx:0,vy:0,mass:18},.01);
+  const b=biology.create("water",{x:44,y:50,vx:0,vy:0,mass:18},.01);
+  biology.applyMolecularInteractions({radius:20,equilibriumDistance:8,strength:.02,maxAcceleration:.04,dt:1});
+  assert.ok(a.properties.vx<0&&b.properties.vx>0);
+});
+
+test("molecular interaction broadphase candidates avoid a redundant spatial rebuild",()=>{
+  const runtime=createRuntime({width:100,height:100,cols:10,rows:10}),biology=new EmergenceProgression(runtime);
+  const a=biology.create("water",{x:40,y:50,mass:18},.01);
+  const b=biology.create("water",{x:45,y:50,mass:18},.01);
+  runtime.spatial.rebuild=()=>{throw Error("unexpected redundant spatial rebuild")};
+  assert.equal(biology.applyMolecularInteractions({radius:20,candidatePairs:[[0,1]],candidateEntities:[a,b]}).pairs,1);
+});
+
 test("electrostatic interactions repel like charges and attract opposite charges",()=>{
   const runtime=createRuntime({width:100,height:100,cols:10,rows:10}),biology=new EmergenceProgression(runtime);
   const a=biology.create("particle",{x:40,y:50,vx:0,vy:0,mass:1,charge:1},1);
