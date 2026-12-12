@@ -23,6 +23,7 @@ uniform float uElectroRadius;
 uniform float uNuclearRadius;
 uniform float uCollisionRadius;
 uniform float uCohesionRadius;
+uniform float uMolecularRadius;
 uniform float uAtomicRadius;
 uniform float uExclusionRadius;
 out float outPair;
@@ -39,10 +40,11 @@ void main(){
  float nuclearPair=ma.z>.5&&ma.z<1.5&&mb.z>.5&&mb.z<1.5&&d2<=uNuclearRadius*uNuclearRadius?1.:0.;
  float atomicPair=ma.z>1.5&&mb.z>1.5&&d2<=uAtomicRadius*uAtomicRadius?1.:0.;
  float cohesionPair=d2<=uCohesionRadius*uCohesionRadius?1.:0.;
+ float molecularPair=ma.z>2.5&&mb.z>2.5&&d2<=uMolecularRadius*uMolecularRadius?1.:0.;
  float exclusionPair=d2<=uExclusionRadius*uExclusionRadius?1.:0.;
  float target=uCollisionRadius*(sqrt(max(.01,ma.y))+sqrt(max(.01,mb.y)));
  float collisionPair=uCollisionRadius>0.&&d2<target*target?1.:0.;
- outPair=max(chargePair,max(nuclearPair,max(atomicPair,max(cohesionPair,max(exclusionPair,collisionPair)))));
+ outPair=max(chargePair,max(nuclearPair,max(atomicPair,max(cohesionPair,max(molecularPair,max(exclusionPair,collisionPair))))));
 }`;
 const PHYSICS = `#version 300 es
 precision highp float;
@@ -63,6 +65,10 @@ uniform float uNuclearRange;
 uniform float uNuclearMaxForce;
 uniform float uCohesionRadius;
 uniform float uCohesionStrength;
+uniform float uMolecularRadius;
+uniform float uMolecularStrength;
+uniform float uMolecularMaxAcceleration;
+uniform float uMolecularEquilibrium;
 uniform float uAtomicRadius;
 uniform float uAtomicStrength;
 uniform float uExclusionRadius;
@@ -96,6 +102,7 @@ void main(){
    acc+=n*(f/max(.001,m.y));
   }
   if(d<=uCohesionRadius&&uCohesionStrength>0.){float f=(1.-d/max(.001,uCohesionRadius))*uCohesionStrength;acc+=n*(f/max(.001,m.y));}
+  if(d<=uMolecularRadius&&m.z>2.5&&om.z>2.5&&uMolecularStrength>0.){float r=max(.001,uMolecularEquilibrium);float x=(d-r)/r;float envelope=exp(-pow(x*1.35,2.));float f=clamp(uMolecularStrength*x*envelope,-uMolecularMaxAcceleration,uMolecularMaxAcceleration);acc+=n*(f/max(.001,m.y));}
   if(d<=uAtomicRadius&&m.z>1.5&&om.z>1.5&&uAtomicStrength>0.){float f=(1.-d/max(.001,uAtomicRadius))*uAtomicStrength;acc+=n*(f/max(.001,m.y));}
   if(d<=uExclusionRadius&&uExclusionStrength>0.){float f=(1.-d/max(.001,uExclusionRadius))*uExclusionStrength;acc-=n*(f/max(.001,m.y));}
   float target=uCollisionRadius*(sqrt(max(.01,m.y))+sqrt(max(.01,om.y)));
@@ -266,7 +273,7 @@ export class WebGL2ResidentRuntime{
    gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.disable(gl.SCISSOR_TEST);gl.bindVertexArray(this.vao);
    let gridInfo=null;
    if(this.spatialIndex){
-    const cellSize=Math.max(1,Number(options.electrostaticRadius)||0,Number(options.nuclearRadius)||0,Number(options.cohesionRadius)||0,Number(options.atomicCondensationRadius)||0,Number(options.exclusionRadius)||0,(Number(options.collisionRadius)||0)*2*Math.sqrt(this.maxMass),Number(options.thermalRadius)||0);
+    const cellSize=Math.max(1,Number(options.electrostaticRadius)||0,Number(options.nuclearRadius)||0,Number(options.cohesionRadius)||0,Number(options.atomicCondensationRadius)||0,Number(options.exclusionRadius)||0,Number(options.molecularRadius)||0,(Number(options.collisionRadius)||0)*2*Math.sqrt(this.maxMass),Number(options.thermalRadius)||0);
     const buildStarted=globalThis.performance?.now?.()??Date.now();const broadTimer=this._beginTimer('broadphase');
     const built=this.spatialIndex.build(this.state.readTexture,{stateWidth:w,count:n,worldWidth:options.worldWidth,worldHeight:options.worldHeight,cellSize});
     this._endTimer(broadTimer);this._recordCpuSubmission('spatialIndexBuild',buildStarted);if(!built)return false;gridInfo=this.spatialIndex.lastGrid;this.broadphaseDispatches++;
@@ -287,12 +294,12 @@ export class WebGL2ResidentRuntime{
     i(this.physicsLoc,'uSortCapacity',this.spatialIndex.sortCapacity);i(this.physicsLoc,'uGridWidth',gridInfo.gridWidth);i(this.physicsLoc,'uGridHeight',gridInfo.gridHeight);f(this.physicsLoc,'uCellSize',cellSize);
    }else{
     bind(this.broadProgram,this.broadLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta']]);i(this.broadLoc,'uWidth',w);i(this.broadLoc,'uCount',n);
-    f(this.broadLoc,'uElectroRadius',options.electrostaticRadius);f(this.broadLoc,'uNuclearRadius',options.nuclearRadius);f(this.broadLoc,'uCollisionRadius',options.collisionRadius);f(this.broadLoc,'uCohesionRadius',options.cohesionRadius);f(this.broadLoc,'uAtomicRadius',options.atomicCondensationRadius);f(this.broadLoc,'uExclusionRadius',options.exclusionRadius);
+    f(this.broadLoc,'uElectroRadius',options.electrostaticRadius);f(this.broadLoc,'uNuclearRadius',options.nuclearRadius);f(this.broadLoc,'uCollisionRadius',options.collisionRadius);f(this.broadLoc,'uCohesionRadius',options.cohesionRadius);f(this.broadLoc,'uMolecularRadius',options.molecularRadius);f(this.broadLoc,'uAtomicRadius',options.atomicCondensationRadius);f(this.broadLoc,'uExclusionRadius',options.exclusionRadius);
     gl.bindFramebuffer(gl.FRAMEBUFFER,this.pairFbo);gl.viewport(0,0,n,n);const broadTimer=this._beginTimer('broadphase');gl.drawArrays(gl.TRIANGLES,0,3);this._endTimer(broadTimer);this.broadphaseDispatches++;
     bind(this.physicsProgram,this.physicsLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta'],[2,this.pairs,'uPairs']]);
    }
    const physicsStarted=globalThis.performance?.now?.()??Date.now();i(this.physicsLoc,'uWidth',w);i(this.physicsLoc,'uCount',n);
-   for(const [name,value]of Object.entries({uDt:options.dt,uWorldSize:[options.worldWidth,options.worldHeight],uElectroRadius:options.electrostaticRadius,uNuclearRadius:options.nuclearRadius,uStrength:options.strength,uSoftening:options.softening,uMaxAcceleration:options.maxAcceleration,uNuclearStrength:options.nuclearStrength,uNuclearRange:options.nuclearRange,uNuclearMaxForce:options.nuclearMaxForce,uCohesionRadius:options.cohesionRadius,uCohesionStrength:options.cohesionStrength,uAtomicRadius:options.atomicCondensationRadius,uAtomicStrength:options.atomicCondensationStrength,uExclusionRadius:options.exclusionRadius,uExclusionStrength:options.exclusionStrength,uCollisionRadius:options.collisionRadius,uRestitution:options.restitution,uMaxCorrection:options.maxCorrection,uBoundaryBounce:options.boundaryBounce,uVelocityDamping:options.velocityDamping}))if(name==='uWorldSize')gl.uniform2f(this.physicsLoc[name],Number.isFinite(Number(value?.[0]))?Number(value[0]):1,Number.isFinite(Number(value?.[1]))?Number(value[1]):1);else f(this.physicsLoc,name,value);
+   for(const [name,value]of Object.entries({uDt:options.dt,uWorldSize:[options.worldWidth,options.worldHeight],uElectroRadius:options.electrostaticRadius,uNuclearRadius:options.nuclearRadius,uStrength:options.strength,uSoftening:options.softening,uMaxAcceleration:options.maxAcceleration,uNuclearStrength:options.nuclearStrength,uNuclearRange:options.nuclearRange,uNuclearMaxForce:options.nuclearMaxForce,uCohesionRadius:options.cohesionRadius,uCohesionStrength:options.cohesionStrength,uMolecularRadius:options.molecularRadius,uMolecularStrength:options.molecularStrength,uMolecularMaxAcceleration:options.molecularMaxAcceleration,uMolecularEquilibrium:options.molecularEquilibrium,uAtomicRadius:options.atomicCondensationRadius,uAtomicStrength:options.atomicCondensationStrength,uExclusionRadius:options.exclusionRadius,uExclusionStrength:options.exclusionStrength,uCollisionRadius:options.collisionRadius,uRestitution:options.restitution,uMaxCorrection:options.maxCorrection,uBoundaryBounce:options.boundaryBounce,uVelocityDamping:options.velocityDamping}))if(name==='uWorldSize')gl.uniform2f(this.physicsLoc[name],Number.isFinite(Number(value?.[0]))?Number(value[0]):1,Number.isFinite(Number(value?.[1]))?Number(value[1]):1);else f(this.physicsLoc,name,value);
    this.state.bindWrite();gl.viewport(0,0,w,1);const physicsTimer=this._beginTimer('physics');gl.drawArrays(gl.TRIANGLES,0,3);this._endTimer(physicsTimer);this.physicsDispatches++;this._recordCpuSubmission('physicsDispatch',physicsStarted);gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);if(!this.state.swap())return false;this.steps++;return true;
   }finally{
    if(this.timerActive)this._endTimer(this.timerActive.query);
