@@ -169,8 +169,8 @@ function maskTexture(gl,w,h){
  gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,w,h,0,gl.RED,gl.UNSIGNED_BYTE,null);return t;
 }
 function uniforms(gl,p,names){return Object.fromEntries(names.map(n=>[n,gl.getUniformLocation(p,n)]))}
-const PHYSICS_UNIFORMS=['uState','uMeta','uPairs','uWidth','uCount','uDt','uElectroRadius','uNuclearRadius','uStrength','uSoftening','uMaxAcceleration','uNuclearStrength','uNuclearRange','uNuclearMaxForce','uCohesionRadius','uCohesionStrength','uAtomicRadius','uAtomicStrength','uExclusionRadius','uExclusionStrength','uCollisionRadius','uRestitution','uMaxCorrection','uWorldSize','uBoundaryBounce','uVelocityDamping'];
-const BROAD_UNIFORMS=['uState','uMeta','uWidth','uCount','uElectroRadius','uNuclearRadius','uCollisionRadius','uCohesionRadius','uAtomicRadius','uExclusionRadius'];
+const PHYSICS_UNIFORMS=['uState','uMeta','uPairs','uWidth','uCount','uDt','uElectroRadius','uNuclearRadius','uStrength','uSoftening','uMaxAcceleration','uNuclearStrength','uNuclearRange','uNuclearMaxForce','uCohesionRadius','uCohesionStrength','uMolecularRadius','uMolecularStrength','uMolecularMaxAcceleration','uMolecularEquilibrium','uAtomicRadius','uAtomicStrength','uExclusionRadius','uExclusionStrength','uCollisionRadius','uRestitution','uMaxCorrection','uWorldSize','uBoundaryBounce','uVelocityDamping'];
+const BROAD_UNIFORMS=['uState','uMeta','uWidth','uCount','uElectroRadius','uNuclearRadius','uCollisionRadius','uCohesionRadius','uMolecularRadius','uAtomicRadius','uExclusionRadius'];
 const GRID_PHYSICS_UNIFORMS=PHYSICS_UNIFORMS.filter(n=>n!=='uPairs').concat(['uSorted','uCellRanges','uSortCapacity','uGridWidth','uGridHeight','uCellSize']);
 
 export class WebGL2ResidentRuntime{
