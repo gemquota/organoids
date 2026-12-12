@@ -17,6 +17,19 @@ test("coarse-grained water has cohesive short-range interactions and conserves p
   assert.ok(Math.abs(a.properties.vx*18+b.properties.vx*18)<1e-12);
 });
 
+test("directional water dipoles form hydrogen-bond contacts only when aligned",()=>{
+  const runtime=createRuntime({width:100,height:100,cols:10,rows:10}),biology=new EmergenceProgression(runtime);
+  biology.create("water",{x:40,y:50,mass:18,orientation:0},.01);
+  biology.create("water",{x:48,y:50,mass:18,orientation:Math.PI},.01);
+  const aligned=biology.applyMolecularInteractions({radius:20,equilibriumDistance:8,strength:.02,maxAcceleration:.04,angularStrength:.01,dt:1});
+  assert.equal(aligned.hydrogenBonds,1);
+  const other=createRuntime({width:100,height:100,cols:10,rows:10}),otherBiology=new EmergenceProgression(other);
+  otherBiology.create("water",{x:40,y:50,mass:18,orientation:Math.PI/2},.01);
+  otherBiology.create("water",{x:48,y:50,mass:18,orientation:Math.PI/2},.01);
+  const misaligned=otherBiology.applyMolecularInteractions({radius:20,equilibriumDistance:8,strength:.02,maxAcceleration:.04,angularStrength:.01,dt:1});
+  assert.equal(misaligned.hydrogenBonds,0);
+});
+
 test("coarse-grained water steric core repels overlapping molecules",()=>{
   const runtime=createRuntime({width:100,height:100,cols:10,rows:10}),biology=new EmergenceProgression(runtime);
   const a=biology.create("water",{x:40,y:50,vx:0,vy:0,mass:18},.01);
