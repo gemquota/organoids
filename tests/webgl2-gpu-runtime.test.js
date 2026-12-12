@@ -549,4 +549,16 @@ test('bitonic GPU sort is selectable and reports its full sorting-network pass c
  assert.match(runtime,/spatialSortMode\|\|'merge'/);
 });
 
-\ntest('resident runtime exposes actual physics and resident render dispatch counters',()=>{\n const source=WebGL2ResidentRuntime.toString();\n const step=WebGL2ResidentRuntime.prototype.step.toString();\n const draw=WebGL2ResidentRuntime.prototype.draw.toString();\n const diagnostics=WebGL2ResidentRuntime.prototype.getDiagnostics.toString();\n assert.match(source,/physicsDispatches=0/);\n assert.match(step,/this\\.physicsDispatches\\+\\+/);\n assert.match(draw,/this\\.renderDispatches\\+\\+/);\n assert.match(diagnostics,/physicsDispatches:this\\.physicsDispatches/);\n assert.match(diagnostics,/renderDispatches:this\\.renderDispatches/);\n});\n
+
+
+test('resident runtime exposes actual physics and resident render dispatch counters',()=>{
+ const source=WebGL2ResidentRuntime.toString();
+ const step=WebGL2ResidentRuntime.prototype.step.toString();
+ const draw=WebGL2ResidentRuntime.prototype.draw.toString();
+ const diagnostics=WebGL2ResidentRuntime.prototype.getDiagnostics.toString();
+ assert.ok(source.includes('physicsDispatches=0'));
+ assert.ok(step.includes('this.physicsDispatches++'));
+ assert.ok(draw.includes('this.renderDispatches++'));
+ assert.ok(diagnostics.includes('physicsDispatches:this.physicsDispatches'));
+ assert.ok(diagnostics.includes('renderDispatches:this.renderDispatches'));
+});
