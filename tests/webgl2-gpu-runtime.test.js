@@ -548,3 +548,5 @@ test('bitonic GPU sort is selectable and reports its full sorting-network pass c
  assert.match(grid,/sortMode==='merge'\?Math\.log2/);
  assert.match(runtime,/spatialSortMode\|\|'merge'/);
 });
+
+\ntest('resident runtime exposes actual physics and resident render dispatch counters',()=>{\n const source=WebGL2ResidentRuntime.toString();\n const step=WebGL2ResidentRuntime.prototype.step.toString();\n const draw=WebGL2ResidentRuntime.prototype.draw.toString();\n const diagnostics=WebGL2ResidentRuntime.prototype.getDiagnostics.toString();\n assert.match(source,/physicsDispatches=0/);\n assert.match(step,/this\\.physicsDispatches\\+\\+/);\n assert.match(draw,/this\\.renderDispatches\\+\\+/);\n assert.match(diagnostics,/physicsDispatches:this\\.physicsDispatches/);\n assert.match(diagnostics,/renderDispatches:this\\.renderDispatches/);\n});\n
