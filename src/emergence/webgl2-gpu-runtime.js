@@ -186,7 +186,7 @@ export class WebGL2ResidentRuntime{
  }
  constructor(gl,capacity,options={}){
   this.gl=gl;this.capacity=capacity;this.width=capacity;this.height=1;this.count=0;
-  this.destroyed=false;this.generation=1;this.steps=0;this.broadphaseDispatches=0;this.renderDispatches=0;
+  this.destroyed=false;this.generation=1;this.steps=0;this.broadphaseDispatches=0;this.physicsDispatches=0;this.renderDispatches=0;
   this.membership=[];this.readback=null;this.pendingEntities=null;this.lastSyncFrame=0;
   this.stateUpload=new Float32Array(capacity*4);this.metaUpload=new Float32Array(capacity*4);this.renderUpload=new Float32Array(capacity*4);
   this.uploadCount=0;this.lastUploadBytes=0;this.metadataUploadCount=0;this.lastMetadataUploadBytes=0;this.renderMetadataUploadCount=0;this.lastRenderMetadataUploadBytes=0;
@@ -293,7 +293,7 @@ export class WebGL2ResidentRuntime{
    }
    const physicsStarted=globalThis.performance?.now?.()??Date.now();i(this.physicsLoc,'uWidth',w);i(this.physicsLoc,'uCount',n);
    for(const [name,value]of Object.entries({uDt:options.dt,uWorldSize:[options.worldWidth,options.worldHeight],uElectroRadius:options.electrostaticRadius,uNuclearRadius:options.nuclearRadius,uStrength:options.strength,uSoftening:options.softening,uMaxAcceleration:options.maxAcceleration,uNuclearStrength:options.nuclearStrength,uNuclearRange:options.nuclearRange,uNuclearMaxForce:options.nuclearMaxForce,uCohesionRadius:options.cohesionRadius,uCohesionStrength:options.cohesionStrength,uAtomicRadius:options.atomicCondensationRadius,uAtomicStrength:options.atomicCondensationStrength,uExclusionRadius:options.exclusionRadius,uExclusionStrength:options.exclusionStrength,uCollisionRadius:options.collisionRadius,uRestitution:options.restitution,uMaxCorrection:options.maxCorrection,uBoundaryBounce:options.boundaryBounce,uVelocityDamping:options.velocityDamping}))if(name==='uWorldSize')gl.uniform2f(this.physicsLoc[name],Number.isFinite(Number(value?.[0]))?Number(value[0]):1,Number.isFinite(Number(value?.[1]))?Number(value[1]):1);else f(this.physicsLoc,name,value);
-   this.state.bindWrite();gl.viewport(0,0,w,1);const physicsTimer=this._beginTimer('physics');gl.drawArrays(gl.TRIANGLES,0,3);this._endTimer(physicsTimer);this._recordCpuSubmission('physicsDispatch',physicsStarted);gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);if(!this.state.swap())return false;this.steps++;return true;
+   this.state.bindWrite();gl.viewport(0,0,w,1);const physicsTimer=this._beginTimer('physics');gl.drawArrays(gl.TRIANGLES,0,3);this._endTimer(physicsTimer);this.physicsDispatches++;this._recordCpuSubmission('physicsDispatch',physicsStarted);gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);if(!this.state.swap())return false;this.steps++;return true;
   }finally{
    if(this.timerActive)this._endTimer(this.timerActive.query);
    gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.viewport(...prevVp);for(let unit=0;unit<4;unit++){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,bindings[unit])}
@@ -400,7 +400,7 @@ export class WebGL2ResidentRuntime{
    pairMaskBytes:this.pairs?this.capacity*this.capacity:0,
    stateBytes:this.capacity*2*4*4,metadataBytes:this.capacity*4*4,renderMetadataBytes:this.capacity*4*4,
    gpuAllocationBytes:(this.pairs?this.capacity*this.capacity:0)+this.capacity*64+(this.spatialIndex?this.spatialIndex.sortCapacity*32+(this.spatialIndex.getDiagnostics().rangeTextureBytes||0):0)+(this.thermal?.getDiagnostics().bytes||0)+(this.metabolism?.getDiagnostics().bytes||0)+(this.transport?.getDiagnostics().bytes||0)+(this.inventoryReady?this.inventory?.getDiagnostics().bytes||0:0)+(this.reactions?.getDiagnostics().bytes||0),
-   broadphaseDispatches:this.broadphaseDispatches,renderPath:'gpu-state-texture-vertex-fetch',renderDispatches:this.renderDispatches,
+   broadphaseDispatches:this.broadphaseDispatches,physicsDispatches:this.physicsDispatches,renderPath:'gpu-state-texture-vertex-fetch',renderDispatches:this.renderDispatches,
    uploadCount:this.uploadCount,lastUploadBytes:this.lastUploadBytes,metadataUploadCount:this.metadataUploadCount,lastMetadataUploadBytes:this.lastMetadataUploadBytes,
    renderMetadataUploadCount:this.renderMetadataUploadCount,lastRenderMetadataUploadBytes:this.lastRenderMetadataUploadBytes,
    readback,readbackBytes,pendingReadbackBytes,destroyed:this.destroyed,contextLost:!!this.gl.isContextLost?.()
