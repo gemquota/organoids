@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {EmergenceProgression} from "../src/emergence.js";
 const html=readFileSync(new URL("../accretion.html",import.meta.url),"utf8");
+const molecular=readFileSync(new URL("../src/emergence/molecular.js",import.meta.url),"utf8");
 const start=html.indexOf('<script type="module">')+'<script type="module">'.length;
 const end=html.indexOf('</script>',start);
 const source=html.slice(start,end).split("import('./src/emergence.js')")[0];
@@ -12,7 +13,7 @@ test("lipid-origin scenario seeds explicit water and balanced C/H/O feedstock",(
  assert.ok(html.includes("get('scenario')==='lipid'"));
  assert.ok(html.includes("biology.create('water'"));
  assert.ok(html.includes("biology.assembleAmphiphiles"));
- assert.ok(html.includes("biology.formFattyAcidBonds") || html.includes("fattyAcidBonds"));
+ assert.ok(molecular.includes("const fattyAcidBonds=this.formFattyAcidBonds"));
  assert.ok(html.includes("biology.selfAssembleMembranes"));
  const runtime=createRuntime({width:120,height:80,cols:12,rows:8}),biology=new EmergenceProgression(runtime,{seed:71});
  for(let i=0;i<96;i++)biology.create("atom",{x:60+(i%12)*.1,y:40,atomicNumber:6,elementSymbol:"C",mass:12,valence:4,electronegativity:2.55,heatCapacity:1},.05);
