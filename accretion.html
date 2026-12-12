@@ -260,7 +260,7 @@ function log(level,message,data){
   const line='['+stamp+'] '+level.toUpperCase().padEnd(5)+' '+message+detail;
   debugLines.push(line);
   if(batchable)debugGroups.set(key,{started:now,first:stamp,last:stamp,count:1,detail,index:debugLines.length-1});
-  if(debugLines.length>400){debugLines.shift();for(const g of debugGroups.values())g.index--}
+  if(debugLines.length>400){debugLines.shift();for(const[key,g]of debugGroups){g.index--;if(g.index<0)debugGroups.delete(key)}}
  }
  if(batchable&&(!group||now-group.started>=5000))setTimeout(()=>{const g=debugGroups.get(key);if(g&&now-g.started>=5000)debugGroups.delete(key)},5100);
  scheduleDebugRender();
