@@ -594,6 +594,10 @@ export const methods = {
     const phosphates=this.assemblePhosphoricAcid({radius:finite(options.phosphateRadius,finite(options.radius,16))});
     const nucleotidePrecursors=this.assembleNucleotidePrecursors({radius:finite(options.nucleotideRadius,finite(options.radius,22))});
     const nucleotides=this.condenseNucleotidePrecursors({radius:finite(options.condensationRadius,finite(options.radius,24)),energyCost:finite(options.condensationEnergyCost,0)});
+    // Fatty-acid formation is a reaction over free atoms, not a recipe that
+    // directly consumes an unbonded C/H/O inventory. Amphiphiles are assembled
+    // only on a later pass once the covalent network exists.
+    const fattyAcidBonds=this.formFattyAcidBonds({radius:finite(options.fattyAcidRadius,finite(options.radius,20)),rate:finite(options.fattyAcidRate,1.8),dt:finite(options.dt,1),activationEnergy:finite(options.fattyAcidActivationEnergy,.025),reactionEnergy:finite(options.fattyAcidReactionEnergy,.012)});
     const lipids=this.assembleAmphiphiles({radius:finite(options.amphiphileRadius,finite(options.radius,20))});
     const organic=this.assembleOrganicMolecules({radius:finite(options.organicRadius,finite(options.radius,20))});
     const phosphodiesterBonds=this.formPhosphodiesterBonds({radius:finite(options.phosphodiesterRadius,16),rate:finite(options.phosphodiesterRate,.25),dt:finite(options.dt,1),energyCost:finite(options.phosphodiesterEnergyCost,.0001)});
@@ -606,7 +610,7 @@ export const methods = {
     const water=this.assembleWater();
     const molecules=this.formMolecules({types:['atom'],minSize:2});
     const proteins=this.translateAllRNA(options),networks=this.assembleAutocatalyticNetworks(options),complexes=this.assembleMacromolecularComplexes(options);
-    return{elements,bonds,bondDissociations,monomerBonds,molecules,water,organic,lipids,monomers,ribose,phosphates,nucleotidePrecursors,nucleotides,phosphodiesterBonds,polymers,proteins:proteins.length,networks,complexes};
+    return{elements,bonds,bondDissociations,monomerBonds,molecules,water,organic,fattyAcidBonds,lipids,monomers,ribose,phosphates,nucleotidePrecursors,nucleotides,phosphodiesterBonds,polymers,proteins:proteins.length,networks,complexes};
   },
   assembleMacromolecularComplexes(options={}) {
     const rnas=[...this.store.entities.values()].filter(e=>e.type==='polymer'&&e.state==='active'&&!e.parent),proteins=[...this.store.entities.values()].filter(e=>e.type==='protein'&&e.state==='active'&&!e.parent),radius=Math.max(.01,finite(options.radius,28));let formed=0;
