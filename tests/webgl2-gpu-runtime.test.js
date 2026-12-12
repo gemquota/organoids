@@ -504,7 +504,8 @@ test('resident physics evaluates cohesion, atomic condensation and exclusion on 
  assert.match(PHYSICS,/om\.z<1\.5/);
 });
 
-test('resident molecular force is restricted to explicit water entities',()=>{
+test('resident molecular force is restricted to explicit water entities',async()=>{
+ const {readFileSync}=await import('node:fs');
  assert.match(PHYSICS,/m\.z>2\.5&&om\.z>2\.5&&uMolecularStrength>0/);
  assert.match(BROADPHASE,/ma\.z>2\.5&&mb\.z>2\.5&&d2<=uMolecularRadius/);
  assert.match(PHYSICS,/uMolecularEquilibrium/);
