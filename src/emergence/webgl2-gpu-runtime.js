@@ -38,7 +38,7 @@ void main(){
  float d2=dot(b.xy-a.xy,b.xy-a.xy);
  float chargePair=abs(ma.x)>1e-8&&abs(mb.x)>1e-8&&d2<=uElectroRadius*uElectroRadius?1.:0.;
  float nuclearPair=ma.z>.5&&ma.z<1.5&&mb.z>.5&&mb.z<1.5&&d2<=uNuclearRadius*uNuclearRadius?1.:0.;
- float atomicPair=ma.z>1.5&&mb.z>1.5&&d2<=uAtomicRadius*uAtomicRadius?1.:0.;
+ float atomicPair=ma.z>1.5&&ma.z<2.5&&mb.z>1.5&&mb.z<2.5&&d2<=uAtomicRadius*uAtomicRadius?1.:0.;
  float cohesionPair=d2<=uCohesionRadius*uCohesionRadius?1.:0.;
  float molecularPair=ma.z>2.5&&mb.z>2.5&&d2<=uMolecularRadius*uMolecularRadius?1.:0.;
  float exclusionPair=d2<=uExclusionRadius*uExclusionRadius?1.:0.;
@@ -103,7 +103,7 @@ void main(){
   }
   if(d<=uCohesionRadius&&uCohesionStrength>0.){float f=(1.-d/max(.001,uCohesionRadius))*uCohesionStrength;acc+=n*(f/max(.001,m.y));}
   if(d<=uMolecularRadius&&m.z>2.5&&om.z>2.5&&uMolecularStrength>0.){float r=max(.001,uMolecularEquilibrium);float x=(d-r)/r;float envelope=exp(-pow(x*1.35,2.));float f=clamp(uMolecularStrength*x*envelope,-uMolecularMaxAcceleration,uMolecularMaxAcceleration);acc+=n*(f/max(.001,m.y));}
-  if(d<=uAtomicRadius&&m.z>1.5&&om.z>1.5&&uAtomicStrength>0.){float f=(1.-d/max(.001,uAtomicRadius))*uAtomicStrength;acc+=n*(f/max(.001,m.y));}
+  if(d<=uAtomicRadius&&m.z>1.5&&m.z<2.5&&om.z>1.5&&om.z<2.5&&uAtomicStrength>0.){float f=(1.-d/max(.001,uAtomicRadius))*uAtomicStrength;acc+=n*(f/max(.001,m.y));}
   if(d<=uExclusionRadius&&uExclusionStrength>0.){float f=(1.-d/max(.001,uExclusionRadius))*uExclusionStrength;acc-=n*(f/max(.001,m.y));}
   float target=uCollisionRadius*(sqrt(max(.01,m.y))+sqrt(max(.01,om.y)));
   if(uCollisionRadius>0.&&d2<target*target){
