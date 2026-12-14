@@ -4,6 +4,7 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 
 // Produces a portable, single-document browser build. Output is intentionally self-contained.
+// One-document release target; all runtime modules and atlas artwork are embedded.
 const root = process.cwd();
 const htmlPath = path.join(root, 'accretion.html');
 const html = fs.readFileSync(htmlPath, 'utf8');
