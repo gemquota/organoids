@@ -521,7 +521,7 @@ test('live lipid experiment records water cluster retention and high-speed break
  assert.match(page,/measureSolventClusters\(gpuResidentEntities/);
  assert.match(page,/Solvent cluster retention/);
  assert.match(page,/highSpeedBreakups:solvent\.highSpeedBreakups/);
- assert.match(page,/import \{measureSolventClusters\} from '\.\/src\/emergence\/solvent-diagnostics\.js'/);
+ assert.match(page,/function measureSolventClusters\\(entities/);
 });
 
 test('resident solvent clusters receive softened impacts from non-water particles',async()=>{
