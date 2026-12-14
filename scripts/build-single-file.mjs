@@ -27,10 +27,35 @@ try {
     path.join(tempDir, 'slider.js')
   );
 
-  const mainMatch = html.match(/<script\s+type=["']module["']>([\s\S]*?)<\/script>/i);
+  const mainMatch = html.match(/<script\\s+type=["']module["']>([\\s\\S]*?)<\\/script>/i);
   if (!mainMatch) throw new Error('Could not find the inline simulation module script.');
-  fs.writeFileSync(inlineEntry, mainMatch[1]);
+
+  // The source page lazy-loads its runtime. Convert those known lazy imports to
+  // static imports so esbuild embeds every module in the standalone document.
+  const staticImports = [
+    "import { EmergenceProgression } from './src/emergence.js';",
+    "import * as __orgPhysics from './src/emergence/webgl2-physics.js';",
+    "import * as __orgGpuRuntime from './src/emergence/webgl2-gpu-runtime.js';",
+    "import * as __orgScaling from './src/emergence/scaling.js';",
+    "import * as __orgCamera from './src/emergence/camera.js';",
+    "import * as __orgCatalogue from './src/emergence/catalogue.js';"
+  ].join('\\n') + '\\n';
+  let mainSource = mainMatch[1];
+  const replacements = [
+    ["import('./src/emergence.js')", "Promise.resolve({EmergenceProgression})"],
+    ["import('./src/emergence/webgl2-physics.js')", "Promise.resolve(__orgPhysics)"],
+    ["import('./src/emergence/webgl2-gpu-runtime.js')", "Promise.resolve(__orgGpuRuntime)"],
+    ["import('./src/emergence/scaling.js')", "Promise.resolve(__orgScaling)"],
+    ["import('./src/emergence/camera.js')", "Promise.resolve(__orgCamera)"],
+    ["import('./src/emergence/catalogue.js')", "Promise.resolve(__orgCatalogue)"]
+  ];
+  for (const [from, to] of replacements) mainSource = mainSource.replaceAll(from, to);
+  if (/\\bimport\\s*\\(/.test(mainSource)) throw new Error('Unrecognised dynamic import remains in the simulation entry.');
+  fs.writeFileSync(inlineEntry, staticImports + mainSource);
   const mainBundle = bundle(inlineEntry, path.join(tempDir, 'main.js'));
+  if (/\\bimport\\s*\\(/.test(mainBundle) || /\\.\\/src\\/emergence/.test(mainBundle)) {
+    throw new Error('Simulation bundle still contains unresolved runtime imports.');
+  }
 
   const sprite = fs.readFileSync(path.join(root, 'assets/atlas/entities.svg'), 'utf8');
   const spriteMatch = sprite.match(/<svg\b[^>]*>([\s\S]*)<\/svg>\s*$/i);
