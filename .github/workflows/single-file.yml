@@ -27,10 +27,7 @@ jobs:
       - name: Build standalone HTML
         run: node scripts/build-single-file.mjs
       - name: Verify standalone artifact
-        run: |
-          test -s dist/organoids-single.html
-          ! grep -Eq 'type=["'"'"']module["'"'"']|src=["'"'"'][^"'"'"']+\.(js|svg)' dist/organoids-single.html
-          node --check <(sed -n '/<script>/,/<\/script>/p' dist/organoids-single.html | sed '1d;$d')
+        run: node scripts/verify-single-file.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: organoids-single-file
