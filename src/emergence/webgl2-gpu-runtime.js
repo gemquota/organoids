@@ -74,6 +74,8 @@ uniform float uAtomicStrength;
 uniform float uExclusionRadius;
 uniform float uExclusionStrength;
 uniform float uCollisionRadius;
+uniform float uSolventCollisionScale;
+uniform float uSolventImpactScale;
 uniform float uRestitution;
 uniform float uMaxCorrection;
 uniform vec2 uWorldSize;
@@ -105,12 +107,14 @@ void main(){
   if(d<=uMolecularRadius&&m.z>2.5&&om.z>2.5&&uMolecularStrength>0.){float r=max(.001,uMolecularEquilibrium);float x=(d-r)/r;float envelope=exp(-pow(x*1.35,2.));float f=clamp(uMolecularStrength*x*envelope,-uMolecularMaxAcceleration,uMolecularMaxAcceleration);acc+=n*(f/max(.001,m.y));}
   if(d<=uAtomicRadius&&m.z>1.5&&m.z<2.5&&om.z>1.5&&om.z<2.5&&uAtomicStrength>0.){float f=(1.-d/max(.001,uAtomicRadius))*uAtomicStrength;acc+=n*(f/max(.001,m.y));}
   if(d<=uExclusionRadius&&uExclusionStrength>0.){float f=(1.-d/max(.001,uExclusionRadius))*uExclusionStrength;acc-=n*(f/max(.001,m.y));}
-  float target=uCollisionRadius*(sqrt(max(.01,m.y))+sqrt(max(.01,om.y)));
+  float solventPair=(m.z>2.5)!=(om.z>2.5)?1.:0.;
+  float impact=mix(1.,uSolventImpactScale,solventPair);
+  float target=uCollisionRadius*(sqrt(max(.01,m.y))+sqrt(max(.01,om.y)))*mix(1.,uSolventCollisionScale,solventPair);
   if(uCollisionRadius>0.&&d2<target*target){
    float invA=1./max(.001,m.y),invB=1./max(.001,om.y),sum=invA+invB;
-   dp-=n*min(uMaxCorrection,(target-d)*invA/sum);
+   dp-=n*(min(uMaxCorrection,(target-d)*invA/sum)*impact);
    float vn=dot(o.zw-vel,n);
-   if(vn<0.)dv+=n*((1.+uRestitution)*vn/sum)*invA;
+   if(vn<0.)dv+=n*((1.+uRestitution)*vn/sum)*invA*impact;
   }
  }
  float l=length(dp);if(l>uMaxCorrection)dp*=uMaxCorrection/l;
@@ -169,7 +173,7 @@ function maskTexture(gl,w,h){
  gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,w,h,0,gl.RED,gl.UNSIGNED_BYTE,null);return t;
 }
 function uniforms(gl,p,names){return Object.fromEntries(names.map(n=>[n,gl.getUniformLocation(p,n)]))}
-const PHYSICS_UNIFORMS=['uState','uMeta','uPairs','uWidth','uCount','uDt','uElectroRadius','uNuclearRadius','uStrength','uSoftening','uMaxAcceleration','uNuclearStrength','uNuclearRange','uNuclearMaxForce','uCohesionRadius','uCohesionStrength','uMolecularRadius','uMolecularStrength','uMolecularMaxAcceleration','uMolecularEquilibrium','uAtomicRadius','uAtomicStrength','uExclusionRadius','uExclusionStrength','uCollisionRadius','uRestitution','uMaxCorrection','uWorldSize','uBoundaryBounce','uVelocityDamping'];
+const PHYSICS_UNIFORMS=['uState','uMeta','uPairs','uWidth','uCount','uDt','uElectroRadius','uNuclearRadius','uStrength','uSoftening','uMaxAcceleration','uNuclearStrength','uNuclearRange','uNuclearMaxForce','uCohesionRadius','uCohesionStrength','uMolecularRadius','uMolecularStrength','uMolecularMaxAcceleration','uMolecularEquilibrium','uAtomicRadius','uAtomicStrength','uExclusionRadius','uExclusionStrength','uCollisionRadius','uSolventCollisionScale','uSolventImpactScale','uRestitution','uMaxCorrection','uWorldSize','uBoundaryBounce','uVelocityDamping'];
 const BROAD_UNIFORMS=['uState','uMeta','uWidth','uCount','uElectroRadius','uNuclearRadius','uCollisionRadius','uCohesionRadius','uMolecularRadius','uAtomicRadius','uExclusionRadius'];
 const GRID_PHYSICS_UNIFORMS=PHYSICS_UNIFORMS.filter(n=>n!=='uPairs').concat(['uSorted','uCellRanges','uSortCapacity','uGridWidth','uGridHeight','uCellSize']);
 
@@ -299,7 +303,7 @@ export class WebGL2ResidentRuntime{
     bind(this.physicsProgram,this.physicsLoc,[[0,this.state.readTexture,'uState'],[1,this.meta,'uMeta'],[2,this.pairs,'uPairs']]);
    }
    const physicsStarted=globalThis.performance?.now?.()??Date.now();i(this.physicsLoc,'uWidth',w);i(this.physicsLoc,'uCount',n);
-   for(const [name,value]of Object.entries({uDt:options.dt,uWorldSize:[options.worldWidth,options.worldHeight],uElectroRadius:options.electrostaticRadius,uNuclearRadius:options.nuclearRadius,uStrength:options.strength,uSoftening:options.softening,uMaxAcceleration:options.maxAcceleration,uNuclearStrength:options.nuclearStrength,uNuclearRange:options.nuclearRange,uNuclearMaxForce:options.nuclearMaxForce,uCohesionRadius:options.cohesionRadius,uCohesionStrength:options.cohesionStrength,uMolecularRadius:options.molecularRadius,uMolecularStrength:options.molecularStrength,uMolecularMaxAcceleration:options.molecularMaxAcceleration,uMolecularEquilibrium:options.molecularEquilibrium,uAtomicRadius:options.atomicCondensationRadius,uAtomicStrength:options.atomicCondensationStrength,uExclusionRadius:options.exclusionRadius,uExclusionStrength:options.exclusionStrength,uCollisionRadius:options.collisionRadius,uRestitution:options.restitution,uMaxCorrection:options.maxCorrection,uBoundaryBounce:options.boundaryBounce,uVelocityDamping:options.velocityDamping}))if(name==='uWorldSize')gl.uniform2f(this.physicsLoc[name],Number.isFinite(Number(value?.[0]))?Number(value[0]):1,Number.isFinite(Number(value?.[1]))?Number(value[1]):1);else f(this.physicsLoc,name,value);
+   for(const [name,value]of Object.entries({uDt:options.dt,uWorldSize:[options.worldWidth,options.worldHeight],uElectroRadius:options.electrostaticRadius,uNuclearRadius:options.nuclearRadius,uStrength:options.strength,uSoftening:options.softening,uMaxAcceleration:options.maxAcceleration,uNuclearStrength:options.nuclearStrength,uNuclearRange:options.nuclearRange,uNuclearMaxForce:options.nuclearMaxForce,uCohesionRadius:options.cohesionRadius,uCohesionStrength:options.cohesionStrength,uMolecularRadius:options.molecularRadius,uMolecularStrength:options.molecularStrength,uMolecularMaxAcceleration:options.molecularMaxAcceleration,uMolecularEquilibrium:options.molecularEquilibrium,uAtomicRadius:options.atomicCondensationRadius,uAtomicStrength:options.atomicCondensationStrength,uExclusionRadius:options.exclusionRadius,uExclusionStrength:options.exclusionStrength,uCollisionRadius:options.collisionRadius,uSolventCollisionScale:options.solventCollisionScale,uSolventImpactScale:options.solventImpactScale,uRestitution:options.restitution,uMaxCorrection:options.maxCorrection,uBoundaryBounce:options.boundaryBounce,uVelocityDamping:options.velocityDamping}))if(name==='uWorldSize')gl.uniform2f(this.physicsLoc[name],Number.isFinite(Number(value?.[0]))?Number(value[0]):1,Number.isFinite(Number(value?.[1]))?Number(value[1]):1);else f(this.physicsLoc,name,value);
    this.state.bindWrite();gl.viewport(0,0,w,1);const physicsTimer=this._beginTimer('physics');gl.drawArrays(gl.TRIANGLES,0,3);this._endTimer(physicsTimer);this.physicsDispatches++;this._recordCpuSubmission('physicsDispatch',physicsStarted);gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);if(!this.state.swap())return false;this.steps++;return true;
   }finally{
    if(this.timerActive)this._endTimer(this.timerActive.query);
