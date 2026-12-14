@@ -314,7 +314,7 @@ function buildRunSummary(){
   diagnostics:gpuDiag
  };
  const stages=safe(()=>[...perfStages].map(([name,v])=>({stage:name,calls:v.calls,avgMs:round(v.total/Math.max(1,v.calls),3),maxMs:round(v.max,3)})).sort((a,b)=>b.avgMs-a.avgMs),[]);
- const errors=debugLines.filter(line=>/\\b(ERROR|WARN)\\b/.test(line)).slice(-30);
+ const errors=debugLines.filter(line=>/\b(ERROR|WARN)\b/.test(line)).slice(-30);
  const browser={
   userAgent:navigator.userAgent,platform:navigator.platform??null,
   hardwareConcurrency:navigator.hardwareConcurrency??null,deviceMemory:navigator.deviceMemory??null,
@@ -346,10 +346,10 @@ function buildRunSummary(){
   'RUNTIME PARAMETERS',
   JSON.stringify(parameters,null,2),
   'RECENT WARNINGS / ERRORS',
-  errors.join('\\n')||'none recorded',
+  errors.join('\n')||'none recorded',
   '========== END DIAGNOSTIC RUN ==========',
   ''
- ].join('\\n');
+ ].join('\n');
 }
 function copyDebug(){const payload=buildRunSummary()+debugLines.join('\n');if(navigator.clipboard?.writeText){navigator.clipboard.writeText(payload).then(()=>{debugHint.textContent='COPIED ✓';setTimeout(()=>debugHint.textContent='TAP TO COPY',1400)}).catch(()=>{debugHint.textContent='COPY FAILED'})}else{debugHint.textContent='CLIPBOARD UNAVAILABLE'}}
 debugPanel.addEventListener('click',copyDebug);debugPanel.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();copyDebug()}});
