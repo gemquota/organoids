@@ -504,6 +504,26 @@ test('resident physics evaluates cohesion, atomic condensation and exclusion on 
  assert.match(PHYSICS,/om\.z<1\.5/);
 });
 
+test('resident broadphase diagnostics identify the interaction radius controlling grid resolution',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const runtime=readFileSync(new URL('../src/emergence/webgl2-gpu-runtime.js',import.meta.url),'utf8');
+ assert.match(runtime,/const gridRadii=\{electrostatic:/);
+ assert.match(runtime,/dominantInteraction:dominantGridRadius\?\.\[0\]/);
+ assert.match(runtime,/gridPlan:this\.lastGridPlan/);
+ const page=readFileSync(new URL('../accretion.html',import.meta.url),'utf8');
+ assert.match(page,/atomicCondensationRadius:distance\(params\.atomicCondensationRadius\)/);
+ assert.match(page,/GPU resident entity composition/);
+});
+
+test('live lipid experiment records water cluster retention and high-speed breakups',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const page=readFileSync(new URL('../accretion.html',import.meta.url),'utf8');
+ assert.match(page,/measureSolventClusters\(gpuResidentEntities/);
+ assert.match(page,/Solvent cluster retention/);
+ assert.match(page,/highSpeedBreakups:solvent\.highSpeedBreakups/);
+ assert.match(page,/import \{measureSolventClusters\} from '\.\/src\/emergence\/solvent-diagnostics\.js'/);
+});
+
 test('resident solvent clusters receive softened impacts from non-water particles',async()=>{
  const {readFileSync}=await import('node:fs');
  for(const uniform of ['uSolventCollisionScale','uSolventImpactScale'])assert.match(PHYSICS,new RegExp('uniform float '+uniform+';'));
