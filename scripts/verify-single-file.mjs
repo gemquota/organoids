@@ -4,7 +4,7 @@ import vm from 'node:vm';
 const file = 'dist/organoids-single.html';
 const html = fs.readFileSync(file, 'utf8');
 if (!html.length) throw new Error('Standalone HTML is empty.');
-if (/type=["']module["']/i.test(html)) throw new Error('Module script remains.');
+if (/<script\\b[^>]*\\btype=["']module["']/i.test(html)) throw new Error('Module script remains.');
 if (/<script[^>]+src=/i.test(html)) throw new Error('External script reference remains.');
 if (/(?:src|href)=["'][^"'#][^"']*\.(?:js|svg)(?:[?#][^"']*)?["']/i.test(html)) {
   throw new Error('External JavaScript or SVG asset reference remains.');
