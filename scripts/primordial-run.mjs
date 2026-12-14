@@ -42,7 +42,7 @@ for(let i=0;i<Math.round(120*populationScale);i++)spawn('quark',{flavor:'up',col
 for(let i=0;i<Math.round(120*populationScale);i++)spawn('quark',{flavor:'down',colorCharge:['red','green','blue'][i%3],charge:-1/3,mass:1},.1);
 for(let i=0;i<Math.round(240*populationScale);i++)spawn('gluon',{colorCharge:['red-antigreen','red-antiblue','green-antired','green-antiblue','blue-antired','blue-antigreen'][i%6],mass:.1},.01);
 for(let i=0;i<Math.round(80*populationScale);i++)spawn('lepton',{leptonKind:'electron',charge:-1,mass:.0005},.05);
-const initialSeedCounts=countTypes();
+const initialSeedCounts=[...sim.store.entities.values()].reduce((counts,e)=>{if(e.state==='active'||e.state==='bound')counts[e.type]=(counts[e.type]||0)+1;return counts;},{});
 if((initialSeedCounts.atom||0)!==0||(initialSeedCounts.water||0)!==0)throw new Error('Primordial test must not seed atoms or water');
 const initialEnergy=sim.energy.inventory(sim.store).total;
 
