@@ -7,12 +7,12 @@ test('simulation slider drawer exports its reusable enhancement entry point', ()
   assert.equal(typeof enhanceSimulationSliderDrawer, 'function');
 });
 
-test('accretion runtime mounts all 95 controls exactly once', () => {
+test('accretion runtime mounts all 96 controls exactly once', () => {
   const html = readFileSync(new URL('../accretion.html', import.meta.url), 'utf8');
   assert.match(html, /<script type="module" src="\.\/src\/ui\/simulation-slider-drawer\.js"><\/script>/);
   assert.match(html, /globalThis\.enhanceSimulationSliderDrawer\(\{root:settings,params/);
   const controls = [...html.matchAll(/<input id="([^"]+)" type="range"/g)];
-  assert.equal(controls.length, 95);
+  assert.equal(controls.length, 96);
   assert.equal(new Set(controls.map(match => match[1])).size, controls.length);
 });
 
