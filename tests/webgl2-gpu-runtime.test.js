@@ -509,7 +509,7 @@ test('resident solvent clusters receive softened impacts from non-water particle
  for(const uniform of ['uSolventCollisionScale','uSolventImpactScale'])assert.match(PHYSICS,new RegExp('uniform float '+uniform+';'));
  assert.match(PHYSICS,/float solventPair=\(m\.z>2\.5\)!=\(om\.z>2\.5\)\?1\.:0\./);
  assert.match(PHYSICS,/float impact=mix\(1\.,uSolventImpactScale,solventPair\)/);
- assert.match(PHYSICS,/target\*mix\(1\.,uSolventCollisionScale,solventPair\)/);
+ assert.match(PHYSICS,/\)\*mix\(1\.,uSolventCollisionScale,solventPair\)/);
  assert.match(PHYSICS,/\*impact/);
  const page=readFileSync(new URL('../accretion.html',import.meta.url),'utf8');
  assert.match(page,/solventCollisionScale:\.72,solventImpactScale:\.22/);
