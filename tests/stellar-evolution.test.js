@@ -63,5 +63,5 @@ test("seeded gas forms stars and returns fusion products within two simulated mi
   for(let t=0;t<120;t++)sim.step(1);
   assert.ok(sim.formedStars>0,"gravity should condense the uniform gas into stars");
   assert.ok(sim.supernovae>0,"at least one short-lived star should reach supernova");
-  assert.ok(sim.gas.some(a=>["C","O","Ne","Mg","Si","Fe"].includes(a.element)),"supernova ejecta should enrich the gas");
+  assert.ok(sim.gas.some(a=>["C","O","Ne","Mg","Si","Fe"].includes(a.element)),JSON.stringify(sim.snapshot())+" events="+JSON.stringify(sim.events.slice(-8)));
 });
