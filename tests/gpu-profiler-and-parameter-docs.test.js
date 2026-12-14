@@ -53,8 +53,8 @@ test('all 95 simulation controls have parameter-specific five-part documentation
   const source = readFileSync(new URL('../src/ui/simulation-slider-drawer.js', import.meta.url), 'utf8');
   const ids = [...html.matchAll(/<input id="([^"]+)" type="range"/g)].map(match => match[1]);
   const documented = new Set([...source.matchAll(/^  ([A-Za-z0-9_]+):\[/gm)].map(match => match[1]));
-  assert.equal(ids.length, 95);
-  assert.equal(new Set(ids).size, 95);
+  assert.equal(ids.length, 96);
+  assert.equal(new Set(ids).size, 96);
   assert.deepEqual(ids.filter(id => !documented.has(id)), []);
 });
 
