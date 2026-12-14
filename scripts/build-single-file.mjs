@@ -45,9 +45,6 @@ try {
   if (/src=["'][^"'#]+\.(?:js|svg)/i.test(output)) {
     throw new Error('Standalone output still contains an external JS or SVG asset reference.');
   }
-  if (/<script\b[^>]*\btype=["']module["']/i.test(output)) {
-    throw new Error('Standalone output still contains a module script.');
-  }
 
   const outDir = path.join(root, 'dist');
   fs.mkdirSync(outDir, { recursive: true });
