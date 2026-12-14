@@ -42,6 +42,8 @@ for(let i=0;i<Math.round(120*populationScale);i++)spawn('quark',{flavor:'up',col
 for(let i=0;i<Math.round(120*populationScale);i++)spawn('quark',{flavor:'down',colorCharge:['red','green','blue'][i%3],charge:-1/3,mass:1},.1);
 for(let i=0;i<Math.round(240*populationScale);i++)spawn('gluon',{colorCharge:['red-antigreen','red-antiblue','green-antired','green-antiblue','blue-antired','blue-antigreen'][i%6],mass:.1},.01);
 for(let i=0;i<Math.round(80*populationScale);i++)spawn('lepton',{leptonKind:'electron',charge:-1,mass:.0005},.05);
+const initialSeedCounts=countTypes();
+if((initialSeedCounts.atom||0)!==0||(initialSeedCounts.water||0)!==0)throw new Error('Primordial test must not seed atoms or water');
 const initialEnergy=sim.energy.inventory(sim.store).total;
 
 const symbols={1:'H',2:'He',3:'Li',4:'Be',5:'B',6:'C',7:'N',8:'O',15:'P',16:'S'};
@@ -54,9 +56,18 @@ function atomInventory(){
 }
 function waterInventory(){
  const waters=[...sim.store.entities.values()].filter(e=>e.type==='water'&&(e.state==='active'||e.state==='bound'));
- let atomCount=0,totalMass=0;
- for(const water of waters){atomCount+=sim.store.descendants(water.id).filter(e=>e.type==='atom').length;totalMass+=Math.max(0,Number(water.properties.mass)||0)}
- return{molecules:waters.length,boundAtoms:atomCount,totalMass};
+ let atomCount=0,totalMass=0,validComposition=0;
+ const compositions=[];
+ for(const water of waters){
+  const atoms=sim.store.descendants(water.id).map(id=>sim.store.get(id)).filter(e=>e?.type==='atom');
+  atomCount+=atoms.length;totalMass+=Math.max(0,Number(water.properties.mass)||0);
+  const hydrogen=atoms.filter(e=>Number(e.properties.atomicNumber)===1).length;
+  const oxygen=atoms.filter(e=>Number(e.properties.atomicNumber)===8).length;
+  const valid=water.properties.formula==='H2O'&&atoms.length===3&&hydrogen===2&&oxygen===1;
+  if(valid)validComposition++;
+  compositions.push({id:water.id,formula:water.properties.formula,atoms:atoms.length,hydrogen,oxygen,valid});
+ }
+ return{molecules:waters.length,boundAtoms:atomCount,totalMass,validComposition,compositions};
 }
 function pathwaySnapshot(step,atomic={},chemistry={}){
  const types=countTypes(),atoms=atomInventory(),water=waterInventory(),pathway=biology.diagnosePrimordialPathway({radius:distance(48),initialEnergy}),availability=pathway.atoms.availability,atomicFusion=biology.diagnoseAtomicFusion({fusionRadius:distance(fusionRadius),maxFusionSpeed:velocity(3),maxAtomicNumber:18,minFusionAtomicNumber,fusionChannels,atomizationDelay});
@@ -107,5 +118,14 @@ for(let step=1;step<=steps;step++){
  }
  if(step%sampleEvery===0||step===steps){const s=pathwaySnapshot(step,atomic,chemistry);snapshots.push(s);process.stdout.write(JSON.stringify(s)+'\n')}
 }
-const result={seed,steps,sampleEvery,spread,physicsEvery,fusionProbability,fusionRadius,minFusionAtomicNumber,atomizationDelay,atomizationRadius,populationScale,smallNucleusFraction,fusionChannels,initialEnergy,snapshots,final:snapshots.at(-1)};
+const final=snapshots.at(-1);
+const result={seed,steps,sampleEvery,spread,physicsEvery,fusionProbability,fusionRadius,minFusionAtomicNumber,atomizationDelay,atomizationRadius,populationScale,smallNucleusFraction,fusionChannels,initialSeedCounts,initialEnergy,snapshots,final};
+if(args.requireWater==='true'){
+ const required=['hadrons','nuclei','isotopes','atoms','water'];
+ const missing=required.filter(stage=>!(final.metrics?.[stage]>0));
+ if(missing.length)throw new Error('Primordial pathway did not reach every required stage: '+missing.join(', '));
+ if(!(final.water.validComposition>0))throw new Error('Water entities formed, but none has verified H2O composition (two hydrogen atoms and one oxygen atom)');
+ result.assertions={passed:true,initialAtoms:initialSeedCounts.atom||0,initialWater:initialSeedCounts.water||0,stages:Object.fromEntries(required.map(stage=>[stage,final.metrics[stage]])),waterMolecules:final.water.molecules,validH2O:final.water.validComposition};
+ process.stdout.write('PRIMORDIAL_WATER_ASSERTIONS '+JSON.stringify(result.assertions)+'\\n');
+}
 if(output)writeFileSync(output,JSON.stringify(result,null,2)+'\n');
