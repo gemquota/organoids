@@ -36,7 +36,7 @@ sim.scheduler.phases.length=0;
 sim.fields.add('stimulus',W*.5,H*.5,.8);
 sim.interactions.register({id:'long-range-cohesion',a:'*',b:'*',radius:distance(150),strength:.045,mode:'attract'})
  .register({id:'atomic-condensation',a:'atom',b:'atom',radius:distance(420),strength:.012,mode:'attract'})
- .register({id:'short-range-exclusion',a:'*',b:'*',radius:distance(10),strength:.28,mode:'repel'});
+ .register({id:'short-range-exclusion',a:'*',b:'*',radius:distance(2),strength:.28,mode:'repel'});
 const spawn=(type,properties,energy)=>biology.create(type,{x:W*(.5+(biology.rng.next()-.5)*spread),y:H*(.5+(biology.rng.next()-.5)*spread),vx:(biology.rng.next()-.5)*velocity(.12),vy:(biology.rng.next()-.5)*velocity(.12),...properties},energy);
 for(let i=0;i<Math.round(120*populationScale);i++)spawn('quark',{flavor:'up',colorCharge:['red','green','blue'][i%3],charge:2/3,mass:1},.1);
 for(let i=0;i<Math.round(120*populationScale);i++)spawn('quark',{flavor:'down',colorCharge:['red','green','blue'][i%3],charge:-1/3,mass:1},.1);
