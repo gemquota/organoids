@@ -67,7 +67,11 @@ function waterInventory(){
   if(valid)validComposition++;
   compositions.push({id:water.id,formula:water.properties.formula,atoms:atoms.length,hydrogen,oxygen,valid});
  }
- return{molecules:waters.length,boundAtoms:atomCount,totalMass,validComposition,compositions};
+ const genericWater=[...sim.store.entities.values()].filter(e=>e.type==='molecule'&&e.properties.formula==='H2O').map(molecule=>{
+  const atoms=sim.store.descendants(molecule.id).map(id=>sim.store.get(id)).filter(e=>e?.type==='atom');
+  return{id:molecule.id,atoms:atoms.length,hydrogen:atoms.filter(e=>Number(e.properties.atomicNumber)===1).length,oxygen:atoms.filter(e=>Number(e.properties.atomicNumber)===8).length};
+ });
+ return{molecules:waters.length,boundAtoms:atomCount,totalMass,validComposition,compositions,genericH2O:genericWater.length,genericWater};
 }
 function pathwaySnapshot(step,atomic={},chemistry={}){
  const types=countTypes(),atoms=atomInventory(),water=waterInventory(),pathway=biology.diagnosePrimordialPathway({radius:distance(48),initialEnergy}),availability=pathway.atoms.availability,atomicFusion=biology.diagnoseAtomicFusion({fusionRadius:distance(fusionRadius),maxFusionSpeed:velocity(3),maxAtomicNumber:18,minFusionAtomicNumber,fusionChannels,atomizationDelay});
