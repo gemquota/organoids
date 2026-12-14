@@ -48,6 +48,21 @@ test("nearby unbonded hydrogen and oxygen atoms do not become water",()=>{
   assert.equal([...runtime.store.entities.values()].filter(e=>e.type==="water").length,0);
 });
 
+test("incomplete H-O pairs remain reactive until the second hydrogen completes water",()=>{
+  const runtime=createRuntime(),biology=new EmergenceProgression(runtime);
+  biology.create("atom",{x:16.2,y:20,atomicNumber:1,mass:1,elementSymbol:"H"});
+  biology.create("atom",{x:20,y:20,atomicNumber:8,mass:16,elementSymbol:"O"});
+  assert.equal(biology.formChemicalBonds({types:["atom"],radius:5,rate:10,dt:1,energyCost:0,activationEnergy:0}),1);
+  assert.equal(biology.formMolecules({types:["atom"],minSize:2}),0);
+  assert.equal([...runtime.store.entities.values()].filter(e=>e.type==="molecule").length,0);
+  biology.create("atom",{x:23.8,y:20,atomicNumber:1,mass:1,elementSymbol:"H"});
+  assert.equal(biology.formChemicalBonds({types:["atom"],radius:5,rate:10,dt:1,energyCost:0,activationEnergy:0}),1);
+  assert.equal(biology.assembleWater(),1);
+  const water=[...runtime.store.entities.values()].find(e=>e.type==="water");
+  assert.ok(water);
+  assert.equal(runtime.store.descendants(water.id).length,3);
+});
+
 test("water emerges from an oxygen atom with two actual covalent hydrogen bonds",()=>{
   const runtime=createRuntime(),biology=new EmergenceProgression(runtime);
   const h1=biology.create("atom",{x:16.2,y:20,atomicNumber:1,mass:1,elementSymbol:"H"});
