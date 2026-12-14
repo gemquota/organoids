@@ -4,12 +4,6 @@ on:
   push:
     branches:
       - webgl2/totality-50
-    paths:
-      - 'accretion.html'
-      - 'assets/atlas/entities.svg'
-      - 'src/**'
-      - 'scripts/build-single-file.mjs'
-      - '.github/workflows/single-file.yml'
 
 permissions:
   contents: read
