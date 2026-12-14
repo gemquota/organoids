@@ -4,12 +4,14 @@ on:
   push:
     branches: [main, webgl2/totality-50]
     paths:
-      - 'stellar.html'\n      - 'accretion.html'
+      - 'stellar.html'
+      - 'accretion.html'
       - 'gpu-profiler.html'
       - 'profiler.html'
       - 'hitchhikers-guide.html'
       - 'assets/**'
-      - 'src/**'\n      - 'tests/stellar-evolution.test.js'
+      - 'src/**'
+      - 'tests/stellar-evolution.test.js'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -48,7 +50,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p _site/src _site/assets
-          cp stellar.html _site/index.html\n          cp accretion.html _site/accretion.html
+          cp stellar.html _site/index.html
+          cp accretion.html _site/accretion.html
           cp gpu-profiler.html _site/gpu-profiler.html
           cp profiler.html _site/profiler.html
           cp hitchhikers-guide.html _site/hitchhikers-guide.html
