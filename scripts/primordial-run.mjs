@@ -123,7 +123,13 @@ for(let step=1;step<=steps;step++){
  if(step%sampleEvery===0||step===steps){const s=pathwaySnapshot(step,atomic,chemistry);snapshots.push(s);process.stdout.write(JSON.stringify(s)+'\n')}
 }
 const final=snapshots.at(-1);
-const result={seed,steps,sampleEvery,spread,physicsEvery,fusionProbability,fusionRadius,minFusionAtomicNumber,atomizationDelay,atomizationRadius,populationScale,smallNucleusFraction,fusionChannels,initialSeedCounts,initialEnergy,snapshots,final};
+const bondingEvents=biology.lineage.events.filter(event=>event.kind==='bonding');
+const bondingPairs=bondingEvents.map(event=>{
+ const a=sim.store.get(event.parents?.[0]),b=sim.store.get(event.parents?.[1]);
+ return{a:a?.properties?.elementSymbol||a?.properties?.atomicNumber,b:b?.properties?.elementSymbol||b?.properties?.atomicNumber,kind:event.properties?.kind,order:event.properties?.order};
+});
+const moleculeFormulas=biology.lineage.events.filter(event=>event.kind==='molecular-formation').reduce((counts,event)=>{const formula=event.formula||'unknown';counts[formula]=(counts[formula]||0)+1;return counts;},{});
+const result={seed,steps,sampleEvery,spread,physicsEvery,fusionProbability,fusionRadius,minFusionAtomicNumber,atomizationDelay,atomizationRadius,populationScale,smallNucleusFraction,fusionChannels,initialSeedCounts,initialEnergy,snapshots,final,bondingPairs,moleculeFormulas};
 if(args.requireWater==='true'){
  const required=['hadrons','nuclei','isotopes','atoms','water'];
  const missing=required.filter(stage=>!(final.metrics?.[stage]>0));
