@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Organoids · Stellar Evolution</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#03070d;color:#d8e6f2;font:12px ui-monospace,monospace}canvas{display:block;width:100%;height:100%;touch-action:none}
+#panel{position:fixed;left:12px;top:12px;width:min(310px,calc(100vw - 24px));padding:10px 12px;background:#07111de8;border:1px solid #35506b;border-radius:7px;backdrop-filter:blur(12px);box-shadow:0 8px 28px #0008;max-height:calc(100vh - 24px);overflow:auto}
+h1{font-size:13px;letter-spacing:.12em;margin:0 0 7px;color:#e8f2ff}#sub{color:#88a6c4;font-size:9px;line-height:1.5;margin-bottom:9px}
+#stats{display:grid;grid-template-columns:1fr 1fr;gap:5px}.stat{padding:6px;background:#0b1c2b;border:1px solid #1e354b;border-radius:4px}.stat span{display:block;color:#829bb5;font-size:9px}.stat b{display:block;color:#e6f3ff;font-size:14px;margin-top:3px;font-weight:500;font-variant-numeric:tabular-nums}
+.control{margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;color:#9db4cc;font-size:10px}.control input{width:48%;accent-color:#9dc8ff}.actions{display:flex;gap:6px;margin-top:10px}.actions button{flex:1;padding:7px;border:1px solid #456783;border-radius:4px;background:#112a40;color:#d9ecff;font:10px ui-monospace,monospace}
+#elements{margin-top:9px;padding-top:8px;border-top:1px solid #1e354b;color:#9bb4cb;font-size:9px;line-height:1.65}#events{margin-top:8px;max-height:110px;overflow:auto;color:#8ba5bf;font-size:9px;line-height:1.5;white-space:pre-line}
+#legend{position:fixed;right:12px;bottom:12px;padding:7px 9px;background:#07111dcc;border:1px solid #29435c;border-radius:5px;color:#8fa9c3;font-size:9px;line-height:1.6}
+@media(max-width:560px){#panel{width:min(280px,calc(100vw - 24px));padding:8px}#sub{font-size:8px}.stat b{font-size:12px}#legend{right:8px;bottom:8px}}
+</style></head><body><canvas id="space"></canvas>
+<section id="panel"><h1>STELLAR EVOLUTION</h1><div id="sub">ATOM-RESOLVED GAS · BARNES–HUT GRAVITY · ACCELERATED STELLAR LIFECYCLES</div>
+<div id="stats"><div class="stat"><span>SIMULATION TIME</span><b id="time">00:00</b></div><div class="stat"><span>GAS ATOMS</span><b id="gas">0</b></div><div class="stat"><span>ACTIVE STARS</span><b id="stars">0</b></div><div class="stat"><span>SUPERNOVAE</span><b id="sn">0</b></div></div>
+<div class="control"><label for="speed">TIME SCALE</label><input id="speed" type="range" min="0.5" max="12" step="0.5" value="1"><output id="speedValue">1×</output></div>
+<div class="control"><label for="gravity">GRAVITY</label><input id="gravity" type="range" min="0.05" max="0.8" step="0.01" value="0.24"><output id="gravityValue">0.24</output></div>
+<div class="actions"><button id="pause">PAUSE</button><button id="reset">RESET CLOUD</button></div>
+<div id="elements">ELEMENT INVENTORY<br>Hydrogen and helium seed gas</div><div id="events">Waiting for gravitational collapse…</div></section>
+<div id="legend">○ Hydrogen　● Helium<br>✦ Stellar fusion<br>✹ Supernova ejecta</div>
+<script type="module">
+import {StellarEvolution,STELLAR_ELEMENTS} from './src/emergence/stellar.js';
+const canvas=document.querySelector('#space'),ctx=canvas.getContext('2d',{alpha:false}),$=id=>document.getElementById(id);
+const ORDER=['H','He','C','O','Ne','Mg','Si','Fe'];let sim,paused=false,last=0,frame=0;
+function resize(){const dpr=Math.min(2,devicePixelRatio||1);canvas.width=Math.floor(innerWidth*dpr);canvas.height=Math.floor(innerHeight*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
+function reset(){sim=new StellarEvolution({width:1000,height:700,count:640,heliumFraction:.1});paused=false;$('pause').textContent='PAUSE';last=0;renderStats()}
+function draw(){ctx.fillStyle='#03070d';ctx.fillRect(0,0,innerWidth,innerHeight);const scale=Math.min(innerWidth/1000,innerHeight/700),ox=(innerWidth-1000*scale)/2,oy=(innerHeight-700*scale)/2;ctx.save();ctx.translate(ox,oy);ctx.scale(scale,scale);
+ for(const b of sim.gas){ctx.fillStyle=STELLAR_ELEMENTS[b.element].color;ctx.globalAlpha=b.element==='H'?.72:.9;ctx.beginPath();ctx.arc(b.x,b.y,b.element==='H'?1.2:1.8,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+ for(const s of sim.stars){const r=Math.max(3,Math.min(17,2+Math.sqrt(s.mass)*.7));if(s.kind==='star'){const glow=ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,r*3);glow.addColorStop(0,'#fff7d6');glow.addColorStop(.25,'#ffd27c');glow.addColorStop(1,'#ff7b2d00');ctx.fillStyle=glow;ctx.beginPath();ctx.arc(s.x,s.y,r*3,0,Math.PI*2);ctx.fill();ctx.fillStyle=s.age/s.lifetime>.82?'#ffad78':'#ffe6a6';ctx.beginPath();ctx.arc(s.x,s.y,r,0,Math.PI*2);ctx.fill()}else{ctx.strokeStyle='#9ab2cf';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(s.x,s.y,Math.max(2,r*.55),0,Math.PI*2);ctx.stroke()}}ctx.restore()}
+function renderStats(){const s=sim.snapshot(),seconds=Math.floor(s.time);$('time').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');$('gas').textContent=s.gasAtoms.toLocaleString();$('stars').textContent=s.activeStars.toLocaleString();$('sn').textContent=s.supernovae.toLocaleString();const counts=s.elements;$('elements').innerHTML='ELEMENT INVENTORY<br>'+ORDER.filter(e=>counts[e]).map(e=>e+': '+counts[e]).join('　')+'<br>Fusion energy index: '+s.fusionEnergy.toFixed(2);const recent=sim.events.slice(-5).reverse();$('events').textContent=recent.length?recent.map(e=>e.type==='supernova'?'✹ SUPERNOVA · '+Object.entries(e.elements).map(([k,v])=>k+' '+v).join(', '):'✦ STAR FORMED · '+e.atoms+' atoms').join('\n'):'Waiting for gravitational collapse…'}
+function animate(now){if(!last)last=now;const elapsed=Math.min(.08,(now-last)/1000);last=now;if(!paused&&elapsed>0){sim.G=Number($('gravity').value);sim.step(elapsed*Number($('speed').value));if(++frame%8===0)renderStats()}draw();requestAnimationFrame(animate)}
+$('speed').addEventListener('input',()=> $('speedValue').textContent=$('speed').value+'×');$('gravity').addEventListener('input',()=> $('gravityValue').textContent=Number($('gravity').value).toFixed(2));$('pause').addEventListener('click',()=>{paused=!paused;$('pause').textContent=paused?'RESUME':'PAUSE'});$('reset').addEventListener('click',reset);addEventListener('resize',resize);resize();reset();requestAnimationFrame(animate);
+</script></body></html>
