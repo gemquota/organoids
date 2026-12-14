@@ -282,25 +282,74 @@ const SIMULATION_SPEED_STORAGE_KEY='organoids.simulationSpeed.v2';const simulati
 document.querySelector('#settingsToggle').addEventListener('click',()=>settings.classList.toggle('open'));document.querySelector('#resetWorld').addEventListener('click',()=>{if(confirm('Reset the world and restart the simulation?'))location.reload()});
 debugToggle.addEventListener('change',()=>{debugEnabled=debugToggle.checked;debugPanel.hidden=!debugEnabled;try{localStorage.setItem('organoids.debugConsole',debugEnabled?'on':'off')}catch{};log('info','Debug console '+(debugEnabled?'enabled':'disabled'))});
 function buildRunSummary(){
- const entities=[...sim.store.entities.values()].filter(active),byType={};
- for(const entity of entities)byType[entity.type]=(byType[entity.type]||0)+1;
+ const safe=(fn,fallback=null)=>{try{return fn()}catch{return fallback}};
+ const round=(value,digits=3)=>Number.isFinite(Number(value))?Number(Number(value).toFixed(digits)):null;
+ const entities=safe(()=>[...sim.store.entities.values()],[]);
+ const activeEntities=entities.filter(active),byType={};
+ for(const entity of activeEntities)byType[entity.type]=(byType[entity.type]||0)+1;
  const composition=Object.entries(byType).sort((a,b)=>b[1]-a[1]).map(([type,count])=>type+'='+count).join(', ')||'none';
- const energy=sim.energy.inventory(sim.store);
- const elapsed=typeof sim.scheduler.time==='number'?formatSimulationDuration(sim.scheduler.time):'unknown';
+ const energy=safe(()=>sim.energy.inventory(sim.store),{});
+ const energyAudit=safe(()=>sim.energy.audit(sim.store,initialEnergyBaseline),null);
+ const elapsed=safe(()=>typeof sim.scheduler.time==='number'?formatSimulationDuration(sim.scheduler.time):'unknown','unknown');
+ const scheduler=safe(()=>({tick:sim.scheduler.tick,time:sim.scheduler.time,paused:sim.scheduler.paused??null,stepMetrics:sim.lastStepMetrics??null}),{});
  const backend=gpuResident?'WebGL2 resident GPU':gpuPhysics?'WebGL2 GPU physics':gpuCapabilities.computePath;
+ const gpuDiag=safe(()=>gpuResident?.getDiagnostics()??null,null);
+ const gpu={
+  backend,renderer:gpuCapabilities.rendererPath,compute:gpuCapabilities.computePath,
+  webglVersion:safe(()=>gl?.getParameter(gl.VERSION)??null),
+  shadingLanguage:safe(()=>gl?.getParameter(gl.SHADING_LANGUAGE_VERSION)??null),
+  vendor:safe(()=>gl?.getParameter(gl.VENDOR)??null),
+  deviceRenderer:safe(()=>gl?.getParameter(gl.RENDERER)??null),
+  maxTextureSize:safe(()=>gl?.getParameter(gl.MAX_TEXTURE_SIZE)??null),
+  maxTextureUnits:safe(()=>gl?.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)??null),
+  resident:!!gpuResident,physics:!!gpuPhysics,
+  dispatches:gpuDiag?.physicsDispatches??gpuPhysics?.dispatchCount??0,
+  broadphaseDispatches:gpuDiag?.broadphaseDispatches??0,
+  uploadBytes:gpuDiag?.lastUploadBytes??gpuPhysics?.lastUploadBytes??0,
+  activeGpuParticles:gpuDiag?.activeCount??gpuParticleCount??0,
+  capacity:gpuDiag?.capacity??gpuPhysics?.capacity??0,
+  lastGpuPhysicsMs:gpuDiag?.gpuTimings?.physics?.lastMs??null,
+  lastSubmitMs:gpuDiag?.cpuSubmissionTimings?.physicsDispatch?.lastMs??gpuPhysics?.lastDispatchMs??null,
+  neighbourOverflow:gpuPhysics?.lastNeighbourOverflow??null,
+  diagnostics:gpuDiag
+ };
+ const stages=safe(()=>[...perfStages].map(([name,v])=>({stage:name,calls:v.calls,avgMs:round(v.total/Math.max(1,v.calls),3),maxMs:round(v.max,3)})).sort((a,b)=>b.avgMs-a.avgMs),[]);
+ const errors=debugLines.filter(line=>/\\b(ERROR|WARN)\\b/.test(line)).slice(-30);
+ const browser={
+  userAgent:navigator.userAgent,platform:navigator.platform??null,
+  hardwareConcurrency:navigator.hardwareConcurrency??null,deviceMemory:navigator.deviceMemory??null,
+  language:navigator.language??null,online:navigator.onLine??null,
+  viewport:{width:innerWidth,height:innerHeight},screen:{width:screen.width,height:screen.height},
+  devicePixelRatio,canvas:{width:canvas.width,height:canvas.height}
+ };
+ const camera={x:round(cameraX),y:round(cameraY),scale:round(cameraScale,5),fitScale:round(fitScale,5),worldWidth:W,worldHeight:H};
+ const parameters=Object.fromEntries(Object.entries(params).sort(([a],[b])=>a.localeCompare(b)));
  return [
-  '========== ORGANOIDS RUN SUMMARY ==========',
+  '========== ORGANOIDS DIAGNOSTIC RUN ==========', 
   'Captured: '+new Date().toISOString(),
-  'Scenario: '+(lipidOriginScenario?'lipid-origin':'primordial'),
-  'Seed: '+params.randomSeed,
-  'Simulation: tick '+sim.scheduler.tick+' | elapsed '+elapsed+' | speed '+simulationSpeed+'x | frame '+frame,
-  'World: '+W+' × '+H+' | scale '+Number(worldScale.toFixed(3)),
-  'Entities: '+entities.length+' active | '+composition,
-  'Energy: '+(Number.isFinite(energy.total)?energy.total.toFixed(6):JSON.stringify(energy)),
-  'GPU: '+backend+' | renderer '+gpuCapabilities.rendererPath,
-  '===========================================',
+  'Build: '+(document.querySelector('meta[name="organoids-build"]')?.content||'unlabelled')+' | URL: '+location.href,
+  'Scenario: '+(lipidOriginScenario?'lipid-origin':'primordial')+' | seed '+params.randomSeed,
+  'SIMULATION',
+  JSON.stringify({tick:sim.scheduler.tick,elapsed,simulationSpeed,frame,fps,frameDeltaMs:round(safe(()=>lastFrameMs,null)),scheduler},null,2),
+  'WORLD / CAMERA',
+  JSON.stringify({world:{width:W,height:H,scale:worldScale},camera},null,2),
+  'ENTITY COMPOSITION',
+  JSON.stringify({stored:entities.length,active:activeEntities.length,byType:Object.fromEntries(Object.entries(byType).sort((a,b)=>a[0].localeCompare(b[0]))),molecules:biology.metrics.molecules,bonds:biology.metrics.bonds,polymers:biology.metrics.polymers,membranes:biology.metrics.membranes},null,2),
+  'ENERGY',
+  JSON.stringify({inventory:energy,audit:energyAudit},null,2),
+  'DEVICE / BROWSER',
+  JSON.stringify(browser,null,2),
+  'GPU / WEBGL',
+  JSON.stringify(gpu,null,2),
+  'PERFORMANCE STAGES (last sampling window)',
+  JSON.stringify(stages,null,2),
+  'RUNTIME PARAMETERS',
+  JSON.stringify(parameters,null,2),
+  'RECENT WARNINGS / ERRORS',
+  errors.join('\\n')||'none recorded',
+  '========== END DIAGNOSTIC RUN ==========',
   ''
- ].join('\n');
+ ].join('\\n');
 }
 function copyDebug(){const payload=buildRunSummary()+debugLines.join('\n');if(navigator.clipboard?.writeText){navigator.clipboard.writeText(payload).then(()=>{debugHint.textContent='COPIED ✓';setTimeout(()=>debugHint.textContent='TAP TO COPY',1400)}).catch(()=>{debugHint.textContent='COPY FAILED'})}else{debugHint.textContent='CLIPBOARD UNAVAILABLE'}}
 debugPanel.addEventListener('click',copyDebug);debugPanel.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();copyDebug()}});
