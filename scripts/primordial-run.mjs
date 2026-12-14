@@ -130,6 +130,7 @@ const bondingPairs=bondingEvents.map(event=>{
 });
 const moleculeFormulas=biology.lineage.events.filter(event=>event.kind==='molecular-formation').reduce((counts,event)=>{const formula=event.formula||'unknown';counts[formula]=(counts[formula]||0)+1;return counts;},{});
 const result={seed,steps,sampleEvery,spread,physicsEvery,fusionProbability,fusionRadius,minFusionAtomicNumber,atomizationDelay,atomizationRadius,populationScale,smallNucleusFraction,fusionChannels,initialSeedCounts,initialEnergy,snapshots,final,bondingPairs,moleculeFormulas};
+process.stdout.write('PRIMORDIAL_DIAGNOSTICS '+JSON.stringify({bondingPairs,moleculeFormulas,water:final.water,metrics:final.metrics})+'\\n');
 if(args.requireWater==='true'){
  const required=['hadrons','nuclei','isotopes','atoms','water'];
  const missing=required.filter(stage=>!(final.metrics?.[stage]>0));
