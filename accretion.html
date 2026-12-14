@@ -281,7 +281,28 @@ globalThis.enhanceSimulationSliderDrawer({root:settings,params,onChange:(key,val
 const SIMULATION_SPEED_STORAGE_KEY='organoids.simulationSpeed.v2';const simulationSpeedSlider=document.querySelector('#simulationSpeed'),simulationSpeedValue=document.querySelector('#simulationSpeedValue');let simulationSpeed=4;try{const savedSpeed=Number(localStorage.getItem(SIMULATION_SPEED_STORAGE_KEY));if(Number.isFinite(savedSpeed)&&savedSpeed>=1&&savedSpeed<=20)simulationSpeed=savedSpeed}catch{}simulationSpeedSlider.value=String(simulationSpeed);simulationSpeedValue.textContent=simulationSpeed+'×';simulationSpeedSlider.addEventListener('input',()=>{simulationSpeed=Number(simulationSpeedSlider.value);simulationSpeedValue.textContent=simulationSpeed+'×';try{localStorage.setItem(SIMULATION_SPEED_STORAGE_KEY,String(simulationSpeed))}catch{}log('info','Simulation speed changed',{multiplier:simulationSpeed})});const simulationClock=document.querySelector('#simulationClock'),simulationClockMode=document.querySelector('#simulationClockMode'),simulationClockValue=document.querySelector('#simulationClockValue');let simulationClockFormat='ticks',lastClockRender=0;simulationClock.addEventListener('click',()=>{simulationClockFormat=simulationClockFormat==='ticks'?'time':'ticks';simulationClockMode.textContent=simulationClockFormat==='ticks'?'TICKS':'HH:MM:SS';simulationClock.setAttribute('aria-label',simulationClockFormat==='ticks'?'Simulation tick count. Tap to show elapsed time.':'Elapsed simulation time. Tap to show ticks.');lastClockRender=0});function formatSimulationDuration(value){const totalSeconds=Math.floor(Math.max(0,value)),seconds=totalSeconds%60,minutes=Math.floor(totalSeconds/60)%60,hours=Math.floor(totalSeconds/3600);return String(hours).padStart(2,'0')+':'+String(minutes).padStart(2,'0')+':'+String(seconds).padStart(2,'0')}
 document.querySelector('#settingsToggle').addEventListener('click',()=>settings.classList.toggle('open'));document.querySelector('#resetWorld').addEventListener('click',()=>{if(confirm('Reset the world and restart the simulation?'))location.reload()});
 debugToggle.addEventListener('change',()=>{debugEnabled=debugToggle.checked;debugPanel.hidden=!debugEnabled;try{localStorage.setItem('organoids.debugConsole',debugEnabled?'on':'off')}catch{};log('info','Debug console '+(debugEnabled?'enabled':'disabled'))});
-function copyDebug(){const payload=debugLines.join('\n');if(navigator.clipboard?.writeText){navigator.clipboard.writeText(payload).then(()=>{debugHint.textContent='COPIED ✓';setTimeout(()=>debugHint.textContent='TAP TO COPY',1400)}).catch(()=>{debugHint.textContent='COPY FAILED'})}else{debugHint.textContent='CLIPBOARD UNAVAILABLE'}}
+function buildRunSummary(){
+ const entities=[...sim.store.entities.values()].filter(active),byType={};
+ for(const entity of entities)byType[entity.type]=(byType[entity.type]||0)+1;
+ const composition=Object.entries(byType).sort((a,b)=>b[1]-a[1]).map(([type,count])=>type+'='+count).join(', ')||'none';
+ const energy=sim.energy.inventory(sim.store);
+ const elapsed=typeof sim.scheduler.time==='number'?formatSimulationDuration(sim.scheduler.time):'unknown';
+ const backend=gpuResident?'WebGL2 resident GPU':gpuPhysics?'WebGL2 GPU physics':gpuCapabilities.computePath;
+ return [
+  '========== ORGANOIDS RUN SUMMARY ==========',
+  'Captured: '+new Date().toISOString(),
+  'Scenario: '+(lipidOriginScenario?'lipid-origin':'primordial'),
+  'Seed: '+params.randomSeed,
+  'Simulation: tick '+sim.scheduler.tick+' | elapsed '+elapsed+' | speed '+simulationSpeed+'x | frame '+frame,
+  'World: '+W+' × '+H+' | scale '+Number(worldScale.toFixed(3)),
+  'Entities: '+entities.length+' active | '+composition,
+  'Energy: '+(Number.isFinite(energy.total)?energy.total.toFixed(6):JSON.stringify(energy)),
+  'GPU: '+backend+' | renderer '+gpuCapabilities.rendererPath,
+  '===========================================',
+  ''
+ ].join('\n');
+}
+function copyDebug(){const payload=buildRunSummary()+debugLines.join('\n');if(navigator.clipboard?.writeText){navigator.clipboard.writeText(payload).then(()=>{debugHint.textContent='COPIED ✓';setTimeout(()=>debugHint.textContent='TAP TO COPY',1400)}).catch(()=>{debugHint.textContent='COPY FAILED'})}else{debugHint.textContent='CLIPBOARD UNAVAILABLE'}}
 debugPanel.addEventListener('click',copyDebug);debugPanel.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();copyDebug()}});
 addEventListener('error',e=>log('error',e.message||'Window error',{file:e.filename,line:e.lineno}));
 addEventListener('unhandledrejection',e=>log('error','Unhandled promise rejection',String(e.reason)));
