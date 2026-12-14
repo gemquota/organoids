@@ -24,24 +24,24 @@ try {
     path.join(tempDir, 'slider.js')
   );
 
-  const mainMatch = html.match(/<script\\s+type=["']module["']>([\\s\\S]*?)<\\/script>/i);
+  const mainMatch = html.match(/<script\s+type=["']module["']>([\s\S]*?)<\/script>/i);
   if (!mainMatch) throw new Error('Could not find the inline simulation module script.');
   fs.writeFileSync(inlineEntry, mainMatch[1]);
   const mainBundle = bundle(inlineEntry, path.join(tempDir, 'main.js'));
 
   const sprite = fs.readFileSync(path.join(root, 'assets/atlas/entities.svg'), 'utf8');
-  const spriteMatch = sprite.match(/<svg\\b[^>]*>([\\s\\S]*)<\\/svg>\\s*$/i);
+  const spriteMatch = sprite.match(/<svg\b[^>]*>([\s\S]*)<\/svg>\s*$/i);
   if (!spriteMatch) throw new Error('Could not parse the entity atlas SVG.');
   const spriteMarkup = '<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">' + spriteMatch[1] + '</svg>';
 
   let output = html
-    .replace(/<script\\s+type=["']module["']\\s+src=["']\\.\\/src\\/ui\\/simulation-slider-drawer\\.js["']><\\/script>/i,
-      '<script>\\n' + sliderBundle + '\\n</script>')
-    .replace(mainMatch[0], '<script>\\n' + mainBundle + '\\n</script>')
-    .replace(/assets\\/atlas\\/entities\\.svg#/g, '#');
+    .replace(/<script\s+type=["']module["']\s+src=["']\.\/src\/ui\/simulation-slider-drawer\.js["']><\/script>/i,
+      '<script>\n' + sliderBundle + '\n</script>')
+    .replace(mainMatch[0], '<script>\n' + mainBundle + '\n</script>')
+    .replace(/assets\/atlas\/entities\.svg#/g, '#');
 
-  output = output.replace(/<canvas\\s+id=["']c["']><\\/canvas>/i, spriteMarkup + '\\n<canvas id="c"></canvas>');
-  if (/src=["'][^"'#]+\\.(?:js|svg)/i.test(output)) {
+  output = output.replace(/<canvas\s+id=["']c["']><\/canvas>/i, spriteMarkup + '\n<canvas id="c"></canvas>');
+  if (/src=["'][^"'#]+\.(?:js|svg)/i.test(output)) {
     throw new Error('Standalone output still contains an external JS or SVG asset reference.');
   }
   if (/type=["']module["']/i.test(output)) {
