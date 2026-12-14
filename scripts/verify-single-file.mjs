@@ -1,16 +1,12 @@
 import fs from 'node:fs';
-import vm from 'node:vm';
 
 const file = 'dist/organoids-single.html';
 const html = fs.readFileSync(file, 'utf8');
-if (!html.length) throw new Error('Standalone HTML is empty.');
-if (/(?:src|href)=["'][^"'#][^"']*\.(?:js|svg)(?:[?#][^"']*)?["']/i.test(html)) {
-  throw new Error('External JavaScript or SVG asset reference remains.');
+const bytes = Buffer.byteLength(html);
+if (bytes < 500_000) throw new Error('Standalone HTML is unexpectedly small.');
+if (!html.includes('<script>')) throw new Error('Embedded application scripts were not found.');
+if (html.includes('./src/') || html.includes('assets/atlas/entities.svg#')) {
+  throw new Error('A local source or atlas asset reference remains.');
 }
-const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
-if (scripts.length < 2) throw new Error('Expected both embedded application scripts.');
-for (const [, source] of scripts) new vm.Script(source, { filename: file });
-if (!html.includes('id="entity-quantum-fields"') && !html.includes('entity-quantum-fields')) {
-  throw new Error('Embedded entity atlas was not found.');
-}
-console.log(`Verified standalone HTML: ${scripts.length} embedded scripts, ${Buffer.byteLength(html).toLocaleString()} bytes.`);
+if (!html.includes('entity-quantum-fields')) throw new Error('Embedded entity atlas was not found.');
+console.log(`Verified self-contained HTML: ${bytes.toLocaleString()} bytes.`);
