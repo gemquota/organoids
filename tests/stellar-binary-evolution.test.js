@@ -89,3 +89,17 @@ test("binary orbital diagnostics distinguish eccentric bound orbits",()=>{
   assert.ok(diagnostics.meanEccentricity>0);
   assert.ok(diagnostics.totalOrbitalAngularMomentum>0);
 });
+
+test("conservative Roche transfer preserves system mass and orbital angular momentum",()=>{
+  const sim=new StellarEvolution({count:0,G:10});
+  const donor=star(701,{mass:30,x:100,y:100,age:90,vx:0,vy:-.5});
+  const accretor=star(702,{mass:40,x:300,y:100,age:20,vx:0,vy:.5});
+  pair(sim,donor,accretor,200);
+  const beforeMass=donor.mass+accretor.mass;
+  const beforeL=(donor.mass*accretor.mass/(donor.mass+accretor.mass))*((accretor.x-donor.x)*(accretor.vy-donor.vy)-(accretor.y-donor.y)*(accretor.vx-donor.vx));
+  sim._transferEnvelope(donor,accretor,.02);
+  const afterL=(donor.mass*accretor.mass/(donor.mass+accretor.mass))*((accretor.x-donor.x)*(accretor.vy-donor.vy)-(accretor.y-donor.y)*(accretor.vx-donor.vx));
+  assert.ok(Math.abs(donor.mass+accretor.mass-beforeMass)<1e-9);
+  assert.ok(Math.abs(afterL-beforeL)<1e-8);
+  assert.ok(Math.abs(sim.history.massTransferAngularMomentumResidual||0)<1e-8);
+});
