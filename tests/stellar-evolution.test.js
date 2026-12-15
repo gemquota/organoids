@@ -54,11 +54,11 @@ test("stellar fusion progresses from hydrogen to helium and records released ene
 
 test("supernova ejects heavier atoms into the gas and leaves a remnant",()=>{
   const sim=new StellarEvolution({count:0});
-  const star={id:1,kind:"star",mass:640,initialMass:640,age:99,lifetime:100,composition:{H:80,He:80,C:48,O:64,Ne:40,Mg:48,Si:56,Fe:224},x:500,y:350,vx:0,vy:0};
+  const star={id:1,kind:"star",mass:640,initialMass:640,age:99,lifetime:100,composition:{H:80,He:80,C:48,O:64,Ne:40,Mg:48,Si:56,Fe:224},x:500,y:350,vx:0,vy:0,fate:{type:"supernova"}};
   sim.stars=[star];const before=sim.totalMass;
   sim._supernova(star);
   assert.equal(sim.supernovae,1);
-  assert.equal(star.kind,"remnant");
+  assert.equal(star.kind,"neutron-star");
   assert.ok(sim.gas.some(a=>a.element==="C"));
   assert.ok(sim.gas.some(a=>a.element==="O"));
   assert.ok(sim.gas.some(a=>a.element==="Fe"));
