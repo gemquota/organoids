@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { StellarEvolution } from "../src/emergence/stellar.js";
+
+function star(id,{mass=30,x=100,age=90,lifetime=100,kind="star",composition={H:mass}}={}) {
+  return {id,kind,mass,initialMass:mass,composition:{...composition},x,y:100,vx:0,vy:0,age,lifetime,generation:2};
+}
+function pair(sim,a,b,separation=200) {
+  sim.stars.push(a,b);
+  sim.binaries.push({id:sim.nextId++,primaryId:a.id,secondaryId:b.id,separation,age:0});
+}
+
+test("Roche-lobe overflow transfers envelope material to the companion",()=>{
+  const sim=new StellarEvolution({count:0});
+  const donor=star(101,{mass:30,x:100,age:90}),accretor=star(102,{mass:40,x:300,age:20});
+  pair(sim,donor,accretor);
+  const before=accretor.mass;
+  sim._evolveBinaries(.25);
+  assert.ok(accretor.mass>before);
+  assert.ok(donor.mass<30);
+  assert.ok(sim.history.massTransferred>0);
+  assert.equal(sim.history.rocheLobeOverflowEvents,1);
+});
+
+test("unstable mass transfer enters a common-envelope phase and shrinks the orbit",()=>{
+  const sim=new StellarEvolution({count:0});
+  const donor=star(201,{mass:60,x:100,age:96}),accretor=star(202,{mass:20,x:300,age:10});
+  pair(sim,donor,accretor,220);
+  sim._evolveBinaries(.25);
+  assert.equal(sim.history.commonEnvelopeEvents,1);
+  assert.equal(sim.binaries[0].commonEnvelope,true);
+  assert.ok(sim.binaries[0].separation<220);
+  assert.equal(sim.events.some(e=>e.type==="common-envelope-entry"),true);
+});
+
+test("sudden supernova mass loss can disrupt a binary and records the surviving companion",()=>{
+  const sim=new StellarEvolution({count:0});
+  const exploding=star(301,{mass:80,x:100}),companion=star(302,{mass:25,x:260});
+  pair(sim,exploding,companion,160);
+  sim._resolveBinaryMassLoss(exploding,80,8,"neutron-star");
+  assert.equal(sim.binaries.length,0);
+  assert.equal(sim.history.supernovaDisruptions,1);
+  assert.equal(sim.events.at(-1).type,"binary-disruption");
+  assert.equal(sim.events.at(-1).companionId,302);
+});
+
+test("binary formation and merger counters remain separate from live binary count",()=>{
+  const sim=new StellarEvolution({count:0});
+  const a=star(401,{mass:40,x:100,kind:"neutron-star",composition:{He:40}});
+  const b=star(402,{mass:40,x:200,kind:"neutron-star",composition:{He:40}});
+  pair(sim,a,b,100);
+  sim._evolveBinaries(.25);
+  assert.equal(sim.snapshot().binaries,0);
+  assert.equal(sim.snapshot().historicalEvents.binarySystemsFormed||0,0);
+});
