@@ -103,3 +103,16 @@ test("conservative Roche transfer preserves system mass and orbital angular mome
   assert.ok(Math.abs(afterL-beforeL)<1e-8);
   assert.ok(Math.abs(sim.history.massTransferAngularMomentumResidual||0)<1e-8);
 });
+
+test("common-envelope ejecta ledger records only atom mass actually emitted",()=>{
+  const sim=new StellarEvolution({count:0});
+  const donor=star(801,{mass:30,composition:{H:29.5,He:.5}});
+  const beforeGas=sim.totalMass,beforeDonor=donor.mass;
+  sim.stars.push(donor);
+  const emitted=sim._ejectBinaryEnvelope(donor,.02);
+  const gasAdded=sim.gas.reduce((sum,a)=>sum+a.mass,0);
+  assert.equal(emitted,sim.history.commonEnvelopeEjectaMass);
+  assert.ok(Math.abs(emitted-(donor.mass+gasAdded-beforeDonor))<1e-9);
+  assert.ok(sim.history.commonEnvelopeRequestedEjectaMass>=emitted);
+  assert.ok(Math.abs(sim.totalMass-beforeGas-beforeDonor)<1e-9);
+});
