@@ -20,7 +20,7 @@ export class StellarEvolution{
  get unlockedProcesses(){const g=this.stellarGeneration;return ["Primordial hydrogen / helium fusion",...(g>=2?["Carbon, nitrogen and oxygen fusion"]:[]),...(g>=3?["Neon, magnesium and silicon fusion"]:[]),...(g>=4?["Iron-group fusion and neutron-capture yields"]:[])]}
  get currentElements(){const c={};for(const b of this.gas)c[b.element]=(c[b.element]||0)+1;for(const s of this.stars)for(const [e,m] of Object.entries(s.composition||{}))c[e]=(c[e]||0)+Math.floor(m/(ELEMENTS[e]?.mass||1));return c}
  get entityCounts(){const c={gasAtoms:this.gas.length,clouds:this.clouds.length,protostars:0,activeStars:0,whiteDwarfs:0,blackDwarfs:0,neutronStars:0,pulsars:0,magnetars:0,blackHoles:0,binarySystems:this.binaries.length};for(const s of this.stars){if(s.kind==="protostar")c.protostars++;else if(s.kind==="star")c.activeStars++;else if(s.kind==="white-dwarf")c.whiteDwarfs++;else if(s.kind==="black-dwarf")c.blackDwarfs++;else if(s.kind==="neutron-star")c.neutronStars++;else if(s.kind==="pulsar")c.pulsars++;else if(s.kind==="magnetar")c.magnetars++;else if(s.kind==="black-hole")c.blackHoles++}return c}
- snapshot(){return{time:this.elapsed,gasAtoms:this.gas.length,clouds:this.clouds.length,protostars:this.entityCounts.protostars,activeStars:this.entityCounts.activeStars,remnants:this.entityCounts.whiteDwarfs+this.entityCounts.blackDwarfs+this.entityCounts.neutronStars+this.entityCounts.pulsars+this.entityCounts.magnetars+this.entityCounts.blackHoles,supernovae:this.supernovae,formedStars:this.formedStars,formedProtostars:this.formedProtostars,fusionEnergy:this.fusionEnergy,elements:this.counts,currentElements:this.currentElements,historicalElements:{...this.history.atomsCreated},entities:this.entityCounts,binaries:this.binaries.length,historicalEntities:{...this.history},historicalEvents:{binarySystemsFormed:this.history.binarySystemsFormed||0,binaryPhaseTransitions:this.history.binaryPhaseTransitions||0,binaryPhases:{detached:this.binaries.filter(b=>b.phase==="detached").length,stableTransfer:this.binaries.filter(b=>b.phase==="stable-transfer").length,commonEnvelope:this.binaries.filter(b=>b.phase==="common-envelope").length,compactInspiral:this.binaries.filter(b=>b.phase==="compact-inspiral").length},rocheLobeOverflowEvents:this.history.rocheLobeOverflowEvents||0,commonEnvelopeEvents:this.history.commonEnvelopeEvents||0,massTransferred:this.history.massTransferred||0,commonEnvelopeEjectaMass:this.history.commonEnvelopeEjectaMass||0,supernovaDisruptions:this.history.supernovaDisruptions||0,mergers:this.history.mergers||0,whiteDwarfMergers:this.history.whiteDwarfMergers||0,neutronStarMergers:this.history.neutronStarMergers||0,blackHoleMergers:this.history.blackHoleMergers||0,neutronStarBlackHoleMergers:this.history.neutronStarBlackHoleMergers||0,typeIaSupernovae:this.history.typeIaSupernovae||0,typeIaResidualMassToEnergy:this.history.typeIaResidualMassToEnergy||0},metallicity:this.gasMetallicity,generation:this.stellarGeneration,unlockedProcesses:this.unlockedProcesses,inflowAtoms:this.inflowAtoms,inflowMass:this.inflowMass,totalMass:this.totalMass}}
+ snapshot(){return{time:this.elapsed,gasAtoms:this.gas.length,clouds:this.clouds.length,protostars:this.entityCounts.protostars,activeStars:this.entityCounts.activeStars,remnants:this.entityCounts.whiteDwarfs+this.entityCounts.blackDwarfs+this.entityCounts.neutronStars+this.entityCounts.pulsars+this.entityCounts.magnetars+this.entityCounts.blackHoles,supernovae:this.supernovae,formedStars:this.formedStars,formedProtostars:this.formedProtostars,fusionEnergy:this.fusionEnergy,elements:this.counts,currentElements:this.currentElements,historicalElements:{...this.history.atomsCreated},entities:this.entityCounts,binaries:this.binaries.length,historicalEntities:{...this.history},historicalEvents:{binarySystemsFormed:this.history.binarySystemsFormed||0,binaryPhaseTransitions:this.history.binaryPhaseTransitions||0,binaryPhases:{detached:this.binaries.filter(b=>b.phase==="detached").length,stableTransfer:this.binaries.filter(b=>b.phase==="stable-transfer").length,commonEnvelope:this.binaries.filter(b=>b.phase==="common-envelope").length,compactInspiral:this.binaries.filter(b=>b.phase==="compact-inspiral").length},binaryOrbitDiagnostics:{bound:this.binaries.filter(b=>b.orbitBound).length,meanEccentricity:this.binaries.length?this.binaries.reduce((s,b)=>s+(b.eccentricity||0),0)/this.binaries.length:0,totalOrbitalAngularMomentum:this.binaries.reduce((s,b)=>s+(b.orbitalAngularMomentum||0),0)},rocheLobeOverflowEvents:this.history.rocheLobeOverflowEvents||0,commonEnvelopeEvents:this.history.commonEnvelopeEvents||0,massTransferred:this.history.massTransferred||0,commonEnvelopeEjectaMass:this.history.commonEnvelopeEjectaMass||0,supernovaDisruptions:this.history.supernovaDisruptions||0,mergers:this.history.mergers||0,whiteDwarfMergers:this.history.whiteDwarfMergers||0,neutronStarMergers:this.history.neutronStarMergers||0,blackHoleMergers:this.history.blackHoleMergers||0,neutronStarBlackHoleMergers:this.history.neutronStarBlackHoleMergers||0,typeIaSupernovae:this.history.typeIaSupernovae||0,typeIaResidualMassToEnergy:this.history.typeIaResidualMassToEnergy||0},metallicity:this.gasMetallicity,generation:this.stellarGeneration,unlockedProcesses:this.unlockedProcesses,inflowAtoms:this.inflowAtoms,inflowMass:this.inflowMass,totalMass:this.totalMass}}
  step(delta){const dt=clamp(Number(delta)||0,0,2);if(!dt)return this.snapshot();const n=Math.max(1,Math.ceil(dt/.25)),h=dt/n;for(let i=0;i<n;i++){this._gravity(h);this._updateClouds();this._shapeDiscs(h);this._accrete();this._formStars(h);this._evolveStars(h);this._evolveRemnants(h);this._evolveBinaries(h);this._replenishPrimordialGas();this.elapsed+=h}return this.snapshot()}
  _gravity(dt){const bodies=[...this.gas,...this.stars],tree=treeFor(bodies,this.width,this.height);for(const b of bodies){const[aX,aY]=tree.force(b,this.theta,this.G,this.softening);b.vx=clamp((b.vx+aX*dt)*.999,-5,5);b.vy=clamp((b.vy+aY*dt)*.999,-5,5);b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.x<0){b.x=0;b.vx=Math.abs(b.vx)*.7}else if(b.x>this.width){b.x=this.width;b.vx=-Math.abs(b.vx)*.7}if(b.y<0){b.y=0;b.vy=Math.abs(b.vy)*.7}else if(b.y>this.height){b.y=this.height;b.vy=-Math.abs(b.vy)*.7}}}
  _updateClouds(){const cell=365,grid=new Map(),seen=new Set(),clouds=[];for(const b of this.gas){const k=key(b.x,b.y,cell);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(b)}for(const seed of this.gas){if(seen.has(seed.id))continue;const members=[],q=[seed];seen.add(seed.id);while(q.length&&members.length<500){const b=q.pop();members.push(b);const cx=Math.floor(b.x/cell),cy=Math.floor(b.y/cell);for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)for(const o of grid.get((cx+x)+","+ (cy+y))||[])if(!seen.has(o.id)&&Math.hypot(o.x-b.x,o.y-b.y)<cell*.9){seen.add(o.id);q.push(o)}}if(members.length>=12){const mass=members.reduce((v,b)=>v+b.mass,0);const x=members.reduce((v,b)=>v+b.x*b.mass,0)/mass,y=members.reduce((v,b)=>v+b.y*b.mass,0)/mass;let readiness=0;for(const candidate of this.coreCandidates.values()){const d=Math.hypot(candidate.x-x,candidate.y-y);if(d<570)readiness=Math.max(readiness,clamp(candidate.age/12,0,1))}const density=clamp((members.length-12)/48,0,1);clouds.push({x,y,mass,count:members.length,progress:Math.max(readiness,density*.35)})}}this.clouds=clouds;this.history.cloudObservations+=clouds.length}
@@ -87,7 +87,25 @@ _ejectBinaryEnvelope(donor,fraction){
     this.events.push({type:"binary-orbit-expansion",time:this.elapsed,starId:star.id,massLost:lost,newSeparation:binary.separation});
   }
 }
- _setBinaryPhase(binary,phase,details={}){
+ _measureBinaryOrbit(binary,a,b){
+  const dx=b.x-a.x,dy=b.y-a.y,d=Math.max(1e-9,Math.hypot(dx,dy));
+  const dvx=b.vx-a.vx,dvy=b.vy-a.vy,relativeSpeed2=dvx*dvx+dvy*dvy;
+  const total=Math.max(1e-9,a.mass+b.mass),gravitational=this.G*total;
+  const specificEnergy=.5*relativeSpeed2-gravitational/Math.sqrt(d*d+this.softening*this.softening);
+  const specificAngularMomentum=dx*dvy-dy*dvx;
+  const eccentricity=Math.sqrt(Math.max(0,1+(2*specificEnergy*specificAngularMomentum*specificAngularMomentum)/(gravitational*gravitational)));
+  const reducedMass=a.mass*b.mass/total;
+  const semiMajorAxis=specificEnergy<0?-gravitational/(2*specificEnergy):Infinity;
+  binary.separation=d;binary.specificOrbitalEnergy=specificEnergy;
+  binary.specificAngularMomentum=specificAngularMomentum;
+  binary.orbitalAngularMomentum=reducedMass*specificAngularMomentum;
+  binary.eccentricity=Number.isFinite(eccentricity)?eccentricity:0;
+  binary.semiMajorAxis=Number.isFinite(semiMajorAxis)?semiMajorAxis:0;
+  binary.orbitalPeriod=semiMajorAxis>0?2*Math.PI*Math.sqrt(semiMajorAxis**3/gravitational):0;
+  binary.orbitBound=specificEnergy<0;
+  return {distance:d,specificEnergy,specificAngularMomentum,eccentricity:binary.eccentricity,semiMajorAxis:binary.semiMajorAxis,orbitalAngularMomentum:binary.orbitalAngularMomentum};
+}
+_setBinaryPhase(binary,phase,details={}){
   if(binary.phase===phase)return;
   const previous=binary.phase||"detached";
   binary.phase=phase;binary.phaseAge=0;binary.phaseChangedAt=this.elapsed;
@@ -110,7 +128,7 @@ _evolveBinaries(dt){
     if(!a||!b)continue;
     occupied.add(a.id);occupied.add(b.id);
     let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
-    binary.separation=d;binary.semiMajorAxis=binary.semiMajorAxis||d;binary.age=(binary.age||0)+dt;
+    this._measureBinaryOrbit(binary,a,b);binary.age=(binary.age||0)+dt;
     binary.phase=binary.phase||"detached";binary.phaseAge=(binary.phaseAge||0)+dt;
     const compact=new Set(["white-dwarf","black-dwarf","neutron-star","pulsar","magnetar","black-hole"]);
     // Roche-lobe overflow: a late main-sequence star expands and transfers its envelope.
@@ -176,7 +194,8 @@ _evolveBinaries(dt){
       if(d>420||d<1)continue;
       const dvx=b.vx-a.vx,dvy=b.vy-a.vy,specific=.5*(dvx*dvx+dvy*dvy)-this.G*(a.mass+b.mass)/Math.sqrt(d*d+this.softening*this.softening);
       if(specific>=0)continue;
-      this.binaries.push({id:this.nextId++,primaryId:a.id,secondaryId:b.id,formedAt:this.elapsed,age:0,separation:d,semiMajorAxis:d,eccentricity:0,phase:"detached",phaseAge:0,phaseChangedAt:this.elapsed,phaseHistory:[],specificOrbitalEnergy:specific});
+      const binary={id:this.nextId++,primaryId:a.id,secondaryId:b.id,formedAt:this.elapsed,age:0,separation:d,semiMajorAxis:d,eccentricity:0,phase:"detached",phaseAge:0,phaseChangedAt:this.elapsed,phaseHistory:[],specificOrbitalEnergy:specific};
+      this._measureBinaryOrbit(binary,a,b);this.binaries.push(binary);
       occupied.add(a.id);occupied.add(b.id);
       this.history.binarySystemsFormed=(this.history.binarySystemsFormed||0)+1;
       this.events.push({type:"binary-formation",time:this.elapsed,primaryId:a.id,secondaryId:b.id,separation:d});
