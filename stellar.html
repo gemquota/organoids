@@ -21,7 +21,8 @@ h1{font-size:13px;letter-spacing:.12em;margin:0 0 7px;color:#e8f2ff}#sub{color:#
 <script type="module">
 import {StellarEvolution,STELLAR_ELEMENTS} from './src/emergence/stellar.js';
 const canvas=document.querySelector('#space'),ctx=canvas.getContext('2d',{alpha:false}),$=id=>document.getElementById(id);
-const ORDER=['H','He','C','O','Ne','Mg','Si','Fe'];let sim,paused=false,last=0,frame=0;\nconst camera={zoom:1,x:0,y:0,fit:1,worldW:20000,worldH:14000};const pointers=new Map();let pinch=null;
+const ORDER=['H','He','C','O','Ne','Mg','Si','Fe'];let sim,paused=false,last=0,frame=0;
+const camera={zoom:1,x:0,y:0,fit:1,worldW:20000,worldH:14000};const pointers=new Map();let pinch=null;
 function resize(){const dpr=Math.min(2,devicePixelRatio||1);canvas.width=Math.floor(innerWidth*dpr);canvas.height=Math.floor(innerHeight*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);if(sim){camera.fit=Math.min(innerWidth/sim.width,innerHeight/sim.height);camera.zoom=Math.max(1,camera.zoom);clampCamera()}}
 function clampCamera(){const scale=camera.fit*camera.zoom,w=sim.width*scale,h=sim.height*scale;camera.x=Math.max(innerWidth-w,Math.min(0,camera.x));camera.y=Math.max(innerHeight-h,Math.min(0,camera.y));if(camera.zoom<=1){camera.zoom=1;camera.x=0;camera.y=0}}
 function pointerMid(){const p=[...pointers.values()];return{x:p.reduce((a,b)=>a+b.x,0)/p.length,y:p.reduce((a,b)=>a+b.y,0)/p.length}}
