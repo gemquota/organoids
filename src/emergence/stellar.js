@@ -96,20 +96,23 @@ _ejectBinaryEnvelope(donor,fraction){
   if(!partner){this.binaries=this.binaries.filter(item=>item!==binary);return}
   const totalBefore=preMass+partner.mass,totalAfter=postMass+partner.mass,lost=Math.max(0,preMass-postMass);
   const sudden=kind!=="white-dwarf"&&kind!=="black-hole";
-  const kick=sudden?(.4+this.random()*2.2):0;
-  const escape=Math.sqrt(2*this.G*totalAfter/Math.max(1,binary.separation||180));
-  const disrupted=(sudden&&lost>totalBefore*.5)||(kick>escape*.72);
+  const kick=sudden?(.4+this.random()*2.2):0,angle=this.random()*Math.PI*2;
+  const kickX=Math.cos(angle)*kick,kickY=Math.sin(angle)*kick;
+  // A natal kick acts on the compact remnant, not directly on its companion.
+  star.vx+=kickX;star.vy+=kickY;
+  const dx=partner.x-star.x,dy=partner.y-star.y,r=Math.max(1,Math.hypot(dx,dy));
+  const dvx=partner.vx-star.vx,dvy=partner.vy-star.vy;
+  const postSpecificEnergy=.5*(dvx*dvx+dvy*dvy)-this.G*totalAfter/Math.sqrt(r*r+this.softening*this.softening);
+  const disrupted=postSpecificEnergy>=0;
   if(disrupted){
-    const angle=this.random()*Math.PI*2;
-    partner.vx+=Math.cos(angle)*kick*.45;partner.vy+=Math.sin(angle)*kick*.45;
-    star.vx-=Math.cos(angle)*kick*.55;star.vy-=Math.sin(angle)*kick*.55;
     this.binaries=this.binaries.filter(item=>item!==binary);
     this.history.supernovaDisruptions=(this.history.supernovaDisruptions||0)+1;
-    this.events.push({type:"binary-disruption",time:this.elapsed,explodingStarId:star.id,companionId:partner.id,massLost:lost,natalKick:kick});
+    this.events.push({type:"binary-disruption",time:this.elapsed,explodingStarId:star.id,companionId:partner.id,massLost:lost,natalKick:kick,postSpecificOrbitalEnergy:postSpecificEnergy});
   }else{
-    binary.separation*=Math.max(1,totalBefore/Math.max(1,totalAfter));
     binary.lastMassLoss=lost;
-    this.events.push({type:"binary-orbit-expansion",time:this.elapsed,starId:star.id,massLost:lost,newSeparation:binary.separation});
+    binary.lastNatalKick=kick;
+    this._measureBinaryOrbit(binary,star,partner);
+    this.events.push({type:"binary-orbit-expansion",time:this.elapsed,starId:star.id,massLost:lost,natalKick:kick,newSeparation:binary.separation,semiMajorAxis:binary.semiMajorAxis,eccentricity:binary.eccentricity});
   }
 }
  _measureBinaryOrbit(binary,a,b){
