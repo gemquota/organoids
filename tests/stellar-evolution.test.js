@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {StellarEvolution} from "../src/emergence/stellar.js";
+import {StellarEvolution,STELLAR_ELEMENTS} from "../src/emergence/stellar.js";
 
 test("startup is atom-resolved hydrogen and helium gas with no earlier particles",()=>{
   const sim=new StellarEvolution({count:500,seed:7});
@@ -72,5 +72,40 @@ test("seeded gas forms stars and returns fusion products within two simulated mi
   assert.ok(sim.formedStars>0,"continued accretion should eventually ignite stars");
   assert.ok(sim.supernovae>0,"at least one short-lived star should reach supernova");
   assert.ok(sim.events.some(e=>e.type==="supernova"&&Object.keys(e.elements).some(k=>["C","O","Ne","Mg","Si","Fe"].includes(k))),"supernovae should eject synthesised heavy elements");
-  assert.ok(Math.abs(sim.totalMass+sim.fusionEnergy-initialMass)<1e-6,"matter plus fusion energy should remain conserved");
+  assert.ok(Math.abs(sim.totalMass+sim.fusionEnergy-sim.inflowMass-initialMass)<1e-6,"matter plus fusion energy, less explicit primordial inflow, should remain conserved");
+});
+
+test("primordial hydrogen and helium reservoirs replenish to their original gas counts",()=>{
+  const sim=new StellarEvolution({count:200,seed:19,heliumFraction:.2});
+  const target={...sim.initialGasTargets};
+  sim.gas=sim.gas.filter((a,i)=>i%3===0);
+  sim._replenishPrimordialGas();
+  assert.equal(sim.counts.H,target.H);
+  assert.equal(sim.counts.He,target.He);
+  assert.ok(sim.inflowAtoms>0);
+  assert.ok(sim.inflowMass>0);
+});
+test("stellar element catalogue extends through heavy nucleosynthesis products",()=>{
+  for(const element of ["N","Na","Al","S","Ca","Ti","Cr","Mn","Co","Ni","Cu","Zn","Sr","Ba","Au","Pb","U"])assert.ok(STELLAR_ELEMENTS[element],element+" should exist in the element catalogue");
+});
+test("terminal stellar fates create visible remnant entity classes",()=>{
+  const sim=new StellarEvolution({count:0});
+  for(const [i,fate,expected] of [[1,"white-dwarf","white-dwarf"],[2,"neutron-star","neutron-star"],[3,"pulsar","pulsar"],[4,"magnetar","magnetar"],[5,"black-hole","black-hole"]]){
+    const star={id:i,kind:"star",mass:100,initialMass:100,age:10,lifetime:10,composition:{H:100,He:100,C:100,O:100,Fe:100},x:500+i*10,y:500,vx:0,vy:0,fate:{type:fate}};
+    sim.stars.push(star);sim._supernova(star);assert.equal(star.kind,expected);
+  }
+  const snap=sim.snapshot();
+  assert.equal(snap.entities.whiteDwarfs,1);
+  assert.equal(snap.entities.neutronStars,1);
+  assert.equal(snap.entities.pulsars,1);
+  assert.equal(snap.entities.magnetars,1);
+  assert.equal(snap.entities.blackHoles,1);
+});
+test("snapshot separates current inventories from cumulative histories",()=>{
+  const sim=new StellarEvolution({count:80,seed:21});
+  const snap=sim.snapshot();
+  assert.equal(snap.gasAtoms,80);
+  assert.equal(snap.historicalEntities.protostarsFormed,0);
+  assert.equal(snap.historicalElements.H+snap.historicalElements.He,80);
+  assert.ok(snap.currentElements.H+snap.currentElements.He>=80);
 });
