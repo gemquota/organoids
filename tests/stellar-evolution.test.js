@@ -23,7 +23,7 @@ test("Barnes-Hut gravity accelerates two atoms toward one another",()=>{
 
 test("dense atom gas collapses into a star without losing mass",()=>{
   const sim=new StellarEvolution({count:0,G:.01});
-  sim.gas=Array.from({length:16},(_,i)=>({id:i+1,kind:"atom",element:i%5===0?"He":"H",mass:i%5===0?4:1,x:500+Math.cos(i*Math.PI/8)*8,y:350+Math.sin(i*Math.PI/8)*8,vx:0,vy:0}));
+  sim.gas=Array.from({length:32},(_,i)=>({id:i+1,kind:"atom",element:i%5===0?"He":"H",mass:i%5===0?4:1,x:500+Math.cos(i*Math.PI/16)*8,y:350+Math.sin(i*Math.PI/8)*8,vx:0,vy:0}));
   sim.nextId=17;
   const before=sim.totalMass;
   sim._formStars();
