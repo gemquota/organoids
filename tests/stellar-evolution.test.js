@@ -4,7 +4,7 @@ import {StellarEvolution} from "../src/emergence/stellar.js";
 
 test("startup is atom-resolved hydrogen and helium gas with no earlier particles",()=>{
   const sim=new StellarEvolution({count:500,seed:7});
-  assert.equal(sim.gas.length,500);
+  assert.equal(sim.gas.length,500);\n  assert.equal(sim.width,20000);\n  assert.equal(sim.height,14000);
   assert.equal(sim.stars.length,0);
   assert.equal(sim.snapshot().protostars,0);
   assert.equal(sim.snapshot().clouds,0);
@@ -14,13 +14,13 @@ test("startup is atom-resolved hydrogen and helium gas with no earlier particles
 });
 
 test("Barnes-Hut gravity accelerates two atoms toward one another",()=>{
-  const sim=new StellarEvolution({count:0,width:1000,height:700,G:20,softening:1});
-  const a={id:1,kind:"atom",element:"H",mass:1,x:400,y:350,vx:0,vy:0};
-  const b={id:2,kind:"atom",element:"H",mass:1,x:600,y:350,vx:0,vy:0};
+  const sim=new StellarEvolution({count:0,width:20000,height:14000,G:20,softening:1});
+  const a={id:1,kind:"atom",element:"H",mass:1,x:9000,y:7000,vx:0,vy:0};
+  const b={id:2,kind:"atom",element:"H",mass:1,x:11000,y:7000,vx:0,vy:0};
   sim.gas=[a,b];sim.step(.25);
   assert.ok(a.vx>0);
   assert.ok(b.vx<0);
-  assert.ok(a.x>400&&b.x<600);
+  assert.ok(a.x>9000&&b.x<11000);
 });
 
 test("dense gas waits through cloud collapse before forming a protostar",()=>{
