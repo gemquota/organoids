@@ -72,3 +72,20 @@ test("binary phases persist and transition back to detached when overflow ends",
   assert.equal(sim.snapshot().historicalEvents.binaryPhases.detached,1);
   assert.equal(sim.snapshot().historicalEvents.binaryPhaseTransitions,2);
 });
+
+test("binary orbital diagnostics distinguish eccentric bound orbits",()=>{
+  const sim=new StellarEvolution({count:0,G:10,softening:0.1});
+  const a=star(601,{mass:20,x:100,y:100,vx:0,vy:-0.5,kind:"neutron-star",composition:{He:20}});
+  const b=star(602,{mass:20,x:200,y:100,vx:0,vy:0.5,kind:"neutron-star",composition:{He:20}});
+  pair(sim,a,b,100);
+  sim._evolveBinaries(.01);
+  const binary=sim.binaries[0];
+  assert.equal(binary.orbitBound,true);
+  assert.ok(binary.eccentricity>0&&binary.eccentricity<1);
+  assert.ok(binary.semiMajorAxis>0);
+  assert.ok(binary.orbitalAngularMomentum>0);
+  const diagnostics=sim.snapshot().historicalEvents.binaryOrbitDiagnostics;
+  assert.equal(diagnostics.bound,1);
+  assert.ok(diagnostics.meanEccentricity>0);
+  assert.ok(diagnostics.totalOrbitalAngularMomentum>0);
+});
