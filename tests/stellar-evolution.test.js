@@ -6,6 +6,8 @@ test("startup is atom-resolved hydrogen and helium gas with no earlier particles
   const sim=new StellarEvolution({count:500,seed:7});
   assert.equal(sim.gas.length,500);
   assert.equal(sim.stars.length,0);
+  assert.equal(sim.snapshot().protostars,0);
+  assert.equal(sim.snapshot().clouds,0);
   assert.ok(sim.gas.every(a=>a.kind==="atom"&&(a.element==="H"||a.element==="He")));
   const helium=sim.gas.filter(a=>a.element==="He").length;
   assert.ok(helium>20&&helium<80);
@@ -21,22 +23,25 @@ test("Barnes-Hut gravity accelerates two atoms toward one another",()=>{
   assert.ok(a.x>400&&b.x<600);
 });
 
-test("dense atom gas collapses into a star without losing mass",()=>{
+test("dense gas waits through cloud collapse before forming a protostar",()=>{
   const sim=new StellarEvolution({count:0,G:.01});
-  sim.gas=Array.from({length:32},(_,i)=>({id:i+1,kind:"atom",element:i%5===0?"He":"H",mass:i%5===0?4:1,x:500+Math.cos(i*Math.PI/16)*8,y:350+Math.sin(i*Math.PI/8)*8,vx:0,vy:0}));
-  sim.nextId=17;
+  sim.gas=Array.from({length:48},(_,i)=>({id:i+1,kind:"atom",element:i%5===0?"He":"H",mass:i%5===0?4:1,x:500+Math.cos(i*Math.PI/24)*5,y:350+Math.sin(i*Math.PI/12)*5,vx:0,vy:0}));
+  sim.nextId=49;
   const before=sim.totalMass;
-  sim._formStars();
-  assert.equal(sim.formedStars,1);
-  assert.equal(sim.gas.length,0);
-  assert.equal(sim.stars[0].kind,"star");
-  assert.equal(sim.totalMass,before);
+  sim._updateClouds();
+  assert.equal(sim.clouds.length,1);
+  sim._formStars(1);
+  assert.equal(sim.formedProtostars,0,"a dense cloud must not instantly become a star");
+  for(let i=0;i<12;i++)sim._formStars(1);
+  assert.equal(sim.formedProtostars,1);
+  assert.equal(sim.stars[0].kind,"protostar");
+  assert.ok(Math.abs(sim.totalMass-before)<1e-9);
 });
 
 test("stellar fusion progresses from hydrogen to helium and records released energy",()=>{
   const sim=new StellarEvolution({count:0});
   const star={id:1,kind:"star",mass:100,initialMass:100,age:0,lifetime:100,composition:{H:100},x:500,y:350,vx:0,vy:0};
-  sim.stars=[star];
+  star.kind="star";sim.stars=[star];
   const before=sim.totalMass;
   sim._evolveStars(10);
   assert.ok(star.composition.H<100);
@@ -61,7 +66,8 @@ test("supernova ejects heavier atoms into the gas and leaves a remnant",()=>{
 test("seeded gas forms stars and returns fusion products within two simulated minutes",()=>{
   const sim=new StellarEvolution({count:640,seed:20261215,G:180});
   const initialMass=sim.totalMass;for(let t=0;t<120;t++)sim.step(1);
-  assert.ok(sim.formedStars>0,"gravity should condense the uniform gas into stars");
+  assert.ok(sim.formedProtostars>0,"gravity should first condense gas into protostars");
+  assert.ok(sim.formedStars>0,"continued accretion should eventually ignite stars");
   assert.ok(sim.supernovae>0,"at least one short-lived star should reach supernova");
   assert.ok(sim.events.some(e=>e.type==="supernova"&&Object.keys(e.elements).some(k=>["C","O","Ne","Mg","Si","Fe"].includes(k))),"supernovae should eject synthesised heavy elements");
   assert.ok(Math.abs(sim.totalMass+sim.fusionEnergy-initialMass)<1e-6,"matter plus fusion energy should remain conserved");
