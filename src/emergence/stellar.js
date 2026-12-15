@@ -103,7 +103,7 @@ _ejectBinaryEnvelope(donor,fraction){
   const dx=partner.x-star.x,dy=partner.y-star.y,r=Math.max(1,Math.hypot(dx,dy));
   const dvx=partner.vx-star.vx,dvy=partner.vy-star.vy;
   const postSpecificEnergy=.5*(dvx*dvx+dvy*dvy)-this.G*totalAfter/Math.sqrt(r*r+this.softening*this.softening);
-  const disrupted=postSpecificEnergy>=0;
+  const disrupted=postSpecificEnergy>=0||(sudden&&lost>totalBefore*.5);
   if(disrupted){
     this.binaries=this.binaries.filter(item=>item!==binary);
     this.history.supernovaDisruptions=(this.history.supernovaDisruptions||0)+1;
