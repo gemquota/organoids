@@ -138,13 +138,13 @@ _ejectBinaryEnvelope(donor,fraction){
 }
 _setBinaryPhase(binary,phase,details={}){
   if(binary.phase===phase)return;
-  const previous=binary.phase||"detached";
+  const previous=binary.phase||"detached",elapsedInPreviousPhase=binary.phaseAge||0;
   binary.phase=phase;binary.phaseAge=0;binary.phaseChangedAt=this.elapsed;
   binary.phaseHistory=binary.phaseHistory||[];
   binary.phaseHistory.push({from:previous,to:phase,time:this.elapsed,...details});
   binary.phaseDurationByPhase=binary.phaseDurationByPhase||{};
-  this.binaryAudit.phaseDurations[previous]=(this.binaryAudit.phaseDurations[previous]||0)+(binary.phaseAge||0);
-  binary.phaseDurationByPhase[previous]=(binary.phaseDurationByPhase[previous]||0)+(binary.phaseAge||0);
+  this.binaryAudit.phaseDurations[previous]=(this.binaryAudit.phaseDurations[previous]||0)+elapsedInPreviousPhase;
+  binary.phaseDurationByPhase[previous]=(binary.phaseDurationByPhase[previous]||0)+elapsedInPreviousPhase;
   this.history.binaryPhaseTransitions=(this.history.binaryPhaseTransitions||0)+1;
   this.events.push({type:"binary-phase-transition",time:this.elapsed,binaryId:binary.id,from:previous,to:phase,...details});
 }
