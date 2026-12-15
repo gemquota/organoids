@@ -134,3 +134,38 @@ test("gradual remnant formation updates bound orbit elements without companion r
   assert.ok(sim.binaries[0].eccentricity>=0);
   assert.equal(sim.events.at(-1).type,"binary-orbit-expansion");
 });
+
+test("binary orbit audit records finite bound-orbit diagnostics and eccentricity high-water mark",()=>{
+  const sim=new StellarEvolution({count:0,G:10,softening:.1});
+  const a=star(1001,{mass:20,x:100,y:100,vx:0,vy:-.5,kind:"neutron-star",composition:{He:20}});
+  const b=star(1002,{mass:20,x:200,y:100,vx:0,vy:.5,kind:"neutron-star",composition:{He:20}});
+  pair(sim,a,b,100);
+  sim._evolveBinaries(.01);
+  assert.equal(sim.binaries[0].orbitValid,true);
+  assert.equal(sim.binaries[0].auditValid,true);
+  assert.ok(sim.binaryAudit.checks>0);
+  assert.ok(sim.snapshot().historicalEvents.binaryOrbitDiagnostics.maximumHistoricalEccentricity>=sim.binaries[0].eccentricity);
+  assert.equal(sim.snapshot().historicalEvents.binaryOrbitDiagnostics.invalidOrbitCount,0);
+});
+
+test("common-envelope evolution records an orbital-energy release proxy",()=>{
+  const sim=new StellarEvolution({count:0,G:10,softening:.1});
+  const donor=star(1101,{mass:60,x:100,y:100,age:96,vx:0,vy:-.5});
+  const accretor=star(1102,{mass:20,x:300,y:100,age:10,vx:0,vy:.5});
+  pair(sim,donor,accretor,200);
+  sim._evolveBinaries(.25);
+  assert.ok(sim.binaryAudit.commonEnvelopeOrbitalEnergyReleased>=0);
+  assert.equal(sim.snapshot().historicalEvents.commonEnvelopeOrbitalEnergyReleased,sim.binaryAudit.commonEnvelopeOrbitalEnergyReleased);
+});
+
+test("binary phase duration ledger accumulates elapsed time on transition",()=>{
+  const sim=new StellarEvolution({count:0});
+  const donor=star(1201,{mass:30,x:100,age:90}),accretor=star(1202,{mass:40,x:300,age:20});
+  pair(sim,donor,accretor,200);
+  sim._evolveBinaries(.25);
+  donor.age=0;
+  sim._evolveBinaries(.25);
+  const durations=sim.snapshot().historicalEvents.binaryOrbitDiagnostics.phaseDurations;
+  assert.ok(durations["stable-transfer"]>=.25);
+  assert.equal(sim.binaries[0].phase,"detached");
+});
