@@ -37,7 +37,7 @@ test("dense gas waits through cloud collapse before forming a protostar",()=>{
   for(let i=0;i<12;i++)sim._formStars(1);
   assert.equal(sim.formedProtostars,1);
   assert.ok(["protostar","star"].includes(sim.stars[0].kind),"core must progress through protostar formation, with ignition only after sufficient accretion");
-  assert.ok(Math.abs(sim.totalMass-before)<1e-9);
+  assert.ok(Math.abs(sim.totalMass+sim.fusionEnergy-before)<1e-9,"matter plus fusion energy should be conserved across explosive burning");
 });
 
 test("stellar fusion progresses from hydrogen to helium and records released energy",()=>{
@@ -72,7 +72,7 @@ test("seeded gas forms stars and returns fusion products within two simulated mi
   assert.ok(sim.formedStars>0,"continued accretion should eventually ignite stars");
   assert.ok(sim.supernovae>0,"at least one short-lived star should reach supernova");
   assert.ok(sim.events.some(e=>e.type==="supernova"&&Object.keys(e.elements).some(k=>["C","O","Ne","Mg","Si","Fe"].includes(k))),"supernovae should eject synthesised heavy elements");
-  assert.ok(Math.abs(sim.totalMass+sim.fusionEnergy-sim.inflowMass-initialMass)<1e-6,"matter plus fusion energy, less explicit primordial inflow, should remain conserved");
+  assert.ok(Math.abs(sim.totalMass+sim.fusionEnergy-sim.inflowMass-initialMass)<1e-6,JSON.stringify({totalMass:sim.totalMass,fusionEnergy:sim.fusionEnergy,inflowMass:sim.inflowMass,initialMass}));
 });
 
 test("primordial hydrogen and helium reservoirs replenish to their original gas counts",()=>{
