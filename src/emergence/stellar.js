@@ -20,7 +20,7 @@ export class StellarEvolution{
  get unlockedProcesses(){const g=this.stellarGeneration;return ["Primordial hydrogen / helium fusion",...(g>=2?["Carbon, nitrogen and oxygen fusion"]:[]),...(g>=3?["Neon, magnesium and silicon fusion"]:[]),...(g>=4?["Iron-group fusion and neutron-capture yields"]:[])]}
  get currentElements(){const c={};for(const b of this.gas)c[b.element]=(c[b.element]||0)+1;for(const s of this.stars)for(const [e,m] of Object.entries(s.composition||{}))c[e]=(c[e]||0)+Math.floor(m/(ELEMENTS[e]?.mass||1));return c}
  get entityCounts(){const c={gasAtoms:this.gas.length,clouds:this.clouds.length,protostars:0,activeStars:0,whiteDwarfs:0,blackDwarfs:0,neutronStars:0,pulsars:0,magnetars:0,blackHoles:0,binarySystems:this.binaries.length};for(const s of this.stars){if(s.kind==="protostar")c.protostars++;else if(s.kind==="star")c.activeStars++;else if(s.kind==="white-dwarf")c.whiteDwarfs++;else if(s.kind==="black-dwarf")c.blackDwarfs++;else if(s.kind==="neutron-star")c.neutronStars++;else if(s.kind==="pulsar")c.pulsars++;else if(s.kind==="magnetar")c.magnetars++;else if(s.kind==="black-hole")c.blackHoles++}return c}
- snapshot(){return{time:this.elapsed,gasAtoms:this.gas.length,clouds:this.clouds.length,protostars:this.entityCounts.protostars,activeStars:this.entityCounts.activeStars,remnants:this.entityCounts.whiteDwarfs+this.entityCounts.blackDwarfs+this.entityCounts.neutronStars+this.entityCounts.pulsars+this.entityCounts.magnetars+this.entityCounts.blackHoles,supernovae:this.supernovae,formedStars:this.formedStars,formedProtostars:this.formedProtostars,fusionEnergy:this.fusionEnergy,elements:this.counts,currentElements:this.currentElements,historicalElements:{...this.history.atomsCreated},entities:this.entityCounts,binaries:this.binaries.length,historicalEntities:{...this.history},historicalEvents:{binarySystemsFormed:this.history.binarySystemsFormed||0,mergers:this.history.mergers||0,whiteDwarfMergers:this.history.whiteDwarfMergers||0,neutronStarMergers:this.history.neutronStarMergers||0,blackHoleMergers:this.history.blackHoleMergers||0,neutronStarBlackHoleMergers:this.history.neutronStarBlackHoleMergers||0,typeIaSupernovae:this.history.typeIaSupernovae||0},metallicity:this.gasMetallicity,generation:this.stellarGeneration,unlockedProcesses:this.unlockedProcesses,inflowAtoms:this.inflowAtoms,inflowMass:this.inflowMass,totalMass:this.totalMass}}
+ snapshot(){return{time:this.elapsed,gasAtoms:this.gas.length,clouds:this.clouds.length,protostars:this.entityCounts.protostars,activeStars:this.entityCounts.activeStars,remnants:this.entityCounts.whiteDwarfs+this.entityCounts.blackDwarfs+this.entityCounts.neutronStars+this.entityCounts.pulsars+this.entityCounts.magnetars+this.entityCounts.blackHoles,supernovae:this.supernovae,formedStars:this.formedStars,formedProtostars:this.formedProtostars,fusionEnergy:this.fusionEnergy,elements:this.counts,currentElements:this.currentElements,historicalElements:{...this.history.atomsCreated},entities:this.entityCounts,binaries:this.binaries.length,historicalEntities:{...this.history},historicalEvents:{binarySystemsFormed:this.history.binarySystemsFormed||0,rocheLobeOverflowEvents:this.history.rocheLobeOverflowEvents||0,commonEnvelopeEvents:this.history.commonEnvelopeEvents||0,massTransferred:this.history.massTransferred||0,commonEnvelopeEjectaMass:this.history.commonEnvelopeEjectaMass||0,supernovaDisruptions:this.history.supernovaDisruptions||0,mergers:this.history.mergers||0,whiteDwarfMergers:this.history.whiteDwarfMergers||0,neutronStarMergers:this.history.neutronStarMergers||0,blackHoleMergers:this.history.blackHoleMergers||0,neutronStarBlackHoleMergers:this.history.neutronStarBlackHoleMergers||0,typeIaSupernovae:this.history.typeIaSupernovae||0},metallicity:this.gasMetallicity,generation:this.stellarGeneration,unlockedProcesses:this.unlockedProcesses,inflowAtoms:this.inflowAtoms,inflowMass:this.inflowMass,totalMass:this.totalMass}}
  step(delta){const dt=clamp(Number(delta)||0,0,2);if(!dt)return this.snapshot();const n=Math.max(1,Math.ceil(dt/.25)),h=dt/n;for(let i=0;i<n;i++){this._gravity(h);this._updateClouds();this._shapeDiscs(h);this._accrete();this._formStars(h);this._evolveStars(h);this._evolveRemnants(h);this._evolveBinaries(h);this._replenishPrimordialGas();this.elapsed+=h}return this.snapshot()}
  _gravity(dt){const bodies=[...this.gas,...this.stars],tree=treeFor(bodies,this.width,this.height);for(const b of bodies){const[aX,aY]=tree.force(b,this.theta,this.G,this.softening);b.vx=clamp((b.vx+aX*dt)*.999,-5,5);b.vy=clamp((b.vy+aY*dt)*.999,-5,5);b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.x<0){b.x=0;b.vx=Math.abs(b.vx)*.7}else if(b.x>this.width){b.x=this.width;b.vx=-Math.abs(b.vx)*.7}if(b.y<0){b.y=0;b.vy=Math.abs(b.vy)*.7}else if(b.y>this.height){b.y=this.height;b.vy=-Math.abs(b.vy)*.7}}}
  _updateClouds(){const cell=365,grid=new Map(),seen=new Set(),clouds=[];for(const b of this.gas){const k=key(b.x,b.y,cell);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(b)}for(const seed of this.gas){if(seen.has(seed.id))continue;const members=[],q=[seed];seen.add(seed.id);while(q.length&&members.length<500){const b=q.pop();members.push(b);const cx=Math.floor(b.x/cell),cy=Math.floor(b.y/cell);for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)for(const o of grid.get((cx+x)+","+ (cy+y))||[])if(!seen.has(o.id)&&Math.hypot(o.x-b.x,o.y-b.y)<cell*.9){seen.add(o.id);q.push(o)}}if(members.length>=12){const mass=members.reduce((v,b)=>v+b.mass,0);const x=members.reduce((v,b)=>v+b.x*b.mass,0)/mass,y=members.reduce((v,b)=>v+b.y*b.mass,0)/mass;let readiness=0;for(const candidate of this.coreCandidates.values()){const d=Math.hypot(candidate.x-x,candidate.y-y);if(d<570)readiness=Math.max(readiness,clamp(candidate.age/12,0,1))}const density=clamp((members.length-12)/48,0,1);clouds.push({x,y,mass,count:members.length,progress:Math.max(readiness,density*.35)})}}this.clouds=clouds;this.history.cloudObservations+=clouds.length}
@@ -31,6 +31,38 @@ export class StellarEvolution{
  _add(s,e,m){s.composition[e]=(s.composition[e]||0)+m}
  _burn(s,from,to,amount,efficiency){const burn=Math.min(s.composition[from]||0,Math.max(0,amount));if(!burn)return;s.composition[from]-=burn;s.composition[to]=(s.composition[to]||0)+burn*efficiency;this.fusionEnergy+=burn*(1-efficiency);s.mass-=burn*(1-efficiency)}
  _evolveStars(dt){for(const s of this.stars){if(s.kind!=="star")continue;s.age+=dt;const t=s.age/s.lifetime,m=s.initialMass,g=s.generation||1;if(t<.58)this._burn(s,"H","He",m*.7*dt/(s.lifetime*.58),.993);else if(t<.70)this._burn(s,"He","C",m*.30*dt/(s.lifetime*.12),.99);else if(g>=2&&t<.79)this._burn(s,"C","O",m*.22*dt/(s.lifetime*.09),.985);else if(g>=2&&t<.86)this._burn(s,"O","Ne",m*.12*dt/(s.lifetime*.07),.98);else if(g>=3&&t<.91)this._burn(s,"Ne","Mg",m*.09*dt/(s.lifetime*.05),.975);else if(g>=3&&t<.95)this._burn(s,"Mg","Si",m*.07*dt/(s.lifetime*.04),.97);else if(g>=4&&t<.985){this._burn(s,"Si","Fe",m*.08*dt/(s.lifetime*.035),.96);this._burn(s,"C","N",m*.025*dt/(s.lifetime*.035),.99)}else if(g>=4){this._burn(s,"Fe","Ni",m*.012*dt/(s.lifetime*.015),.95);this._burn(s,"O","S",m*.02*dt/(s.lifetime*.015),.97);this._burn(s,"Si","Ca",m*.012*dt/(s.lifetime*.015),.97)}if(s.age>=s.lifetime)this._supernova(s)}}
+ _transferEnvelope(donor,receiver,fraction){
+  const amount=Math.max(0,Math.min(donor.mass*.04,donor.mass*fraction));
+  if(!amount)return 0;
+  const total=Math.max(1,donor.mass),ratio=amount/total;
+  for(const [element,mass] of Object.entries(donor.composition||{})){
+    const moved=mass*ratio;if(moved<=0)continue;
+    donor.composition[element]-=moved;
+    receiver.composition=receiver.composition||{};
+    receiver.composition[element]=(receiver.composition[element]||0)+moved;
+  }
+  donor.mass-=amount;receiver.mass+=amount;
+  if(receiver.kind==="star"){
+    receiver.initialMass=(receiver.initialMass||receiver.mass-amount)+amount*.25;
+    receiver.age=Math.max(0,(receiver.age||0)-amount/Math.max(1,receiver.mass)*receiver.lifetime*.35);
+  }
+  this.history.massTransferred=(this.history.massTransferred||0)+amount;
+  return amount;
+}
+_ejectBinaryEnvelope(donor,fraction){
+  const amount=Math.max(0,Math.min(donor.mass*.025,donor.mass*fraction));
+  if(!amount)return 0;
+  const total=Math.max(1,donor.mass),ratio=amount/total;
+  for(const [element,mass] of Object.entries(donor.composition||{})){
+    const unit=ELEMENTS[element].mass,count=Math.floor(mass*ratio/unit);
+    if(!count)continue;
+    const moved=count*unit;donor.composition[element]-=moved;
+    for(let i=0;i<count;i++){const angle=this.random()*Math.PI*2,speed=1.2+this.random();this.gas.push({id:this.nextId++,kind:"atom",element,mass:unit,x:clamp(donor.x+Math.cos(angle)*7,0,this.width),y:clamp(donor.y+Math.sin(angle)*7,0,this.height),vx:donor.vx+Math.cos(angle)*speed,vy:donor.vy+Math.sin(angle)*speed});this.history.atomsCreated[element]=(this.history.atomsCreated[element]||0)+1}
+  }
+  donor.mass=Object.values(donor.composition).reduce((sum,value)=>sum+value,0);
+  this.history.commonEnvelopeEjectaMass=(this.history.commonEnvelopeEjectaMass||0)+amount;
+  return amount;
+}
  _evolveBinaries(dt){
   const byId=new Map(this.stars.map(s=>[s.id,s]));
   const active=[],occupied=new Set();
@@ -41,6 +73,37 @@ export class StellarEvolution{
     const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
     binary.separation=d;binary.age=(binary.age||0)+dt;
     const compact=new Set(["white-dwarf","black-dwarf","neutron-star","pulsar","magnetar","black-hole"]);
+    // Roche-lobe overflow: a late main-sequence star expands and transfers its envelope.
+    if(a.kind==="star"&&b.kind==="star"){
+      const phaseA=clamp((a.age||0)/Math.max(1,a.lifetime||1),0,1),phaseB=clamp((b.age||0)/Math.max(1,b.lifetime||1),0,1);
+      const radiusA=8+150*Math.pow(phaseA,3),radiusB=8+150*Math.pow(phaseB,3);
+      const qA=a.mass/Math.max(.1,b.mass),qB=1/qA;
+      const rocheA=.49*Math.pow(qA,2/3)/( .6*Math.pow(qA,2/3)+Math.log(1+Math.pow(qA,1/3)) )*d;
+      const rocheB=.49*Math.pow(qB,2/3)/( .6*Math.pow(qB,2/3)+Math.log(1+Math.pow(qB,1/3)) )*d;
+      const donor=radiusA>rocheA?a:radiusB>rocheB?b:null;
+      const receiver=donor===a?b:a;
+      if(donor){
+        const donorRadius=donor===a?radiusA:radiusB,roche=donor===a?rocheA:rocheB;
+        const overflow=clamp((donorRadius/Math.max(1,roche)-1),0,2);
+        const ratio=donor.mass/Math.max(.1,receiver.mass);
+        const unstable=ratio>1.5||overflow>.85;
+        if(unstable){
+          binary.commonEnvelope=true;binary.commonEnvelopeAge=(binary.commonEnvelopeAge||0)+dt;
+          const shrink=clamp(dt*(.015+.08*overflow),0,.12);
+          binary.separation=Math.max(24,d*(1-shrink));
+          const envelopeFraction=clamp(dt*(.0015+.006*overflow),0,.08);
+          this._transferEnvelope(donor,receiver,envelopeFraction*.35);
+          const ejectFraction=envelopeFraction*.65;
+          this._ejectBinaryEnvelope(donor,ejectFraction);
+          if(!binary.commonEnvelopeRecorded){binary.commonEnvelopeRecorded=true;this.history.commonEnvelopeEvents=(this.history.commonEnvelopeEvents||0)+1;this.events.push({type:"common-envelope-entry",time:this.elapsed,donorId:donor.id,accretorId:receiver.id,separation:d})}
+        }else{
+          const transfer=clamp(dt*(.002+.018*overflow),0,.04);
+          this._transferEnvelope(donor,receiver,transfer);
+          binary.massTransferRate=transfer/Math.max(dt,1e-9);
+          if(!binary.massTransferRecorded){binary.massTransferRecorded=true;this.history.rocheLobeOverflowEvents=(this.history.rocheLobeOverflowEvents||0)+1;this.events.push({type:"roche-lobe-overflow",time:this.elapsed,donorId:donor.id,accretorId:receiver.id,separation:d})}
+        }
+      }
+    }
     if(compact.has(a.kind)&&compact.has(b.kind)&&d<260){
       const massFactor=Math.max(.25,(a.mass*b.mass)/1600);
       const decay=clamp(dt/Math.max(30,1800*Math.pow(d/260,4)/massFactor),0,.15);
