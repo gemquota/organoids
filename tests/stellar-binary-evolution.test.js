@@ -44,12 +44,13 @@ test("sudden supernova mass loss can disrupt a binary and records the surviving 
   assert.equal(sim.events.at(-1).companionId,302);
 });
 
-test("binary formation and merger counters remain separate from live binary count",()=>{
+test("live binary population is reported separately from cumulative event counters",()=>{
   const sim=new StellarEvolution({count:0});
   const a=star(401,{mass:40,x:100,kind:"neutron-star",composition:{He:40}});
   const b=star(402,{mass:40,x:200,kind:"neutron-star",composition:{He:40}});
   pair(sim,a,b,100);
   sim._evolveBinaries(.25);
-  assert.equal(sim.snapshot().binaries,0);
-  assert.equal(sim.snapshot().historicalEvents.binarySystemsFormed||0,0);
+  assert.equal(sim.snapshot().binaries,1);
+  assert.equal(sim.snapshot().historicalEvents.rocheLobeOverflowEvents,0);
+  assert.equal(sim.snapshot().historicalEvents.mergers,0);
 });
