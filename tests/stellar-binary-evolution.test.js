@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { StellarEvolution } from "../src/emergence/stellar.js";
 
-function star(id,{mass=30,x=100,age=90,lifetime=100,kind="star",composition={H:mass}}={}) {
-  return {id,kind,mass,initialMass:mass,composition:{...composition},x,y:100,vx:0,vy:0,age,lifetime,generation:2};
+function star(id,{mass=30,x=100,age=90,lifetime=100,kind="star",composition={H:mass},vx=0,vy=0,y=100}={}) {
+  return {id,kind,mass,initialMass:mass,composition:{...composition},x,y,vx,vy,age,lifetime,generation:2};
 }
 function pair(sim,a,b,separation=200) {
   sim.stars.push(a,b);
