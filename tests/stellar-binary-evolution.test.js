@@ -41,7 +41,10 @@ test("sudden supernova mass loss can disrupt a binary and records the surviving 
   const sim=new StellarEvolution({count:0});
   const exploding=star(301,{mass:80,x:100}),companion=star(302,{mass:25,x:260});
   pair(sim,exploding,companion,160);
+  sim.random=()=>0;
   sim._resolveBinaryMassLoss(exploding,80,8,"neutron-star");
+  assert.equal(companion.vx,0);
+  assert.equal(companion.vy,0);
   assert.equal(sim.binaries.length,0);
   assert.equal(sim.history.supernovaDisruptions,1);
   assert.equal(sim.events.at(-1).type,"binary-disruption");
@@ -115,4 +118,19 @@ test("common-envelope ejecta ledger records only atom mass actually emitted",()=
   assert.ok(Math.abs(emitted-(donor.mass+gasAdded-beforeDonor))<1e-9);
   assert.ok(sim.history.commonEnvelopeRequestedEjectaMass>=emitted);
   assert.ok(Math.abs(sim.totalMass-beforeGas-beforeDonor)<1e-9);
+});
+
+test("gradual remnant formation updates bound orbit elements without companion recoil",()=>{
+  const sim=new StellarEvolution({count:0,G:10,softening:.1});
+  const remnant=star(901,{mass:40,x:100,y:100,vx:0,vy:-.05,kind:"star"});
+  const companion=star(902,{mass:40,x:200,y:100,vx:0,vy:.05,kind:"star"});
+  pair(sim,remnant,companion,100);
+  remnant.mass=30;
+  sim._resolveBinaryMassLoss(remnant,40,30,"white-dwarf");
+  assert.equal(sim.binaries.length,1);
+  assert.equal(remnant.vx,0);
+  assert.equal(companion.vx,0);
+  assert.ok(sim.binaries[0].semiMajorAxis>0);
+  assert.ok(sim.binaries[0].eccentricity>=0);
+  assert.equal(sim.events.at(-1).type,"binary-orbit-expansion");
 });
