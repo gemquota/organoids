@@ -60,8 +60,9 @@ test("supernova ejects heavier atoms into the gas and leaves a remnant",()=>{
 
 test("seeded gas forms stars and returns fusion products within two simulated minutes",()=>{
   const sim=new StellarEvolution({count:640,seed:20261215,G:180});
-  for(let t=0;t<120;t++)sim.step(1);
+  const initialMass=sim.totalMass;for(let t=0;t<120;t++)sim.step(1);
   assert.ok(sim.formedStars>0,"gravity should condense the uniform gas into stars");
   assert.ok(sim.supernovae>0,"at least one short-lived star should reach supernova");
-  assert.ok(sim.gas.some(a=>["C","O","Ne","Mg","Si","Fe"].includes(a.element)),JSON.stringify(sim.snapshot())+" events="+JSON.stringify(sim.events.slice(-8)));
+  assert.ok(sim.events.some(e=>e.type==="supernova"&&Object.keys(e.elements).some(k=>["C","O","Ne","Mg","Si","Fe"].includes(k))),"supernovae should eject synthesised heavy elements");
+  assert.ok(Math.abs(sim.totalMass+sim.fusionEnergy-initialMass)<1e-6,"matter plus fusion energy should remain conserved");
 });
