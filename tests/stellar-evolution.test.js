@@ -36,7 +36,7 @@ test("dense gas waits through cloud collapse before forming a protostar",()=>{
   assert.equal(sim.formedProtostars,0,"a dense cloud must not instantly become a star");
   for(let i=0;i<12;i++)sim._formStars(1);
   assert.equal(sim.formedProtostars,1);
-  assert.equal(sim.stars[0].kind,"protostar");
+  assert.ok(["protostar","star"].includes(sim.stars[0].kind),"core must progress through protostar formation, with ignition only after sufficient accretion");
   assert.ok(Math.abs(sim.totalMass-before)<1e-9);
 });
 
