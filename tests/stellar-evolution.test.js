@@ -4,7 +4,9 @@ import {StellarEvolution} from "../src/emergence/stellar.js";
 
 test("startup is atom-resolved hydrogen and helium gas with no earlier particles",()=>{
   const sim=new StellarEvolution({count:500,seed:7});
-  assert.equal(sim.gas.length,500);\n  assert.equal(sim.width,20000);\n  assert.equal(sim.height,14000);
+  assert.equal(sim.gas.length,500);
+  assert.equal(sim.width,20000);
+  assert.equal(sim.height,14000);
   assert.equal(sim.stars.length,0);
   assert.equal(sim.snapshot().protostars,0);
   assert.equal(sim.snapshot().clouds,0);
