@@ -29,7 +29,11 @@ test("unstable mass transfer enters a common-envelope phase and shrinks the orbi
   sim._evolveBinaries(.25);
   assert.equal(sim.history.commonEnvelopeEvents,1);
   assert.equal(sim.binaries[0].commonEnvelope,true);
+  assert.equal(sim.binaries[0].phase,"common-envelope");
   assert.ok(sim.binaries[0].separation<220);
+  assert.ok(Math.hypot(donor.x-accretor.x,donor.y-accretor.y)<220);
+  assert.equal(sim.snapshot().historicalEvents.binaryPhaseTransitions,1);
+  assert.equal(sim.snapshot().historicalEvents.binaryPhases.commonEnvelope,1);
   assert.equal(sim.events.some(e=>e.type==="common-envelope-entry"),true);
 });
 
@@ -53,4 +57,18 @@ test("live binary population is reported separately from cumulative event counte
   assert.equal(sim.snapshot().binaries,1);
   assert.equal(sim.snapshot().historicalEvents.rocheLobeOverflowEvents,0);
   assert.equal(sim.snapshot().historicalEvents.mergers,0);
+});
+
+test("binary phases persist and transition back to detached when overflow ends",()=>{
+  const sim=new StellarEvolution({count:0});
+  const donor=star(501,{mass:30,x:100,age:90}),accretor=star(502,{mass:40,x:300,age:20});
+  pair(sim,donor,accretor,200);
+  sim._evolveBinaries(.25);
+  assert.equal(sim.binaries[0].phase,"stable-transfer");
+  assert.equal(sim.snapshot().historicalEvents.binaryPhases.stableTransfer,1);
+  donor.age=0;
+  sim._evolveBinaries(.25);
+  assert.equal(sim.binaries[0].phase,"detached");
+  assert.equal(sim.snapshot().historicalEvents.binaryPhases.detached,1);
+  assert.equal(sim.snapshot().historicalEvents.binaryPhaseTransitions,2);
 });
