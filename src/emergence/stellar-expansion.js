@@ -7,7 +7,7 @@ const COMPACT=new Set(["white-dwarf","black-dwarf","neutron-star","pulsar","magn
 const PLANET_COLORS={rocky:"#b9a28c",ocean:"#54a9d8",ice:"#a9d9ed",gas:"#d9b77d",lava:"#ed795b"};
 export class StellarExpansion {
   constructor(sim,options={}) {
-    this.sim=sim;this.cols=options.regionCols||8;this.rows=options.regionRows||6;
+    this.sim=sim;this.seed=((sim.seed??1)^0x9e3779b9)>>>0;this.random=()=>{this.seed=(this.seed+0x6D2B79F5)>>>0;let t=this.seed;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296};this.cols=options.regionCols||8;this.rows=options.regionRows||6;
     this.regions=[];this.clusters=[];this.disks=[];this.planets=[];this.events=[];
     this.nextPlanetId=1;this.nextDiskId=1;this.elapsed=0;this.eventCursor=0;this.audit={massLedgerErrors:0,invalidPlanets:0,regionUpdates:0,feedbackEvents:0,compactUpdates:0,planetFormations:0,chemistryEvents:0};
     this.history={clustersFormed:0,clustersDispersed:0,gasConsumed:0,gasReturned:0,metalsTransported:0,compactAccretion:0,compactMergers:0,gravitationalWaveEnergy:0,disksFormed:0,disksDispersed:0,planetsFormed:0,planetaryImpacts:0,atmospheresFormed:0,prebioticTransitions:0};
@@ -83,10 +83,10 @@ export class StellarExpansion {
   _accretePlanet(disk,star){
     const ordinal=this.planets.filter(p=>p.starId===star.id).length,available=disk.dustMass;
     if(available<.12)return;
-    const mass=Math.min(available*(ordinal===0?.34:.22),star.mass*.018);
+    const mass=Math.min(available*(ordinal===0?.12:.08),star.mass*.018);
     if(mass<=.025)return;
     const orbit=110+ordinal*145+Math.sqrt(star.mass)*12,kind=mass>star.mass*.009?"gas":disk.metallicity>.045&&ordinal%3===0?"ocean":disk.metallicity<.012?"ice":"rocky";
-    const planet={id:this.nextPlanetId++,starId:star.id,mass,kind,orbitRadius:orbit,angle:this.sim.random()*Math.PI*2,orbitalSpeed:Math.sqrt(this.sim.G*Math.max(1,star.mass)/Math.max(1,orbit))/Math.max(1,orbit),radius:Math.max(2,Math.pow(mass,.34)*2.1),temperature:clamp(1.2/(Math.sqrt(orbit/150)),.04,2.5),atmosphereMass:mass*(kind==="gas"?.18:.004),waterFraction:kind==="ocean"?.45:kind==="ice"?.18:.005,metallicity:disk.metallicity,age:0,chemistryStage:0,composition:{silicate:mass*.48,metal:mass*.3,volatile:mass*.22},habitability:0,impactCount:0};
+    const planet={id:this.nextPlanetId++,starId:star.id,mass,kind,orbitRadius:orbit,angle:this.random()*Math.PI*2,orbitalSpeed:Math.sqrt(this.sim.G*Math.max(1,star.mass)/Math.max(1,orbit))/Math.max(1,orbit),radius:Math.max(2,Math.pow(mass,.34)*2.1),temperature:clamp(1.2/(Math.sqrt(orbit/150)),.04,2.5),atmosphereMass:mass*(kind==="gas"?.18:.004),waterFraction:kind==="ocean"?.45:kind==="ice"?.18:.005,metallicity:disk.metallicity,age:0,chemistryStage:0,composition:{silicate:mass*.48,metal:mass*.3,volatile:mass*.22},habitability:0,impactCount:0};
     this.planets.push(planet);disk.dustMass-=mass;disk.planetesimals++;this.history.planetsFormed++;this.audit.planetFormations++;this._record("planet-formation",{planetId:planet.id,starId:star.id,kind,mass,orbitRadius:orbit});
   }
   _evolvePlanets(dt){
