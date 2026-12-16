@@ -122,3 +122,22 @@ test("white-dwarf cooling exposes a bounded crystallisation fraction",()=>{
   sim.expansion.step(.25);
   assert.equal(sim.stars[0].crystallizationFraction,.5);
 });
+
+test("impact debris accretes into moons while conserving total mass",()=>{
+ const sim=new StellarEvolution({count:0,G:4000});sim.stars.push({id:202,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const make=(id,mass,x,vx)=>({id,starId:202,mass,kind:"rocky",orbitRadius:100,angle:0,orbitalX:x,orbitalY:0,orbitalVx:vx,orbitalVy:0,orbitalSpeed:0,radius:5,temperature:1,atmosphereMass:0,waterFraction:.2,metallicity:.1,age:0,chemistryStage:0,composition:{silicate:mass},habitability:0,impactCount:0});
+ sim.expansion.planets.push(make(11,5,97,2),make(12,5,103,-2));const before=sim.totalMass;sim.expansion.step(.001);
+ assert.ok(sim.expansion.rings.some(r=>r.mass>0));for(let i=0;i<8;i++)sim.expansion.step(.25);
+ assert.ok(sim.expansion.moons.length>0);assert.ok(Math.abs(sim.totalMass-before)<1e-8);
+});
+test("Roche disruption transfers moon mass into a ring reservoir",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:203,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ sim.expansion.planets.push({id:21,starId:203,mass:10,kind:"rocky",orbitRadius:100,orbitalX:100,orbitalY:0,orbitalVx:0,orbitalVy:0,radius:2,temperature:1,atmosphereMass:0,waterFraction:.1,metallicity:.1,age:0,chemistryStage:0,composition:{silicate:10},habitability:0,impactCount:0});
+ sim.expansion.moons.push({id:1,planetId:21,starId:203,mass:1,radius:1,orbitalX:2,orbitalY:0,orbitalVx:0,orbitalVy:0,age:0});const before=sim.totalMass;sim.expansion.step(.001);
+ assert.equal(sim.expansion.moons.length,0);assert.ok(Math.abs(sim.totalMass-before)<1e-9);assert.ok(sim.expansion.rings.some(r=>r.mass===1));
+});
+test("near-commensurate planetary periods are recorded as resonance candidates",()=>{
+ const sim=new StellarEvolution({count:0});sim.stars.push({id:204,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ sim.expansion.planets.push({id:31,starId:204,mass:1,orbitRadius:100,orbitalX:100,orbitalY:0,orbitalVx:0,orbitalVy:1,radius:1},{id:32,starId:204,mass:1,orbitRadius:100*Math.pow(2,2/3),orbitalX:159,orbitalY:0,orbitalVx:0,orbitalVy:.8,radius:1});
+ sim.expansion._detectResonances();assert.equal(sim.expansion.history.resonancesDetected,1);
+});
