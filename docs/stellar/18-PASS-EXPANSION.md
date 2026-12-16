@@ -39,6 +39,16 @@ This expansion extends the stellar-evolution experiment in `stellar.html`. The i
 17. **Impacts and orbital evolution:** orbital phase advances; explicit stochastic impact physics and tidal locking remain future refinements.
 18. **Prebiotic windows and integrated diagnostics:** water-rich worlds in a bounded temperature range enter a prebiotic-chemistry window; enriched worlds can advance to an organic-precursor proxy. These are environmental opportunity states, not life claims.
 
+### Pass 24 — Planetary interiors and magnetospheres
+
+- Planetary interiors are partitioned into core, mantle and crust metadata fractions derived from existing composition; these are not additional mass reservoirs.
+- A deterministic dynamo proxy combines core temperature, core fraction, rotation and geological activity to estimate magnetic moment.
+- Stellar activity and orbital flux determine an external radiation/wind pressure proxy. Magnetosphere shielding reduces effective exposure and atmospheric escape.
+- Escaping atmosphere is transferred to the existing escaped-atmosphere reservoir, and atmospheric species sub-reservoirs are scaled proportionally so they cannot exceed the remaining atmosphere.
+- Planet summaries expose core state, rotation, magnetic moment, shielding, stellar activity and residual radiation exposure.
+
+This is a coarse dynamo/space-weather model, not magnetohydrodynamics. It does not resolve field geometry, particle spectra, atmospheric chemistry or polar escape.
+
 ## Known simplifications
 
 - The simulation uses arbitrary internal units and accelerated stellar timescales.
