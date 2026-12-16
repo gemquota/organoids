@@ -10,7 +10,7 @@ export class StellarExpansion {
     this.sim=sim;this.seed=((sim.seed??1)^0x9e3779b9)>>>0;this.random=()=>{this.seed=(this.seed+0x6D2B79F5)>>>0;let t=this.seed;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296};this.cols=options.regionCols||8;this.rows=options.regionRows||6;
     this.regions=[];this.clusters=[];this.disks=[];this.planets=[];this.events=[];
     this.nextPlanetId=1;this.nextDiskId=1;this.elapsed=0;this.eventCursor=0;this.audit={massLedgerErrors:0,invalidPlanets:0,regionUpdates:0,feedbackEvents:0,compactUpdates:0,planetFormations:0,chemistryEvents:0};
-    this.history={clustersFormed:0,clustersDispersed:0,gasConsumed:0,gasReturned:0,metalsTransported:0,compactAccretion:0,compactMergers:0,gravitationalWaveEnergy:0,disksFormed:0,disksDispersed:0,diskMassAllocated:0,diskMassReturned:0,planetaryMassFormed:0,planetsFormed:0,planetaryImpacts:0,atmospheresFormed:0,prebioticTransitions:0};
+    this.history={clustersFormed:0,clustersDispersed:0,gasConsumed:0,gasReturned:0,metalsTransported:0,compactAccretion:0,compactMergers:0,gravitationalWaveEnergy:0,disksFormed:0,disksDispersed:0,diskMassAllocated:0,diskMassReturned:0,planetaryMassFormed:0,planetsFormed:0,planetaryImpacts:0,planetaryEncounters:0,planetaryMergers:0,planetaryScattering:0,atmospheresFormed:0,prebioticTransitions:0};
     for(let y=0;y<this.rows;y++)for(let x=0;x<this.cols;x++)this.regions.push({id:y*this.cols+x,x,y,gasMass:0,metalMass:0,temperature:0.08,starFormationRate:0,feedback:0,age:0,generation:1,clusterIds:[],history:{starsBorn:0,supernovae:0,metalsReceived:0,gasLost:0}});
     this._refreshRegions(true);
   }
@@ -89,25 +89,63 @@ export class StellarExpansion {
     const mass=Math.min(available*(ordinal===0?.12:.08),star.mass*.018);
     if(mass<=.025)return;
     const orbit=110+ordinal*145+Math.sqrt(star.mass)*12,kind=mass>star.mass*.009?"gas":disk.metallicity>.045&&ordinal%3===0?"ocean":disk.metallicity<.012?"ice":"rocky";
-    const planet={id:this.nextPlanetId++,starId:star.id,mass,kind,orbitRadius:orbit,angle:this.random()*Math.PI*2,orbitalSpeed:Math.sqrt(this.sim.G*Math.max(1,star.mass)/Math.max(1,orbit))/Math.max(1,orbit),radius:Math.max(2,Math.pow(mass,.34)*2.1),temperature:clamp(1.2/(Math.sqrt(orbit/150)),.04,2.5),atmosphereMass:mass*(kind==="gas"?.18:.004),waterFraction:kind==="ocean"?.45:kind==="ice"?.18:.005,metallicity:disk.metallicity,age:0,chemistryStage:0,composition:{silicate:mass*.48,metal:mass*.3,volatile:mass*.22},habitability:0,impactCount:0};
+    const angle=this.random()*Math.PI*2,speed=Math.sqrt(this.sim.G*Math.max(1,star.mass)/Math.max(1,orbit));const planet={id:this.nextPlanetId++,starId:star.id,mass,kind,orbitRadius:orbit,angle,orbitalX:Math.cos(angle)*orbit,orbitalY:Math.sin(angle)*orbit,orbitalVx:-Math.sin(angle)*speed,orbitalVy:Math.cos(angle)*speed,orbitalSpeed:speed/Math.max(1,orbit),radius:Math.max(2,Math.pow(mass,.34)*2.1),temperature:clamp(1.2/(Math.sqrt(orbit/150)),.04,2.5),atmosphereMass:mass*(kind==="gas"?.18:.004),waterFraction:kind==="ocean"?.45:kind==="ice"?.18:.005,metallicity:disk.metallicity,age:0,chemistryStage:0,composition:{silicate:mass*.48,metal:mass*.3,volatile:mass*.22},habitability:0,impactCount:0};
     this.planets.push(planet);disk.dustMass-=mass;disk.planetesimals++;this.history.planetaryMassFormed+=mass;this.history.planetsFormed++;this.audit.planetFormations++;this._record("planet-formation",{planetId:planet.id,starId:star.id,kind,mass,orbitRadius:orbit});
   }
+  _planetAcceleration(p,group,star){
+    const x=p.orbitalX,y=p.orbitalY,r2=x*x+y*y+16,r=Math.sqrt(r2),mu=this.sim.G*Math.max(1,star.mass);
+    let ax=-mu*x/(r2*r),ay=-mu*y/(r2*r);
+    for(const other of group){if(other===p)continue;const dx=other.orbitalX-x,dy=other.orbitalY-y,d2=dx*dx+dy*dy+25,d=Math.sqrt(d2),scale=this.sim.G*other.mass/(d2*d);ax+=dx*scale;ay+=dy*scale;}
+    return [ax,ay];
+  }
+  _mergePlanetaryCollisions(group,star){
+    const removed=new Set();
+    for(let i=0;i<group.length;i++){const a=group[i];if(removed.has(a.id))continue;
+      for(let j=i+1;j<group.length;j++){const b=group[j];if(removed.has(b.id))continue;
+        const dx=b.orbitalX-a.orbitalX,dy=b.orbitalY-a.orbitalY,d=Math.hypot(dx,dy);
+        if(d>a.radius+b.radius)continue;
+        const mass=a.mass+b.mass;if(!(mass>0))continue;
+        const x=(a.orbitalX*a.mass+b.orbitalX*b.mass)/mass,y=(a.orbitalY*a.mass+b.orbitalY*b.mass)/mass;
+        const vx=(a.orbitalVx*a.mass+b.orbitalVx*b.mass)/mass,vy=(a.orbitalVy*a.mass+b.orbitalVy*b.mass)/mass;
+        const water=(a.waterFraction*a.mass+b.waterFraction*b.mass)/mass;
+        const atmosphere=(a.atmosphereMass||0)+(b.atmosphereMass||0);
+        for(const key of Object.keys(a.composition||{}))a.composition[key]=(a.composition[key]||0);
+        for(const [key,value] of Object.entries(b.composition||{}))a.composition[key]=(a.composition[key]||0)+value;
+        a.mass=mass;a.orbitalX=x;a.orbitalY=y;a.orbitalVx=vx;a.orbitalVy=vy;a.orbitRadius=Math.hypot(x,y);a.angle=Math.atan2(y,x);a.radius=Math.cbrt(a.radius**3+b.radius**3);a.waterFraction=water;a.atmosphereMass=atmosphere;a.impactCount=(a.impactCount||0)+(b.impactCount||0)+1;
+        a.kind=mass>star.mass*.009?"gas":water>.25?"ocean":a.kind;
+        removed.add(b.id);this.history.planetaryMassFormed+=0;this.history.planetaryMergers++;this.history.planetaryImpacts++;this._record("planetary-merger",{survivorId:a.id,absorbedId:b.id,mass,impactSpeed:Math.hypot(a.orbitalVx-vx,a.orbitalVy-vy)});
+      }
+    }
+    if(removed.size){this.planets=this.planets.filter(p=>!removed.has(p.id));return true;}
+    return false;
+  }
   _evolvePlanets(dt){
-    for(const p of this.planets){const star=this.sim.stars.find(s=>s.id===p.starId);if(!star)continue;p.age+=dt;
-      const disk=this.disks.find(d=>d.starId===p.starId&&!d.dispersed);
-      if(disk)p.orbitRadius=Math.max(45,p.orbitRadius*(1-dt*.00012));
-      p.angle=(p.angle+p.orbitalSpeed*dt)%(Math.PI*2);
-      p.temperature=clamp((star.kind==="star"?1:star.kind==="white-dwarf"?.35:.12)*Math.sqrt(Math.max(1,star.mass)/40)*Math.sqrt(150/Math.max(1,p.orbitRadius)),.015,4);
-      p.rotationPeriod=p.rotationPeriod??(18+this.random()*30);p.tidallyLocked=Boolean(p.tidallyLocked);
-      if(!p.tidallyLocked&&p.age>20&&p.orbitRadius<175){p.tidallyLocked=true;p.rotationPeriod=p.orbitalSpeed>0?2*Math.PI/Math.max(1e-6,p.orbitalSpeed):p.rotationPeriod;this._record("tidal-locking",{planetId:p.id,orbitRadius:p.orbitRadius});}
-      if(p.age>12&&p.atmosphereMass===0)p.atmosphereMass=p.mass*.001;
-      const radiation=star.kind==="star"?.00008:star.kind==="white-dwarf"?.00002:.000005;
-      p.atmosphereMass=Math.max(0,p.atmosphereMass-dt*radiation*p.atmosphereMass);
-      if(this.random()<dt*.00002){p.impactCount++;this.history.planetaryImpacts++;p.atmosphereMass=Math.max(0,p.atmosphereMass-p.mass*.0002);p.waterFraction=clamp(p.waterFraction+(this.random()-.5)*.004,0,1);this._record("planetary-impact",{planetId:p.id,impactCount:p.impactCount});}
-      if(p.age>18&&p.chemistryStage===0&&p.waterFraction>.08&&p.temperature>.12&&p.temperature<1.8){p.chemistryStage=1;this.history.prebioticTransitions++;this.audit.chemistryEvents++;this._record("prebiotic-chemistry-window",{planetId:p.id,waterFraction:p.waterFraction,temperature:p.temperature});}
-      if(p.chemistryStage===1&&p.age>30&&p.metallicity>.025){p.chemistryStage=2;this.history.prebioticTransitions++;this._record("organic-precursor-window",{planetId:p.id});}
-      p.habitability=clamp((1-Math.abs(p.temperature-.85))*(p.waterFraction*1.7)*(p.atmosphereMass>0?1:0),0,1);
-      if(![p.mass,p.orbitRadius,p.angle,p.temperature,p.habitability,p.atmosphereMass].every(Number.isFinite)||p.mass<=0)this.audit.invalidPlanets++;
+    const byStar=new Map();for(const p of this.planets){if(!byStar.has(p.starId))byStar.set(p.starId,[]);byStar.get(p.starId).push(p);}
+    for(const [starId,group] of byStar){const star=this.sim.stars.find(s=>s.id===starId);if(!star)continue;
+      const substeps=Math.max(1,Math.ceil(dt/.04)),h=dt/substeps;
+      for(let step=0;step<substeps;step++){
+        const before=group.map(p=>this._planetAcceleration(p,group,star));
+        for(let i=0;i<group.length;i++){const p=group[i];p.orbitalVx+=before[i][0]*h*.5;p.orbitalVy+=before[i][1]*h*.5;p.orbitalX+=p.orbitalVx*h;p.orbitalY+=p.orbitalVy*h;}
+        const after=group.map(p=>this._planetAcceleration(p,group,star));
+        for(let i=0;i<group.length;i++){const p=group[i];p.orbitalVx+=after[i][0]*h*.5;p.orbitalVy+=after[i][1]*h*.5;}
+      }
+      for(const p of group){
+        p.age+=dt;const radius=Math.max(1,Math.hypot(p.orbitalX,p.orbitalY));p.orbitRadius=radius;p.angle=Math.atan2(p.orbitalY,p.orbitalX);p.orbitalSpeed=Math.hypot(p.orbitalVx,p.orbitalVy)/radius;
+        const disk=this.disks.find(d=>d.starId===p.starId&&!d.dispersed);
+        if(disk){const migration=Math.max(.9998,1-dt*.00012);p.orbitalX*=migration;p.orbitalY*=migration;p.orbitalVx*=Math.sqrt(migration);p.orbitalVy*=Math.sqrt(migration);p.orbitRadius*=migration;}
+        p.temperature=clamp((star.kind==="star"?1:star.kind==="white-dwarf"?.35:.12)*Math.sqrt(Math.max(1,star.mass)/40)*Math.sqrt(150/Math.max(1,p.orbitRadius)),.015,4);
+        p.rotationPeriod=p.rotationPeriod??(18+this.random()*30);p.tidallyLocked=Boolean(p.tidallyLocked);
+        if(!p.tidallyLocked&&p.age>20&&p.orbitRadius<175){p.tidallyLocked=true;p.rotationPeriod=p.orbitalSpeed>0?2*Math.PI/Math.max(1e-6,p.orbitalSpeed):p.rotationPeriod;this._record("tidal-locking",{planetId:p.id,orbitRadius:p.orbitRadius});}
+        if(p.age>12&&p.atmosphereMass===0)p.atmosphereMass=p.mass*.001;
+        const radiation=star.kind==="star"?.00008:star.kind==="white-dwarf"?.00002:.000005;
+        p.atmosphereMass=Math.max(0,p.atmosphereMass-dt*radiation*p.atmosphereMass);
+        if(this.random()<dt*.00002){p.impactCount++;this.history.planetaryImpacts++;p.atmosphereMass=Math.max(0,p.atmosphereMass-p.mass*.0002);p.waterFraction=clamp(p.waterFraction+(this.random()-.5)*.004,0,1);this._record("planetary-impact",{planetId:p.id,impactCount:p.impactCount});}
+        if(p.age>18&&p.chemistryStage===0&&p.waterFraction>.08&&p.temperature>.12&&p.temperature<1.8){p.chemistryStage=1;this.history.prebioticTransitions++;this.audit.chemistryEvents++;this._record("prebiotic-chemistry-window",{planetId:p.id,waterFraction:p.waterFraction,temperature:p.temperature});}
+        if(p.chemistryStage===1&&p.age>30&&p.metallicity>.025){p.chemistryStage=2;this.history.prebioticTransitions++;this._record("organic-precursor-window",{planetId:p.id});}
+        p.habitability=clamp((1-Math.abs(p.temperature-.85))*(p.waterFraction*1.7)*(p.atmosphereMass>0?1:0),0,1);
+        if(![p.mass,p.orbitRadius,p.angle,p.temperature,p.habitability,p.atmosphereMass,p.orbitalX,p.orbitalY,p.orbitalVx,p.orbitalVy].every(Number.isFinite)||p.mass<=0)this.audit.invalidPlanets++;
+      }
+      this._mergePlanetaryCollisions(group,star);
     }
   }
   step(dt){
