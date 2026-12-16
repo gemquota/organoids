@@ -204,7 +204,7 @@ export class StellarExpansion {
       const retention=clamp(Math.sqrt(Math.max(.01,p.mass)/Math.max(.1,p.radius))*.25,.03,1);
       const escapeRate=(p.atmosphereMass||0)*dt*.000012*(1+stellarFlux*stellarActivity*2)*(1-retention)*(1-p.magnetosphereShielding*.88);
       const lost=Math.min(Math.max(0,p.atmosphereMass||0),escapeRate);
-      if(lost>0){const before=Math.max(1e-12,p.atmosphereMass);p.atmosphereMass-=lost;p.mass=Math.max(.001,p.mass-lost);p.escapedAtmosphere=(p.escapedAtmosphere||0)+lost;this.escapedAtmosphereMass+=lost;if(p.atmosphereComposition){const keep=p.atmosphereMass/before;for(const k of Object.keys(p.atmosphereComposition))p.atmosphereComposition[k]*=keep;}}
+      if(lost>0){const before=Math.max(1e-12,p.atmosphereMass);p.atmosphereMass-=lost;p.mass=Math.max(.001,p.mass-lost);p.escapedAtmosphere=(p.escapedAtmosphere||0)+lost;this.escapedAtmosphereMass+=lost;if(p.atmosphereComposition){const keep=p.atmosphereMass/before;for(const k of Object.keys(p.atmosphereComposition))p.atmosphereComposition[k]*=keep;}const interiorTotal=(p.coreMass||0)+(p.mantleMass||0)+(p.crustMass||0);if(interiorTotal>0){const factor=p.mass/interiorTotal;p.coreMass*=factor;p.mantleMass*=factor;p.crustMass*=factor;}}
       if(p.geologicalActivity>.2&&p.atmosphereMass>0){const outgas=Math.min(p.mass*.000002*dt,p.mass*.00001,p.atmosphereMass*.001);p.greenhouseGas=clamp(p.greenhouseGas+outgas/Math.max(.01,p.mass)*12,0,1);}
       const surfaceWater=clamp(finite(p.waterFraction)*(1+(p.oceanMass||0)/Math.max(.01,p.mass)),0,1);
       const thermal=clamp(1-Math.abs(p.climateTemperature-288)/105,0,1);
