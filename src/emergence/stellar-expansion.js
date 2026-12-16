@@ -157,9 +157,9 @@ export class StellarExpansion {
     const energy=clamp(uv*.65+geo*.35,0,1),precursorPotential=(a.CH4+a.CO2*.18)*Math.min(1,ocean/Math.max(.01,p.mass)*12);
     const synthesis=Math.min(precursorPotential,dt*precursorPotential*.000025*energy*clamp(o.nutrients/Math.max(.001,p.mass*.00005),0,2));
     if(synthesis>0){const methaneUse=Math.min(a.CH4,synthesis*.65),carbonUse=Math.min(a.CO2,synthesis-methaneUse);a.CH4-=methaneUse;a.CO2-=carbonUse;p.organicPrecursors+=methaneUse+carbonUse;p.chemistryHistory.organicSynthesis+=methaneUse+carbonUse;}
-    const severe=temperature>650||stellarFlux*stellarActivity>18;
+    const severe=temperature>650||stellarFlux*(p.stellarActivity||1)>18;
     if(severe&&!p.chemistrySterilised){p.chemistrySterilised=true;p.organicPrecursors*=.08;p.chemistryHistory.sterilisation++;p.chemistryHistory.lastEventTime=this.elapsed;this.history.chemistrySterilisations++;this._record("planetary-chemistry-sterilisation",{planetId:p.id,temperature,stellarFlux});}
-    else if(!severe&&p.chemistrySterilised&&temperature<420&&stellarFlux*stellarActivity<10){p.chemistrySterilised=false;p.chemistryHistory.recovery++;p.chemistryHistory.lastEventTime=this.elapsed;this.history.chemistryRecoveries++;this._record("planetary-chemistry-recovery",{planetId:p.id,temperature,stellarFlux});}
+    else if(!severe&&p.chemistrySterilised&&temperature<420&&stellarFlux*(p.stellarActivity||1)<10){p.chemistrySterilised=false;p.chemistryHistory.recovery++;p.chemistryHistory.lastEventTime=this.elapsed;this.history.chemistryRecoveries++;this._record("planetary-chemistry-recovery",{planetId:p.id,temperature,stellarFlux});}
     if(p.organicPrecursors>0&&temperature>420)p.organicPrecursors*=Math.exp(-dt*.0008);
     p.chemistryStage=p.organicPrecursors>p.mass*.000001?2:p.chemistryStage>0?1:0;
     const speciesTotal=Object.values(a).reduce((s,v)=>s+Math.max(0,finite(v)),0);
