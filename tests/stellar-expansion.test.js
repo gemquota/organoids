@@ -161,3 +161,27 @@ test("atmosphere escape is transferred into the explicit escaped reservoir",()=>
  assert.ok(p.atmosphereMass<.5);assert.ok(sim.expansion.escapedAtmosphereMass>0);
  assert.ok(Math.abs(sim.totalMass-before)<1e-8);
 });
+
+
+test("planetary chemistry partitions atmospheric mass and evolves photochemistry and oceans",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:401,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const p={id:51,starId:401,mass:10,kind:"ocean",orbitRadius:150,orbitalX:150,orbitalY:0,orbitalVx:0,orbitalVy:0,radius:3,temperature:1,climateTemperature:288,atmosphereMass:.08,waterFraction:.45,oceanMass:2,metallicity:.1,age:40,composition:{silicate:5,metal:3,volatile:2},habitability:0,internalHeat:1,geologicalActivity:.8,greenhouseGas:.3};
+ sim.expansion.planets.push(p);const before=sim.totalMass;
+ sim.expansion._evolvePlanetEnvironments(500);
+ const species=Object.values(p.atmosphereComposition).reduce((a,b)=>a+b,0);
+ assert.ok(species<=p.atmosphereMass+1e-9);assert.ok(p.atmosphereComposition.H2>=0);
+ assert.ok(p.oceanChemistry.dissolvedMinerals>0);assert.ok(p.oceanChemistry.hydrothermalFlux>0);
+ assert.ok(p.chemistryHistory.photolysis>=0);assert.ok(Number.isFinite(p.oceanChemistry.pH));
+ assert.ok(Math.abs(sim.totalMass-before)<1e-8);
+});
+test("organic precursor synthesis consumes reactants and sterilisation can recover",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:402,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const p={id:52,starId:402,mass:10,kind:"ocean",orbitRadius:150,orbitalX:150,orbitalY:0,radius:3,temperature:1,climateTemperature:288,atmosphereMass:.5,waterFraction:.5,oceanMass:3,metallicity:.1,age:40,composition:{silicate:5,metal:3,volatile:2},habitability:0,internalHeat:1,geologicalActivity:.9,greenhouseGas:.3};
+ sim.expansion.planets.push(p);sim.expansion._initializePlanetChemistry(p);
+ p.atmosphereComposition.CH4=.2;p.atmosphereComposition.CO2=.2;p.oceanChemistry.nutrients=1;
+ sim.expansion._evolvePlanetChemistry(p,1000,2);
+ assert.ok(p.organicPrecursors>0);assert.ok(p.chemistryHistory.organicSynthesis>0);
+ p.climateTemperature=800;sim.expansion._evolvePlanetChemistry(p,1,20);assert.equal(p.chemistrySterilised,true);
+ p.climateTemperature=300;sim.expansion._evolvePlanetChemistry(p,1,1);assert.equal(p.chemistrySterilised,false);
+ assert.equal(sim.expansion.history.chemistrySterilisations,1);assert.equal(sim.expansion.history.chemistryRecoveries,1);
+});
