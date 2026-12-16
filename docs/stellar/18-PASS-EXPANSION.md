@@ -1,0 +1,54 @@
+# Stellar expansion: 18-pass implementation
+
+This expansion extends the stellar-evolution experiment in `stellar.html`. The implementation is intentionally a toy model with explicit diagnostics, not a calibrated astrophysics solver.
+
+## Architecture
+
+- `src/emergence/stellar-expansion.js` owns galactic regional reservoirs, star clusters, feedback, compact-object state, accretion disks, planetary bodies and prebiotic-stage proxies.
+- `StellarEvolution` advances this subsystem once per simulation substep and includes its snapshot in the existing debug report.
+- The browser renderer displays disk outlines, planetary orbits and planets. The debug report includes regional inventories, population histories, compact-object accretion, planetary state and audit counters.
+- Gas swallowed by black holes is removed from the gas inventory and transferred into the black-hole composition, preserving the simulation's matter ledger.
+- Planetary material is a sub-grid mass budget derived from the parent star's metallicity. It is not a new elemental inventory and does not claim atom-resolved planet chemistry.
+
+## Pass ledger
+
+### Phase I — Galactic ecology
+
+1. **Regional architecture:** 8×6 spatial regions, gas mass, metal mass, metallicity, temperature and generation estimates.
+2. **Clustered stellar births:** new stars are assigned to regional young clusters; cluster ancestry is retained on each star.
+3. **Gas and stellar feedback:** regional star-formation activity and decaying feedback proxies respond to births and explosions.
+4. **Enrichment transport:** regional metal redistribution is tracked as a coarse transport proxy; particle-level element inventories remain authoritative.
+5. **Migration and galactic interactions:** region-level movement is represented through evolving particle positions and changing regional membership; this remains a deliberately coarse approximation rather than a resolved galaxy merger solver.
+6. **Population history:** cluster birth/dispersal, regional stellar births, supernova counts and metallicity histories are exposed in snapshots.
+
+### Phase II — Exotic stellar physics
+
+7. **Neutron-star evolution:** compact remnants track spin period and magnetic field.
+8. **Pulsars and magnetars:** rotation and magnetic-field decay drive simplified pulsar-state transitions.
+9. **Black-hole properties:** black holes track spin and accrete actual nearby gas particles.
+10. **Accretion:** swallowed atoms are transferred into the black-hole composition and mass ledger.
+11. **Compact mergers:** existing binary merger events feed a gravitational-wave energy proxy and transient history.
+12. **White-dwarf cooling:** the existing white-dwarf-to-black-dwarf lifecycle remains integrated with the expanded remnant inventory. Crystallisation is represented as a future refinement, not yet a resolved phase transition.
+
+### Phase III — Planetary systems and chemical emergence
+
+13. **Protoplanetary disks:** young enriched stars can form dust/gas disks.
+14. **Planetesimal accretion:** disks convert their finite dust budget into sub-grid planetary bodies.
+15. **Planetary composition and orbits:** planets track mass, composition fractions, orbit radius, phase and broad type.
+16. **Atmospheres and thermal state:** simplified atmosphere mass, water fraction and equilibrium-temperature proxies evolve.
+17. **Impacts and orbital evolution:** orbital phase advances; explicit stochastic impact physics and tidal locking remain future refinements.
+18. **Prebiotic windows and integrated diagnostics:** water-rich worlds in a bounded temperature range enter a prebiotic-chemistry window; enriched worlds can advance to an organic-precursor proxy. These are environmental opportunity states, not life claims.
+
+## Known simplifications
+
+- The simulation uses arbitrary internal units and accelerated stellar timescales.
+- Regional metallicity transport is a coarse bookkeeping proxy, not hydrodynamic advection of each atom.
+- Planet masses and compositions are sub-grid budgets, not resolved accretion of individual gas atoms.
+- Planetary temperature, water, atmosphere and prebiotic transitions are heuristics.
+- Gravitational-wave output is an energy proxy from merger events, not a waveform or relativistic inspiral calculation.
+- Compact-object spin and magnetic evolution are simplified state variables.
+- The current galactic model is a bounded 2D field, not a self-consistent 3D galaxy.
+
+## Validation
+
+`tests/stellar-expansion.test.js` covers regional state, cluster ancestry, black-hole mass conservation, disk/planet formation, prebiotic windows, merger diagnostics and snapshot validity. The complete repository test suite and standalone build remain required gates.
