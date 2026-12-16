@@ -135,7 +135,7 @@ export class StellarExpansion {
       const prior=finite(p.climateTemperature||p.temperature*288);
       p.climateTemperature=clamp(prior+(equilibrium+greenhouse-prior)*Math.min(1,dt*.18),3,1800);
       p.temperature=p.climateTemperature/288;
-      const retention=clamp(Math.sqrt(Math.max(.01,p.mass)/Math.max(.1,p.radius))*Math.sqrt(Math.max(.05,pressure+.05)),.03,1);
+      const retention=clamp(Math.sqrt(Math.max(.01,p.mass)/Math.max(.1,p.radius))*.25,.03,1);
       const escapeRate=(p.atmosphereMass||0)*dt*.000012*(1+stellarFlux*2)*(1-retention);
       const lost=Math.min(Math.max(0,p.atmosphereMass||0),escapeRate);
       if(lost>0){p.atmosphereMass-=lost;p.mass=Math.max(.001,p.mass-lost);p.escapedAtmosphere=(p.escapedAtmosphere||0)+lost;this.escapedAtmosphereMass+=lost;}
