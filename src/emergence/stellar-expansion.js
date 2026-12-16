@@ -145,6 +145,10 @@ export class StellarExpansion {
         p.habitability=clamp((1-Math.abs(p.temperature-.85))*(p.waterFraction*1.7)*(p.atmosphereMass>0?1:0),0,1);
         if(![p.mass,p.orbitRadius,p.angle,p.temperature,p.habitability,p.atmosphereMass,p.orbitalX,p.orbitalY,p.orbitalVx,p.orbitalVy].every(Number.isFinite)||p.mass<=0)this.audit.invalidPlanets++;
       }
+      for(let i=0;i<group.length;i++)for(let j=i+1;j<group.length;j++){
+        const a=group[i],b=group[j],separation=Math.hypot(a.orbitalX-b.orbitalX,a.orbitalY-b.orbitalY);
+        if(separation>a.radius+b.radius&&separation<(a.radius+b.radius)*5)this.history.planetaryEncounters++;
+      }
       this._mergePlanetaryCollisions(group,star);
     }
   }
