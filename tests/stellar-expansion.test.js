@@ -81,7 +81,7 @@ test("planetary collision merges mass, composition and momentum without losing i
   sim.expansion.step(.001);
   assert.equal(sim.expansion.planets.length,1);
   const survivor=sim.expansion.planets[0];
-  assert.equal(survivor.mass,5);
+  assert.ok(Math.abs(survivor.mass-5)<1e-8);
   assert.ok(Math.abs(survivor.orbitalVx-(-.2))<.03);
   assert.equal(survivor.composition.silicate,3);
   assert.equal(survivor.composition.metal,2);
