@@ -97,3 +97,16 @@ The model remains a coarse 2D sub-grid approximation. Tidal migration is only a 
 - Debug snapshots expose climate temperature, pressure, greenhouse loading, oceans, geological activity and habitability; the UI reports world and environmental summaries.
 
 This is a toy climate model with arbitrary internal units. It omits atmospheric chemistry, photochemistry, detailed circulation, magnetic-field evolution and 3D ocean/tectonic dynamics.
+
+
+## Pass 23 — Atmospheric and planetary chemistry
+
+- Added bounded atmospheric sub-reservoirs for CO₂, H₂O vapour, N₂, CH₄, O₂, H₂ and a generic oxidant pool. Their combined mass is capped by the planet's existing atmosphere mass.
+- UV-driven methane photolysis transfers material into hydrogen and oxygen-bearing species; this is abiotic chemistry, not a biosignature.
+- Added ocean dissolved carbon, mineral/nutrient proxies, a pH proxy and hydrothermal energy flux.
+- Carbon moves between atmosphere, ocean, crust and mantle through dissolution, burial, subduction and volcanic return.
+- Organic precursor synthesis consumes atmospheric reactants and is driven by UV/geological energy and ocean nutrient availability. It does not create cells or life.
+- Extreme thermal/radiation conditions trigger a sterilisation event that sharply reduces the precursor reservoir; cooler, less irradiated conditions permit a recorded recovery.
+- Planet snapshots expose composition, ocean chemistry, carbon reservoirs and chemistry histories.
+
+This remains a small deterministic proxy network, not detailed chemical kinetics, thermochemical equilibrium, atmospheric circulation or a claim of abiogenesis. Chemistry species are internal sub-reservoirs of existing planetary mass and are not double-counted in the global mass ledger.
