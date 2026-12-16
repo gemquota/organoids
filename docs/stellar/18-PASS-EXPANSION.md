@@ -52,3 +52,16 @@ This expansion extends the stellar-evolution experiment in `stellar.html`. The i
 ## Validation
 
 `tests/stellar-expansion.test.js` covers regional state, cluster ancestry, black-hole mass conservation, disk/planet formation, prebiotic windows, merger diagnostics and snapshot validity. The complete repository test suite and standalone build remain required gates.
+
+
+## Pass 19 — Conserved planetary-system mass
+
+The disk and planet subsystem now participates in the simulation's total mass inventory.
+
+- Disk formation transfers a bounded mass budget out of the parent star instead of creating disk material for free.
+- Disk gas and dust returned during dispersal are credited back to the parent star.
+- Planet formation transfers mass from the disk dust reservoir into the planet inventory.
+- The global mass total includes gas atoms, stars, disk reservoirs and planets. Planetary atmosphere is treated as part of each planet's mass, not counted twice.
+- A regression test checks total-mass conservation across disk formation, planet accretion and disk evolution.
+
+This remains a simplified bookkeeping model. It does not yet resolve angular-momentum transport or atom-by-atom condensation.
