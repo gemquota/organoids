@@ -74,3 +74,14 @@ This remains a simplified bookkeeping model. It does not yet resolve angular-mom
 - Close encounters are counted, and the renderer uses the integrated positions rather than reconstructing circular paths from a fixed orbital radius.
 - Physical overlap triggers a merger: mass, bulk composition, water and atmosphere are combined; the remnant position and velocity use mass-weighted centre-of-mass values; radius is combined by volume.
 - Planetary mass remains in the same inventory through mergers. The model does not yet resolve debris disks, escaping ejecta, moons, resonant capture or a high-order adaptive integrator.
+
+## Pass 21 — Satellites and orbital architecture
+
+- High-speed planetary mergers transfer a bounded 1.5% of remnant mass into circumplanetary debris.
+- Debris accretes into a simplified moon, transferring mass out of the ring reservoir.
+- Moons advance under parent-planet gravity using a substepped 2D integrator.
+- A Roche-limit proxy returns disrupted moon mass to a ring reservoir.
+- Near 2:1 and 3:2 orbital period ratios are recorded as resonance candidates. This detects commensurability; it does not simulate resonant capture.
+- Rings and moons are rendered, and both reservoirs are included in the global mass inventory.
+
+The model remains a coarse 2D sub-grid approximation. Tidal migration is only a weak outward proxy, not a resolved spin-orbit torque calculation.
