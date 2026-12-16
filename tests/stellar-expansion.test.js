@@ -66,3 +66,17 @@ test("expansion snapshots expose cumulative histories and finite planet state",(
   assert.ok(snap.audit.regionUpdates>=1);
   assert.ok(snap.planetSummary.every(p=>Number.isFinite(p.temperature)&&p.mass>0));
 });
+
+test("primordial stellar disks do not manufacture solid planets without metals",()=>{
+  const sim=new StellarEvolution({count:0,seed:4});
+  sim.stars.push({id:41,kind:"star",mass:40,initialMass:40,age:1,lifetime:100,x:200,y:200,vx:0,vy:0,composition:{H:40},lineage:{formationMetallicity:0}});
+  for(let i=0;i<80;i++)sim.expansion.step(.25);
+  assert.equal(sim.expansion.snapshot().planets,0);
+});
+
+test("white-dwarf cooling exposes a bounded crystallisation fraction",()=>{
+  const sim=new StellarEvolution({count:0});
+  sim.stars.push({id:51,kind:"white-dwarf",mass:1,composition:{C:1},x:100,y:100,coolingAge:2500,coolingTime:5000});
+  sim.expansion.step(.25);
+  assert.equal(sim.stars[0].crystallizationFraction,.5);
+});
