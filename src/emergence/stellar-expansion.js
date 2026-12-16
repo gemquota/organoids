@@ -121,7 +121,7 @@ export class StellarExpansion {
   }
   _evolveMoons(dt){
     for(const ring of this.rings){ring.age+=dt;const planet=this.planets.find(p=>p.id===ring.planetId);if(!planet||ring.mass<=0)continue;
-      if(ring.mass>.04&&!this.moons.some(m=>m.planetId===planet.id)){const mass=ring.mass*.6;ring.mass-=mass;const radius=Math.max(planet.radius*4,ring.outerRadius*2);const speed=Math.sqrt(this.sim.G*Math.max(.01,planet.mass)/radius);this.moons.push({id:this.nextMoonId++,planetId:planet.id,starId:planet.starId,mass,radius:Math.max(.7,Math.cbrt(mass)*1.5),orbitalX:radius,orbitalY:0,orbitalVx:0,orbitalVy:speed,age:0});this.history.moonsFormed++;this._record("moon-formation",{planetId:planet.id,mass,orbitRadius:radius})}
+      if(ring.mass>.04&&!this.moons.some(m=>m.planetId===planet.id)){const mass=ring.mass*.6;ring.mass-=mass;const roche=planet.radius*2.44*Math.cbrt(Math.max(.05,planet.mass)/Math.max(.05,mass));const radius=Math.max(planet.radius*4,ring.outerRadius*2,roche*1.6);const speed=Math.sqrt(this.sim.G*Math.max(.01,planet.mass)/radius);this.moons.push({id:this.nextMoonId++,planetId:planet.id,starId:planet.starId,mass,radius:Math.max(.7,Math.cbrt(mass)*1.5),orbitalX:radius,orbitalY:0,orbitalVx:0,orbitalVy:speed,age:0});this.history.moonsFormed++;this._record("moon-formation",{planetId:planet.id,mass,orbitRadius:radius})}
       if(ring.mass<.005)ring.mass=0;
     }
     const survivors=[];
