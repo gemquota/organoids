@@ -60,6 +60,7 @@ export class StellarExpansion {
         const nearby=this.sim.gas.filter(a=>Math.hypot(a.x-s.x,a.y-s.y)<220).sort((a,b)=>Math.hypot(a.x-s.x,a.y-s.y)-Math.hypot(b.x-s.x,b.y-s.y));
         const swallowed=nearby.slice(0,Math.min(2,Math.max(0,Math.floor(dt*2))));
         if(swallowed.length){const ids=new Set(swallowed.map(a=>a.id));let gained=0;for(const atom of swallowed){gained+=atom.mass;s.composition=s.composition||{};s.composition[atom.element]=(s.composition[atom.element]||0)+atom.mass;}this.sim.gas=this.sim.gas.filter(a=>!ids.has(a.id));s.mass+=gained;s.accretionRate=gained/Math.max(dt,1e-9);this.history.compactAccretion+=gained;}
+      } else if(s.kind==="white-dwarf"||s.kind==="black-dwarf"){s.crystallizationFraction=clamp((s.coolingAge||0)/Math.max(1,s.coolingTime||5000),0,1);s.latentHeatProxy=(s.latentHeatProxy||0)+s.mass*.00002*dt*(1-s.crystallizationFraction);this.audit.compactUpdates++;
       } else if(["neutron-star","pulsar","magnetar"].includes(s.kind)){
         s.spinPeriod=Math.max(.001,(s.spinPeriod??(s.kind==="magnetar"?.8:.12))+dt*(s.kind==="magnetar"?.00008:.000015));
         s.magneticField=(s.magneticField??(s.kind==="magnetar"?1e14:1e12))*Math.exp(-dt/(s.kind==="magnetar"?12000:8000));
@@ -90,12 +91,21 @@ export class StellarExpansion {
     this.planets.push(planet);disk.dustMass-=mass;disk.planetesimals++;this.history.planetsFormed++;this.audit.planetFormations++;this._record("planet-formation",{planetId:planet.id,starId:star.id,kind,mass,orbitRadius:orbit});
   }
   _evolvePlanets(dt){
-    for(const p of this.planets){const star=this.sim.stars.find(s=>s.id===p.starId);if(!star)continue;p.age+=dt;p.angle=(p.angle+p.orbitalSpeed*dt)%(Math.PI*2);p.temperature=clamp((star.kind==="star"?1:star.kind==="white-dwarf"?.35:.12)*Math.sqrt(Math.max(1,star.mass)/40)*Math.sqrt(150/Math.max(1,p.orbitRadius)),.015,4);
+    for(const p of this.planets){const star=this.sim.stars.find(s=>s.id===p.starId);if(!star)continue;p.age+=dt;
+      const disk=this.disks.find(d=>d.starId===p.starId&&!d.dispersed);
+      if(disk)p.orbitRadius=Math.max(45,p.orbitRadius*(1-dt*.00012));
+      p.angle=(p.angle+p.orbitalSpeed*dt)%(Math.PI*2);
+      p.temperature=clamp((star.kind==="star"?1:star.kind==="white-dwarf"?.35:.12)*Math.sqrt(Math.max(1,star.mass)/40)*Math.sqrt(150/Math.max(1,p.orbitRadius)),.015,4);
+      p.rotationPeriod=p.rotationPeriod??(18+this.random()*30);p.tidallyLocked=Boolean(p.tidallyLocked);
+      if(!p.tidallyLocked&&p.age>20&&p.orbitRadius<175){p.tidallyLocked=true;p.rotationPeriod=p.orbitalSpeed>0?2*Math.PI/Math.max(1e-6,p.orbitalSpeed):p.rotationPeriod;this._record("tidal-locking",{planetId:p.id,orbitRadius:p.orbitRadius});}
       if(p.age>12&&p.atmosphereMass===0)p.atmosphereMass=p.mass*.001;
+      const radiation=star.kind==="star"?.00008:star.kind==="white-dwarf"?.00002:.000005;
+      p.atmosphereMass=Math.max(0,p.atmosphereMass-dt*radiation*p.atmosphereMass);
+      if(this.random()<dt*.00002){p.impactCount++;this.history.planetaryImpacts++;p.atmosphereMass=Math.max(0,p.atmosphereMass-p.mass*.0002);p.waterFraction=clamp(p.waterFraction+(this.random()-.5)*.004,0,1);this._record("planetary-impact",{planetId:p.id,impactCount:p.impactCount});}
       if(p.age>18&&p.chemistryStage===0&&p.waterFraction>.08&&p.temperature>.12&&p.temperature<1.8){p.chemistryStage=1;this.history.prebioticTransitions++;this.audit.chemistryEvents++;this._record("prebiotic-chemistry-window",{planetId:p.id,waterFraction:p.waterFraction,temperature:p.temperature});}
       if(p.chemistryStage===1&&p.age>30&&p.metallicity>.025){p.chemistryStage=2;this.history.prebioticTransitions++;this._record("organic-precursor-window",{planetId:p.id});}
       p.habitability=clamp((1-Math.abs(p.temperature-.85))*(p.waterFraction*1.7)*(p.atmosphereMass>0?1:0),0,1);
-      if(![p.mass,p.orbitRadius,p.angle,p.temperature,p.habitability].every(Number.isFinite)||p.mass<=0)this.audit.invalidPlanets++;
+      if(![p.mass,p.orbitRadius,p.angle,p.temperature,p.habitability,p.atmosphereMass].every(Number.isFinite)||p.mass<=0)this.audit.invalidPlanets++;
     }
   }
   step(dt){
