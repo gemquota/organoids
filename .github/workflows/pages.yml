@@ -12,6 +12,7 @@ on:
       - 'assets/**'
       - 'src/**'
       - 'tests/stellar-evolution.test.js'
+      - 'tests/stellar-expansion.test.js'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
