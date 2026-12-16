@@ -102,7 +102,7 @@ export class StellarExpansion {
     const removed=new Set();
     for(let i=0;i<group.length;i++){const a=group[i];if(removed.has(a.id))continue;
       for(let j=i+1;j<group.length;j++){const b=group[j];if(removed.has(b.id))continue;
-        const dx=b.orbitalX-a.orbitalX,dy=b.orbitalY-a.orbitalY,d=Math.hypot(dx,dy);
+        const dx=b.orbitalX-a.orbitalX,dy=b.orbitalY-a.orbitalY,d=Math.hypot(dx,dy),impactSpeed=Math.hypot(b.orbitalVx-a.orbitalVx,b.orbitalVy-a.orbitalVy);
         if(d>a.radius+b.radius)continue;
         const mass=a.mass+b.mass;if(!(mass>0))continue;
         const x=(a.orbitalX*a.mass+b.orbitalX*b.mass)/mass,y=(a.orbitalY*a.mass+b.orbitalY*b.mass)/mass;
@@ -113,7 +113,7 @@ export class StellarExpansion {
         for(const [key,value] of Object.entries(b.composition||{}))a.composition[key]=(a.composition[key]||0)+value;
         a.mass=mass;a.orbitalX=x;a.orbitalY=y;a.orbitalVx=vx;a.orbitalVy=vy;a.orbitRadius=Math.hypot(x,y);a.angle=Math.atan2(y,x);a.radius=Math.cbrt(a.radius**3+b.radius**3);a.waterFraction=water;a.atmosphereMass=atmosphere;a.impactCount=(a.impactCount||0)+(b.impactCount||0)+1;
         a.kind=mass>star.mass*.009?"gas":water>.25?"ocean":a.kind;
-        removed.add(b.id);this.history.planetaryMassFormed+=0;this.history.planetaryMergers++;this.history.planetaryImpacts++;this._record("planetary-merger",{survivorId:a.id,absorbedId:b.id,mass,impactSpeed:Math.hypot(a.orbitalVx-vx,a.orbitalVy-vy)});
+        removed.add(b.id);this.history.planetaryMassFormed+=0;this.history.planetaryMergers++;this.history.planetaryImpacts++;this._record("planetary-merger",{survivorId:a.id,absorbedId:b.id,mass,impactSpeed});
       }
     }
     if(removed.size){this.planets=this.planets.filter(p=>!removed.has(p.id));return true;}
