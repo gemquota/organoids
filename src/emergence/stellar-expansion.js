@@ -72,7 +72,7 @@ export class StellarExpansion {
   _formDisks(dt){
     const live=new Set();
     for(const s of this.sim.stars){if(s.kind!=="star"||s.age>Math.min(8,s.lifetime*.18)||s.mass<18)continue;
-      let disk=this.disks.find(d=>d.starId===s.id);if(!disk){const metallicity=clamp((s.lineage?.formationMetallicity??this.sim.gasMetallicity)*30+.015,.005,.35);disk={id:this.nextDiskId++,starId:s.id,formedAt:this.elapsed,age:0,radius:clamp(180+Math.sqrt(s.mass)*18,180,900),dustMass:s.mass*metallicity*1.2,gasMass:s.mass*.012,metallicity,planetesimals:0,dispersed:false};this.disks.push(disk);this.history.disksFormed++;this._record("protoplanetary-disk-formation",{diskId:disk.id,starId:s.id,dustMass:disk.dustMass,metallicity});}
+      let disk=this.disks.find(d=>d.starId===s.id);if(!disk){const metallicity=clamp((s.lineage?.formationMetallicity??this.sim.gasMetallicity)*30+.015,.005,.35);disk={id:this.nextDiskId++,starId:s.id,formedAt:this.elapsed,age:0,radius:clamp(180+Math.sqrt(s.mass)*18,180,900),dustMass:Math.max(.18,s.mass*metallicity*.12),gasMass:s.mass*.012,metallicity,planetesimals:0,dispersed:false};this.disks.push(disk);this.history.disksFormed++;this._record("protoplanetary-disk-formation",{diskId:disk.id,starId:s.id,dustMass:disk.dustMass,metallicity});}
       live.add(s.id);disk.age+=dt;disk.gasMass=Math.max(0,disk.gasMass-dt*disk.gasMass*.012);disk.dustMass=Math.max(0,disk.dustMass-dt*disk.dustMass*.003);
       if(disk.age>14||disk.dustMass<.015){disk.dispersed=true;}
       if(!disk.dispersed&&disk.age>2&&disk.dustMass>.12&&this.planets.filter(p=>p.starId===s.id).length<5)this._accretePlanet(disk,s);
