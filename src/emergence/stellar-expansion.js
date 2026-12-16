@@ -90,7 +90,7 @@ export class StellarExpansion {
     this.planets.push(planet);disk.dustMass-=mass;disk.planetesimals++;this.history.planetsFormed++;this.audit.planetFormations++;this._record("planet-formation",{planetId:planet.id,starId:star.id,kind,mass,orbitRadius:orbit});
   }
   _evolvePlanets(dt){
-    for(const p of this.planets){const star=this.sim.stars.find(s=>s.id===p.starId);if(!star)continue;p.age+=dt;p.angle=(p.angle+p.orbitalSpeed*dt)%(Math.PI*2);p.temperature=clamp((star.kind==="star"?1:star.kind==="white-dwarf"?.35:.12)*Math.sqrt(Math.max(1,star.mass)/Math.max(1,p.orbitRadius/150)),.015,4);
+    for(const p of this.planets){const star=this.sim.stars.find(s=>s.id===p.starId);if(!star)continue;p.age+=dt;p.angle=(p.angle+p.orbitalSpeed*dt)%(Math.PI*2);p.temperature=clamp((star.kind==="star"?1:star.kind==="white-dwarf"?.35:.12)*Math.sqrt(Math.max(1,star.mass)/40)*Math.sqrt(150/Math.max(1,p.orbitRadius)),.015,4);
       if(p.age>12&&p.atmosphereMass===0)p.atmosphereMass=p.mass*.001;
       if(p.age>18&&p.chemistryStage===0&&p.waterFraction>.08&&p.temperature>.12&&p.temperature<1.8){p.chemistryStage=1;this.history.prebioticTransitions++;this.audit.chemistryEvents++;this._record("prebiotic-chemistry-window",{planetId:p.id,waterFraction:p.waterFraction,temperature:p.temperature});}
       if(p.chemistryStage===1&&p.age>30&&p.metallicity>.025){p.chemistryStage=2;this.history.prebioticTransitions++;this._record("organic-precursor-window",{planetId:p.id});}
