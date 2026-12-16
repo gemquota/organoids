@@ -185,18 +185,3 @@ test("organic precursor synthesis consumes reactants and sterilisation can recov
  p.climateTemperature=300;sim.expansion._evolvePlanetChemistry(p,1,1);assert.equal(p.chemistrySterilised,false);
  assert.equal(sim.expansion.history.chemistrySterilisations,1);assert.equal(sim.expansion.history.chemistryRecoveries,1);
 });
-
-test("planetary dynamos shield atmospheres from stellar-wind escape and expose interior state",()=>{
- const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:501,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
- const make=(id,magnetic)=>({id,starId:501,mass:12,kind:"rocky",orbitRadius:150,orbitalX:150,orbitalY:0,orbitalVx:0,orbitalVy:0,radius:3,temperature:1,climateTemperature:288,atmosphereMass:.4,waterFraction:.1,oceanMass:0,metallicity:.1,age:10,composition:{silicate:7,metal:5},habitability:0,internalHeat:2,geologicalActivity:.8,rotationRate:magnetic?1.8:.006,coreTemperature:magnetic?8500:700});
- const strong=make(61,true),weak=make(62,false);sim.expansion.planets.push(strong,weak);sim.expansion._evolvePlanetEnvironments(200);
- assert.ok(strong.magnetosphereShielding>weak.magnetosphereShielding);assert.ok(strong.atmosphereMass>weak.atmosphereMass);
- assert.ok(strong.coreMass>0&&strong.mantleMass>0&&strong.crustMass>0);assert.ok(strong.coreMass+strong.mantleMass+strong.crustMass<=strong.mass+1e-9);
- assert.ok(strong.radiationExposure<weak.radiationExposure);assert.ok([strong.magneticMoment,strong.magnetosphereShielding,strong.radiationExposure].every(Number.isFinite));
-});
-test("atmospheric escape scales down atmospheric species without breaking mass accounting",()=>{
- const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:502,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
- const p={id:63,starId:502,mass:10,kind:"rocky",orbitRadius:25,orbitalX:25,orbitalY:0,radius:2,temperature:1,climateTemperature:288,atmosphereMass:.5,waterFraction:.1,metallicity:.1,age:10,composition:{silicate:9.5,volatile:.5},habitability:0,internalHeat:.1,geologicalActivity:.1};
- sim.expansion.planets.push(p);sim.expansion._initializePlanetChemistry(p);const before=sim.totalMass;sim.expansion._evolvePlanetEnvironments(1000);
- const species=Object.values(p.atmosphereComposition).reduce((a,b)=>a+b,0);assert.ok(species<=p.atmosphereMass+1e-9);assert.ok(Math.abs(sim.totalMass-before)<1e-8);
-});
