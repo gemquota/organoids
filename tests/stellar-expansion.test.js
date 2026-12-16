@@ -48,6 +48,17 @@ test("young enriched stars form disks, planets and later prebiotic windows",()=>
   assert.ok(snap.audit.invalidPlanets===0);
 });
 
+test("disk and planet formation conserve the simulation mass inventory",()=>{
+  const sim=new StellarEvolution({count:0,seed:22});
+  sim.stars.push({id:91,kind:"star",mass:40,initialMass:40,age:1,lifetime:100,x:500,y:500,vx:0,vy:0,composition:{H:30,He:8,C:2},lineage:{formationMetallicity:.1}});
+  const before=sim.totalMass;
+  for(let i=0;i<100;i++)sim.expansion.step(.25);
+  assert.ok(sim.expansion.planets.length>0);
+  assert.ok(Math.abs(sim.totalMass-before)<1e-8, `mass drift: ${sim.totalMass-before}`);
+  assert.ok(sim.expansion.history.diskMassAllocated>0);
+  assert.ok(sim.expansion.history.planetaryMassFormed>0);
+});
+
 test("compact mergers record a gravitational-wave energy proxy",()=>{
   const sim=new StellarEvolution({count:0});
   sim.events.push({type:"black-hole-merger",progenitorMass:100,time:0});
