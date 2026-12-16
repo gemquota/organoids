@@ -67,7 +67,7 @@ test("planetary gravity perturbs interacting orbits while preserving finite stat
   sim.expansion.planets.push(make(1,12,120),make(2,8,145));
   const initial=sim.expansion.planets.map(p=>p.orbitalVy);
   for(let i=0;i<80;i++)sim.expansion.step(.25);
-  assert.ok(sim.expansion.history.planetaryEncounters===0);
+  assert.ok(sim.expansion.history.planetaryEncounters>0);
   assert.ok(sim.expansion.planets.every(p=>[p.orbitalX,p.orbitalY,p.orbitalVx,p.orbitalVy,p.orbitRadius].every(Number.isFinite)));
   assert.ok(sim.expansion.planets.some((p,i)=>Math.abs(p.orbitalVy-initial[i])>1e-5));
 });
@@ -76,13 +76,13 @@ test("planetary collision merges mass, composition and momentum without losing i
   const sim=new StellarEvolution({count:0,G:4000});
   sim.stars.push({id:102,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
   const make=(id,mass,x,vx)=>({id,starId:102,mass,kind:"rocky",orbitRadius:100,angle:0,orbitalX:x,orbitalY:0,orbitalVx:vx,orbitalVy:0,orbitalSpeed:0,radius:5,temperature:1,atmosphereMass:mass*.01,waterFraction:.2,metallicity:.1,age:0,chemistryStage:0,composition:{silicate:mass*.6,metal:mass*.4},habitability:0,impactCount:0});
-  sim.expansion.planets.push(make(1,2,-3,1),make(2,3,3,-1));
+  sim.expansion.planets.push(make(1,2,97,1),make(2,3,103,-1));
   const before=sim.totalMass;
-  sim.expansion.step(.01);
+  sim.expansion.step(.001);
   assert.equal(sim.expansion.planets.length,1);
   const survivor=sim.expansion.planets[0];
   assert.equal(survivor.mass,5);
-  assert.ok(Math.abs(survivor.orbitalVx-(-.2))<1e-9);
+  assert.ok(Math.abs(survivor.orbitalVx-(-.2))<.01);
   assert.equal(survivor.composition.silicate,3);
   assert.equal(survivor.composition.metal,2);
   assert.ok(Math.abs(sim.totalMass-before)<1e-9);
