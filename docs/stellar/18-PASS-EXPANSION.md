@@ -85,3 +85,15 @@ This remains a simplified bookkeeping model. It does not yet resolve angular-mom
 - Rings and moons are rendered, and both reservoirs are included in the global mass inventory.
 
 The model remains a coarse 2D sub-grid approximation. Tidal migration is only a weak outward proxy, not a resolved spin-orbit torque calculation.
+
+## Pass 22 — Planetary environments
+
+- Added evolving surface climate from stellar flux, albedo and greenhouse loading.
+- Atmospheres have a pressure proxy, greenhouse contribution and escape rate scaled by gravity and irradiation.
+- Escaped atmosphere is transferred into an explicit reservoir included in the global mass inventory.
+- Internal heat decays and drives simplified tectonic and volcanic activity; geology can replenish greenhouse loading.
+- Surface water condenses into oceans in a bounded temperate window and evaporates under high temperatures.
+- Climate stability and habitability are continuous scores, not binary life claims.
+- Debug snapshots expose climate temperature, pressure, greenhouse loading, oceans, geological activity and habitability; the UI reports world and environmental summaries.
+
+This is a toy climate model with arbitrary internal units. It omits atmospheric chemistry, photochemistry, detailed circulation, magnetic-field evolution and 3D ocean/tectonic dynamics.
