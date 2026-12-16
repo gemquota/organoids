@@ -65,3 +65,12 @@ The disk and planet subsystem now participates in the simulation's total mass in
 - A regression test checks total-mass conservation across disk formation, planet accretion and disk evolution.
 
 This remains a simplified bookkeeping model. It does not yet resolve angular-momentum transport or atom-by-atom condensation.
+
+
+## Pass 20 — Interacting planetary dynamics
+
+- Planets now carry planar position and velocity vectors relative to their parent star.
+- A substepped velocity-Verlet integrator applies central stellar gravity and pairwise planet-planet gravity.
+- Close encounters are counted, and the renderer uses the integrated positions rather than reconstructing circular paths from a fixed orbital radius.
+- Physical overlap triggers a merger: mass, bulk composition, water and atmosphere are combined; the remnant position and velocity use mass-weighted centre-of-mass values; radius is combined by volume.
+- Planetary mass remains in the same inventory through mergers. The model does not yet resolve debris disks, escaping ejecta, moons, resonant capture or a high-order adaptive integrator.
