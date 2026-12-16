@@ -57,8 +57,9 @@ export class StellarExpansion {
     for(const s of this.sim.stars){if(!COMPACT.has(s.kind))continue;
       if(s.kind==="black-hole"){
         s.spin=clamp(s.spin??.35,0,.998);s.accretionRate=0;
-        const r=this._region(s.x,s.y);const available=Math.min(r.gasMass*.000025*dt,Math.max(0,s.mass*.0005*dt));
-        if(available>0){s.mass+=available;s.accretionRate=available/Math.max(dt,1e-9);this.history.compactAccretion+=available;r.gasMass=Math.max(0,r.gasMass-available);}
+        const nearby=this.sim.gas.filter(a=>Math.hypot(a.x-s.x,a.y-s.y)<220).sort((a,b)=>Math.hypot(a.x-s.x,a.y-s.y)-Math.hypot(b.x-s.x,b.y-s.y));
+        const swallowed=nearby.slice(0,Math.min(2,Math.max(0,Math.floor(dt*2))));
+        if(swallowed.length){const ids=new Set(swallowed.map(a=>a.id));let gained=0;for(const atom of swallowed){gained+=atom.mass;s.composition=s.composition||{};s.composition[atom.element]=(s.composition[atom.element]||0)+atom.mass;}this.sim.gas=this.sim.gas.filter(a=>!ids.has(a.id));s.mass+=gained;s.accretionRate=gained/Math.max(dt,1e-9);this.history.compactAccretion+=gained;}
       } else if(["neutron-star","pulsar","magnetar"].includes(s.kind)){
         s.spinPeriod=Math.max(.001,(s.spinPeriod??(s.kind==="magnetar"?.8:.12))+dt*(s.kind==="magnetar"?.00008:.000015));
         s.magneticField=(s.magneticField??(s.kind==="magnetar"?1e14:1e12))*Math.exp(-dt/(s.kind==="magnetar"?12000:8000));
@@ -71,7 +72,7 @@ export class StellarExpansion {
   _formDisks(dt){
     const live=new Set();
     for(const s of this.sim.stars){if(s.kind!=="star"||s.age>Math.min(8,s.lifetime*.18)||s.mass<18)continue;
-      let disk=this.disks.find(d=>d.starId===s.id);if(!disk){const metallicity=clamp((s.lineage?.formationMetallicity??this.sim.gasMetallicity)*30+.015,.005,.35);disk={id:this.nextDiskId++,starId:s.id,formedAt:this.elapsed,age:0,radius:clamp(180+Math.sqrt(s.mass)*18,180,900),dustMass:s.mass*metallicity*.035,gasMass:s.mass*.012,metallicity,planetesimals:0,dispersed:false};this.disks.push(disk);this.history.disksFormed++;this._record("protoplanetary-disk-formation",{diskId:disk.id,starId:s.id,dustMass:disk.dustMass,metallicity});}
+      let disk=this.disks.find(d=>d.starId===s.id);if(!disk){const metallicity=clamp((s.lineage?.formationMetallicity??this.sim.gasMetallicity)*30+.015,.005,.35);disk={id:this.nextDiskId++,starId:s.id,formedAt:this.elapsed,age:0,radius:clamp(180+Math.sqrt(s.mass)*18,180,900),dustMass:s.mass*metallicity*1.2,gasMass:s.mass*.012,metallicity,planetesimals:0,dispersed:false};this.disks.push(disk);this.history.disksFormed++;this._record("protoplanetary-disk-formation",{diskId:disk.id,starId:s.id,dustMass:disk.dustMass,metallicity});}
       live.add(s.id);disk.age+=dt;disk.gasMass=Math.max(0,disk.gasMass-dt*disk.gasMass*.012);disk.dustMass=Math.max(0,disk.dustMass-dt*disk.dustMass*.003);
       if(disk.age>14||disk.dustMass<.015){disk.dispersed=true;}
       if(!disk.dispersed&&disk.age>2&&disk.dustMass>.12&&this.planets.filter(p=>p.starId===s.id).length<5)this._accretePlanet(disk,s);
