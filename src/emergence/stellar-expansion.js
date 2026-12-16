@@ -104,7 +104,7 @@ export class StellarExpansion {
       for(let j=i+1;j<group.length;j++){const b=group[j];if(removed.has(b.id))continue;
         const dx=b.orbitalX-a.orbitalX,dy=b.orbitalY-a.orbitalY,d=Math.hypot(dx,dy),impactSpeed=Math.hypot(b.orbitalVx-a.orbitalVx,b.orbitalVy-a.orbitalVy);
         if(d>a.radius+b.radius)continue;
-        const mass=a.mass+b.mass;if(!(mass>0))continue;const debris=impactSpeed>1.5?mass*.015:0;
+        const mass=a.mass+b.mass;if(!(mass>0))continue;const debris=impactSpeed>2.5?mass*.015:0;
         const x=(a.orbitalX*a.mass+b.orbitalX*b.mass)/mass,y=(a.orbitalY*a.mass+b.orbitalY*b.mass)/mass;
         const vx=(a.orbitalVx*a.mass+b.orbitalVx*b.mass)/mass,vy=(a.orbitalVy*a.mass+b.orbitalVy*b.mass)/mass;
         const water=(a.waterFraction*a.mass+b.waterFraction*b.mass)/mass;
