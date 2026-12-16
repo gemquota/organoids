@@ -141,3 +141,23 @@ test("near-commensurate planetary periods are recorded as resonance candidates",
  sim.expansion.planets.push({id:31,starId:204,mass:1,orbitRadius:100,orbitalX:100,orbitalY:0,orbitalVx:0,orbitalVy:1,radius:1},{id:32,starId:204,mass:1,orbitRadius:100*Math.pow(2,2/3),orbitalX:159,orbitalY:0,orbitalVx:0,orbitalVy:.8,radius:1});
  sim.expansion._detectResonances();assert.equal(sim.expansion.history.resonancesDetected,1);
 });
+
+test("planetary climate, atmosphere escape and geology evolve without losing mass",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:301,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const p={id:41,starId:301,mass:10,kind:"ocean",orbitRadius:150,orbitalX:150,orbitalY:0,orbitalVx:0,orbitalVy:0,radius:3,temperature:1,atmosphereMass:.08,waterFraction:.45,metallicity:.1,age:10,chemistryStage:0,composition:{silicate:5,volatile:5},habitability:0,impactCount:0,internalHeat:1,geologicalActivity:.8};
+ sim.expansion.planets.push(p);const before=sim.totalMass;
+ sim.expansion._evolvePlanetEnvironments(500);
+ assert.ok(Number.isFinite(p.climateTemperature)&&p.climateTemperature>0);
+ assert.ok(p.atmosphereMass>=0&&p.atmospherePressure>=0);
+ assert.ok(p.geologicalActivity>=0&&p.geologicalActivity<=1);
+ assert.ok(p.habitability>=0&&p.habitability<=1);
+ assert.ok(Math.abs(sim.totalMass-before)<1e-8);
+ assert.ok(sim.expansion.escapedAtmosphereMass>=0);
+});
+test("atmosphere escape is transferred into the explicit escaped reservoir",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:302,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const p={id:42,starId:302,mass:10,kind:"rocky",orbitRadius:30,orbitalX:30,orbitalY:0,radius:2,temperature:1,atmosphereMass:.5,waterFraction:.1,metallicity:.1,age:10,composition:{silicate:9.5,volatile:.5},habitability:0,impactCount:0,internalHeat:.1,geologicalActivity:.1};
+ sim.expansion.planets.push(p);const before=sim.totalMass;sim.expansion._evolvePlanetEnvironments(1000);
+ assert.ok(p.atmosphereMass<.5);assert.ok(sim.expansion.escapedAtmosphereMass>0);
+ assert.ok(Math.abs(sim.totalMass-before)<1e-8);
+});
