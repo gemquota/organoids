@@ -157,23 +157,43 @@ export class StellarExpansion {
     const energy=clamp(uv*.65+geo*.35,0,1),precursorPotential=(a.CH4+a.CO2*.18)*Math.min(1,ocean/Math.max(.01,p.mass)*12);
     const synthesis=Math.min(precursorPotential,dt*precursorPotential*.000025*energy*clamp(o.nutrients/Math.max(.001,p.mass*.00005),0,2));
     if(synthesis>0){const methaneUse=Math.min(a.CH4,synthesis*.65),carbonUse=Math.min(a.CO2,synthesis-methaneUse);a.CH4-=methaneUse;a.CO2-=carbonUse;p.organicPrecursors+=methaneUse+carbonUse;p.chemistryHistory.organicSynthesis+=methaneUse+carbonUse;}
-    const severe=temperature>650||stellarFlux>18;
+    const severe=temperature>650||stellarFlux*stellarActivity>18;
     if(severe&&!p.chemistrySterilised){p.chemistrySterilised=true;p.organicPrecursors*=.08;p.chemistryHistory.sterilisation++;p.chemistryHistory.lastEventTime=this.elapsed;this.history.chemistrySterilisations++;this._record("planetary-chemistry-sterilisation",{planetId:p.id,temperature,stellarFlux});}
-    else if(!severe&&p.chemistrySterilised&&temperature<420&&stellarFlux<10){p.chemistrySterilised=false;p.chemistryHistory.recovery++;p.chemistryHistory.lastEventTime=this.elapsed;this.history.chemistryRecoveries++;this._record("planetary-chemistry-recovery",{planetId:p.id,temperature,stellarFlux});}
+    else if(!severe&&p.chemistrySterilised&&temperature<420&&stellarFlux*stellarActivity<10){p.chemistrySterilised=false;p.chemistryHistory.recovery++;p.chemistryHistory.lastEventTime=this.elapsed;this.history.chemistryRecoveries++;this._record("planetary-chemistry-recovery",{planetId:p.id,temperature,stellarFlux});}
     if(p.organicPrecursors>0&&temperature>420)p.organicPrecursors*=Math.exp(-dt*.0008);
     p.chemistryStage=p.organicPrecursors>p.mass*.000001?2:p.chemistryStage>0?1:0;
     const speciesTotal=Object.values(a).reduce((s,v)=>s+Math.max(0,finite(v)),0);
     if(speciesTotal>atmosphere+1e-8){const f=atmosphere/speciesTotal;for(const k of Object.keys(a))a[k]*=f;}
+  }
+  _initializePlanetInterior(p){
+    if(p.interiorInitialized)return;
+    const metalMass=Math.max(0,finite(p.composition?.metal??p.mass*.3));
+    const coreFraction=clamp(metalMass/Math.max(.001,p.mass),.08,.55);
+    p.coreMass=p.mass*coreFraction;p.mantleMass=p.mass*(1-coreFraction)*.88;p.crustMass=p.mass-p.coreMass-p.mantleMass;
+    p.coreTemperature=clamp(4200+Math.sqrt(Math.max(.01,p.mass))*1800,2500,9000);
+    p.coreCooling=0;p.rotationRate=clamp(.7/Math.sqrt(Math.max(.05,p.mass)),.015,2);
+    p.magneticMoment=0;p.magnetosphereShielding=0;p.radiationExposure=1;p.interiorInitialized=true;
   }
   _evolvePlanetEnvironments(dt){
     for(const p of this.planets){
       const star=this.sim.stars.find(s=>s.id===p.starId);if(!star)continue;
       p.albedo=clamp(finite(p.albedo??(p.kind==="ice"?.62:p.kind==="ocean"?.28:.34)),.05,.9);
       p.greenhouseGas=clamp(finite(p.greenhouseGas??.25),0,1);
+      this._initializePlanetInterior(p);
       p.internalHeat=Math.max(0,finite(p.internalHeat??p.mass*.08)-dt*p.mass*.00015);
       p.geologicalActivity=clamp(finite(p.geologicalActivity??.5)*Math.exp(-dt*.0008)+p.internalHeat/Math.max(.1,p.mass)*.0004,0,1);
+      p.coreTemperature=Math.max(500,finite(p.coreTemperature)-dt*(.012+p.coreTemperature*.0000015));
+      p.coreCooling=Math.max(0,4200-p.coreTemperature);
+      p.rotationRate=clamp(finite(p.rotationRate)*Math.exp(-dt*.000018),.005,2);
+      const dynamo=clamp((p.coreTemperature-900)/4200,0,1)*clamp(p.coreMass/Math.max(.001,p.mass)*2,0,1)*clamp(p.rotationRate*2,0,1)*clamp(.25+p.geologicalActivity*.75,0,1);
+      p.magneticMoment=dynamo*Math.pow(Math.max(.01,p.mass),.72);
       const orbit=Math.max(1,Math.hypot(p.orbitalX??p.orbitRadius, p.orbitalY??0));
       const stellarFlux=Math.max(.0001,Math.pow(Math.max(.1,star.mass/40),2.2)*Math.pow(150/orbit,2));
+      const starAge=clamp(finite(star.age)/Math.max(1,finite(star.lifetime)||1000),0,2);
+      const stellarActivity=clamp((star.kind==="star"?1:star.kind==="red-giant"||star.kind==="supergiant"?2.2:.08)*(1.35-.55*starAge),.05,2.5);
+      p.stellarActivity=stellarActivity;
+      p.magnetosphereShielding=clamp(p.magneticMoment/(p.magneticMoment+.22*Math.sqrt(Math.max(.01,stellarFlux*stellarActivity))),0,.95);
+      p.radiationExposure=stellarFlux*stellarActivity*(1-p.magnetosphereShielding*.88);
       const pressure=Math.max(0,finite(p.atmosphereMass))/Math.max(.01,p.mass)*180;
       p.atmospherePressure=pressure;
       const greenhouse=clamp(Math.log1p(pressure*p.greenhouseGas)*22,0,115);
@@ -182,9 +202,9 @@ export class StellarExpansion {
       p.climateTemperature=clamp(prior+(equilibrium+greenhouse-prior)*Math.min(1,dt*.18),3,1800);
       p.temperature=p.climateTemperature/288;
       const retention=clamp(Math.sqrt(Math.max(.01,p.mass)/Math.max(.1,p.radius))*.25,.03,1);
-      const escapeRate=(p.atmosphereMass||0)*dt*.000012*(1+stellarFlux*2)*(1-retention);
+      const escapeRate=(p.atmosphereMass||0)*dt*.000012*(1+stellarFlux*stellarActivity*2)*(1-retention)*(1-p.magnetosphereShielding*.88);
       const lost=Math.min(Math.max(0,p.atmosphereMass||0),escapeRate);
-      if(lost>0){p.atmosphereMass-=lost;p.mass=Math.max(.001,p.mass-lost);p.escapedAtmosphere=(p.escapedAtmosphere||0)+lost;this.escapedAtmosphereMass+=lost;}
+      if(lost>0){const before=Math.max(1e-12,p.atmosphereMass);p.atmosphereMass-=lost;p.mass=Math.max(.001,p.mass-lost);p.escapedAtmosphere=(p.escapedAtmosphere||0)+lost;this.escapedAtmosphereMass+=lost;if(p.atmosphereComposition){const keep=p.atmosphereMass/before;for(const k of Object.keys(p.atmosphereComposition))p.atmosphereComposition[k]*=keep;}}
       if(p.geologicalActivity>.2&&p.atmosphereMass>0){const outgas=Math.min(p.mass*.000002*dt,p.mass*.00001,p.atmosphereMass*.001);p.greenhouseGas=clamp(p.greenhouseGas+outgas/Math.max(.01,p.mass)*12,0,1);}
       const surfaceWater=clamp(finite(p.waterFraction)*(1+(p.oceanMass||0)/Math.max(.01,p.mass)),0,1);
       const thermal=clamp(1-Math.abs(p.climateTemperature-288)/105,0,1);
@@ -254,7 +274,7 @@ export class StellarExpansion {
   }
   snapshot(){
     const byKind={};for(const p of this.planets)byKind[p.kind]=(byKind[p.kind]||0)+1;
-    return {time:this.elapsed,regions:this.regions.length,clusters:this.clusters.length,activeClusters:this.clusters.filter(c=>!c.dispersed).length,disks:this.disks.length,activeDisks:this.disks.filter(d=>!d.dispersed).length,planets:this.planets.length,moons:this.moons.length,rings:this.rings.filter(r=>r.mass>0).length,planetsByKind:byKind,prebioticWorlds:this.planets.filter(p=>p.chemistryStage>0).length,organicPrecursorWorlds:this.planets.filter(p=>p.chemistryStage>1).length,compactAccretion:this.history.compactAccretion,gravitationalWaveEnergy:this.history.gravitationalWaveEnergy,massInventory:this.massInventory,meanRegionalMetallicity:this.regions.reduce((s,r)=>s+r.metallicity,0)/Math.max(1,this.regions.length),history:{...this.history},audit:{...this.audit},regionSummary:this.regions.map(r=>({id:r.id,gasMass:r.gasMass,metalMass:r.metalMass,metallicity:r.metallicity,temperature:r.temperature,generation:r.generation,starsBorn:r.history.starsBorn,supernovae:r.history.supernovae})),moonSummary:this.moons.slice(-24).map(m=>({id:m.id,planetId:m.planetId,mass:m.mass,orbitRadius:Math.hypot(m.orbitalX,m.orbitalY)})),escapedAtmosphereMass:this.escapedAtmosphereMass,habitableWorlds:this.planets.filter(p=>p.habitability>.35).length,planetSummary:this.planets.slice(-24).map(p=>({id:p.id,starId:p.starId,kind:p.kind,mass:p.mass,orbitRadius:p.orbitRadius,temperature:p.temperature,climateTemperature:p.climateTemperature,climateStability:p.climateStability,waterFraction:p.waterFraction,oceanMass:p.oceanMass,atmosphereMass:p.atmosphereMass,atmospherePressure:p.atmospherePressure,greenhouseGas:p.greenhouseGas,geologicalActivity:p.geologicalActivity,tectonicActivity:p.tectonicActivity,volcanicActivity:p.volcanicActivity,chemistryStage:p.chemistryStage,atmosphereComposition:p.atmosphereComposition,oceanChemistry:p.oceanChemistry,crustCarbon:p.crustCarbon,mantleCarbon:p.mantleCarbon,organicPrecursors:p.organicPrecursors,chemistrySterilised:p.chemistrySterilised,chemistryHistory:p.chemistryHistory,habitability:p.habitability}))};
+    return {time:this.elapsed,regions:this.regions.length,clusters:this.clusters.length,activeClusters:this.clusters.filter(c=>!c.dispersed).length,disks:this.disks.length,activeDisks:this.disks.filter(d=>!d.dispersed).length,planets:this.planets.length,moons:this.moons.length,rings:this.rings.filter(r=>r.mass>0).length,planetsByKind:byKind,prebioticWorlds:this.planets.filter(p=>p.chemistryStage>0).length,organicPrecursorWorlds:this.planets.filter(p=>p.chemistryStage>1).length,compactAccretion:this.history.compactAccretion,gravitationalWaveEnergy:this.history.gravitationalWaveEnergy,massInventory:this.massInventory,meanRegionalMetallicity:this.regions.reduce((s,r)=>s+r.metallicity,0)/Math.max(1,this.regions.length),history:{...this.history},audit:{...this.audit},regionSummary:this.regions.map(r=>({id:r.id,gasMass:r.gasMass,metalMass:r.metalMass,metallicity:r.metallicity,temperature:r.temperature,generation:r.generation,starsBorn:r.history.starsBorn,supernovae:r.history.supernovae})),moonSummary:this.moons.slice(-24).map(m=>({id:m.id,planetId:m.planetId,mass:m.mass,orbitRadius:Math.hypot(m.orbitalX,m.orbitalY)})),escapedAtmosphereMass:this.escapedAtmosphereMass,habitableWorlds:this.planets.filter(p=>p.habitability>.35).length,planetSummary:this.planets.slice(-24).map(p=>({id:p.id,starId:p.starId,kind:p.kind,mass:p.mass,orbitRadius:p.orbitRadius,temperature:p.temperature,climateTemperature:p.climateTemperature,climateStability:p.climateStability,waterFraction:p.waterFraction,oceanMass:p.oceanMass,atmosphereMass:p.atmosphereMass,atmospherePressure:p.atmospherePressure,greenhouseGas:p.greenhouseGas,geologicalActivity:p.geologicalActivity,tectonicActivity:p.tectonicActivity,volcanicActivity:p.volcanicActivity,chemistryStage:p.chemistryStage,atmosphereComposition:p.atmosphereComposition,oceanChemistry:p.oceanChemistry,crustCarbon:p.crustCarbon,mantleCarbon:p.mantleCarbon,organicPrecursors:p.organicPrecursors,chemistrySterilised:p.chemistrySterilised,chemistryHistory:p.chemistryHistory,coreMass:p.coreMass,coreTemperature:p.coreTemperature,coreCooling:p.coreCooling,rotationRate:p.rotationRate,magneticMoment:p.magneticMoment,magnetosphereShielding:p.magnetosphereShielding,stellarActivity:p.stellarActivity,radiationExposure:p.radiationExposure,habitability:p.habitability}))};
   }
 }
 export const PLANET_KIND_COLORS=Object.freeze(PLANET_COLORS);
