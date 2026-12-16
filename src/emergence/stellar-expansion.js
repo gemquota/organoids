@@ -170,8 +170,8 @@ export class StellarExpansion {
     const metalMass=Math.max(0,finite(p.composition?.metal??p.mass*.3));
     const coreFraction=clamp(metalMass/Math.max(.001,p.mass),.08,.55);
     p.coreMass=p.mass*coreFraction;p.mantleMass=p.mass*(1-coreFraction)*.88;p.crustMass=p.mass-p.coreMass-p.mantleMass;
-    p.coreTemperature=clamp(4200+Math.sqrt(Math.max(.01,p.mass))*1800,2500,9000);
-    p.coreCooling=0;p.rotationRate=clamp(.7/Math.sqrt(Math.max(.05,p.mass)),.015,2);
+    p.coreTemperature=clamp(finite(p.coreTemperature??(4200+Math.sqrt(Math.max(.01,p.mass))*1800)),500,9000);
+    p.coreCooling=0;p.rotationRate=clamp(finite(p.rotationRate??(.7/Math.sqrt(Math.max(.05,p.mass)))),.005,2);
     p.magneticMoment=0;p.magnetosphereShielding=0;p.radiationExposure=1;p.interiorInitialized=true;
   }
   _evolvePlanetEnvironments(dt){
