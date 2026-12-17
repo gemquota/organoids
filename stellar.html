@@ -42,7 +42,8 @@ button{cursor:pointer}button:active{transform:translateY(1px)}button:hover{backg
 <script type="module">
 import {StellarEvolution,STELLAR_ELEMENTS} from './src/emergence/stellar.js';
 import {STELLAR_TAXONOMY_BY_ID,STELLAR_CATEGORIES} from './src/emergence/stellar-taxonomy.js';
-window.__stellarBootStage='module-evaluated';\nconst canvas=document.querySelector('#space'),ctx=canvas.getContext('2d',{alpha:false}),$=id=>document.getElementById(id);
+window.__stellarBootStage='module-evaluated';
+const canvas=document.querySelector('#space'),ctx=canvas.getContext('2d',{alpha:false}),$=id=>document.getElementById(id);
 const ORDER=Object.keys(STELLAR_ELEMENTS);let sim,paused=false,last=0,frame=0;
 const camera={zoom:1,x:0,y:0,fit:1,worldW:20000,worldH:14000};const pointers=new Map();let pinch=null;
 function resize(){const dpr=Math.min(2,devicePixelRatio||1);canvas.width=Math.floor(innerWidth*dpr);canvas.height=Math.floor(innerHeight*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);if(sim){camera.fit=Math.min(innerWidth/sim.width,innerHeight/sim.height);camera.zoom=Math.max(1,camera.zoom);clampCamera()}}
