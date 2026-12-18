@@ -109,3 +109,18 @@ test("snapshot separates current inventories from cumulative histories",()=>{
   assert.equal(snap.historicalElements.H+snap.historicalElements.He,80);
   assert.ok(snap.currentElements.H+snap.currentElements.He>=80);
 });
+
+test("cloud indicators require sustained dense clusters and resist flicker",()=>{
+ const sim=new StellarEvolution({count:0});
+ sim.gas=Array.from({length:32},(_,i)=>({id:i+1,kind:"atom",element:"H",mass:1,x:500+Math.cos(i*Math.PI/16)*8,y:350+Math.sin(i*Math.PI/16)*8,vx:0,vy:0}));
+ sim._updateClouds(1);assert.equal(sim.clouds.length,0);
+ sim._updateClouds(1);sim._updateClouds(1);assert.equal(sim.clouds.length,0);
+ sim._updateClouds(1);assert.equal(sim.clouds.length,1);
+ sim.gas=sim.gas.slice(0,10);sim._updateClouds(1);assert.equal(sim.clouds.length,1);
+ for(let i=0;i<5;i++)sim._updateClouds(1);assert.equal(sim.clouds.length,0);
+});
+test("stellar step exposes per-subsystem performance timings",()=>{
+ const sim=new StellarEvolution({count:80,seed:4}),snap=sim.step(.25);
+ for(const key of ["gravityMs","cloudDetectionMs","discMs","accretionMs","formationMs","evolutionMs","expansionMs","totalStepMs"])assert.ok(Number.isFinite(snap.performance[key])&&snap.performance[key]>=0,key);
+ assert.equal(typeof snap.performance.cloudUpdates,"number");
+});
