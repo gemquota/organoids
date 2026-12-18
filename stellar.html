@@ -28,6 +28,7 @@ button{cursor:pointer}button:active{transform:translateY(1px)}button:hover{backg
 #legendTab{right:0;bottom:12px;border-right:0;border-radius:9px 0 0 9px}
 #statsTab:active,#legendTab:active{transform:translateY(-50%) scale(.97)}
 @media(max-width:560px){#panel{width:min(290px,calc(100vw - 24px));padding:9px;max-height:calc(100vh - 66px)}#sub{font-size:8px}.stat b{font-size:12px}#legend{right:8px;bottom:8px;max-width:55vw;font-size:8px}.toolbar{right:8px;top:8px;gap:4px}.toolbar button{padding:7px;font-size:8px}#debug{left:8px;right:8px;bottom:38px;max-height:48vh}#debug pre{max-height:calc(48vh - 58px)}#legendTab{bottom:8px}}
+</style>
 </head><body><div id="startupDiagnostic"></div>
 <script>
 (()=>{const box=()=>document.getElementById('startupDiagnostic');const show=(kind,detail)=>{const el=box();if(!el)return;el.style.display='block';el.textContent='SIMULATION STARTUP FAILURE · '+kind+'\\n'+String(detail||'No additional error details')+'\\n\\nCopy this message or send a screenshot.'};window.__stellarBootStage='html-loaded';window.addEventListener('error',e=>{if(e.message||e.filename)show('JAVASCRIPT ERROR',(e.message||'Script/module load error')+'\\n'+(e.filename||'')+':'+(e.lineno||0)+':'+(e.colno||0))},true);window.addEventListener('unhandledrejection',e=>show('UNHANDLED PROMISE',e.reason?.stack||e.reason));setTimeout(()=>{if(!window.__stellarStarted)show('STARTUP TIMEOUT','Last startup stage: '+(window.__stellarBootStage||'unknown')+'. The module did not complete simulation initialization.')},5000)})();
