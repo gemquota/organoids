@@ -30,8 +30,10 @@ test("dense gas waits through cloud collapse before forming a protostar",()=>{
   sim.gas=Array.from({length:48},(_,i)=>({id:i+1,kind:"atom",element:i%5===0?"He":"H",mass:i%5===0?4:1,x:500+Math.cos(i*Math.PI/24)*5,y:350+Math.sin(i*Math.PI/12)*5,vx:0,vy:0}));
   sim.nextId=49;
   const before=sim.totalMass;
-  sim._updateClouds();
-  assert.equal(sim.clouds.length,1);
+  sim._updateClouds(1);
+  assert.equal(sim.clouds.length,0,"clouds must remain hidden during the persistence window");
+  for(let i=0;i<3;i++)sim._updateClouds(1);
+  assert.equal(sim.clouds.length,1,"a sustained dense cloud becomes visible");
   sim._formStars(1);
   assert.equal(sim.formedProtostars,0,"a dense cloud must not instantly become a star");
   for(let i=0;i<12;i++)sim._formStars(1);
