@@ -8,7 +8,7 @@ export const methods={
     const index=this.runtime.spatial.rebuild(this.store.entities.values());
     for(const cell of cells) {
       const membrane=this.store.descendants(cell.id).map(id=>this.store.get(id)).find(e=>e?.type==='membrane');
-      if(membrane&&uptakeAmount>0) {
+      if(membrane&&uptakeAmount>0&&!options.skipTransport?.has?.(cell.id)) {
         const nearby=index.query(finite(cell.properties.x),finite(cell.properties.y),uptakeRadius,[]);
         for(const nutrient of nearby)if(nutrient.type==='substrate'&&nutrient.state==='active'&&nutrient.parent!==cell.id&&this.energy.quantity(nutrient,'substrate')>0) {
           const amount=this.transport(membrane.id,nutrient.id,cell.id,'substrate',uptakeAmount);
@@ -16,7 +16,7 @@ export const methods={
         }
       }
       const available=this.energy.quantity(cell,'substrate');
-      if(available>0){const result=this.metabolize(cell.id,{substrate:'substrate',amount:Math.min(available,Math.max(0,finite(options.metabolismAmount,.03))),efficiency:clamp(finite(options.efficiency,.72))});metabolised+=result.consumed}
+      const gpuOwned=options.skipMetabolism===true||options.skipMetabolism?.has?.(cell.id);if(available>0&&!gpuOwned){const result=this.metabolize(cell.id,{substrate:'substrate',amount:Math.min(available,Math.max(0,finite(options.metabolismAmount,.03))),efficiency:clamp(finite(options.efficiency,.72))});metabolised+=result.consumed}
       if(cell.energy>=Math.max(0,finite(options.growthCost,.0005))&&this.grow(cell.id,{biomass:Math.max(0,finite(options.growthAmount,.002)),energyCost:Math.max(0,finite(options.growthCost,.0005)),maturity:Math.max(.1,finite(options.maturity,1.5))}))grown++;
       const interval=Math.max(1,Math.floor(finite(options.reproductionInterval,1800)));
       if(this.lifecycle.stage(cell)==='mature'&&(options.forceReproduction||this.runtime.scheduler.tick>0&&this.runtime.scheduler.tick%interval===0)&&cell.energy>finite(options.reproductionCost,.01)) {
@@ -24,6 +24,27 @@ export const methods={
       }
     }
     return{cells:cells.length,transported,metabolised,grown,divided};
+  },
+  collectNutrientTransportCandidates(options={}) {
+    const uptakeRadius=Math.max(1,finite(options.uptakeRadius,48)),uptakeAmount=Math.max(0,finite(options.uptakeAmount,.04)),index=this.runtime.spatial.rebuild(this.store.entities.values()),candidates=[];
+    for(const cell of this.store.entities.values()) {
+      if(!['protocell','cell','prokaryotic-cell','eukaryotic-cell'].includes(cell.type)||!active(cell))continue;
+      const membrane=this.store.descendants(cell.id).map(id=>this.store.get(id)).find(e=>e?.type==='membrane');if(!membrane||uptakeAmount<=0)continue;
+      const nearby=index.query(finite(cell.properties.x),finite(cell.properties.y),uptakeRadius,[]);
+      for(const nutrient of nearby) {
+        if(nutrient.type!=='substrate'||nutrient.state!=='active'||nutrient.parent===cell.id)continue;
+        const key='substrate',available=this.energy.quantity(nutrient,key);if(available<=0)continue;
+        const channels=membrane.properties.channels||{},channel=channels[key];if(channel===false||channel?.enabled===false)continue;
+        const selectivity=membrane.properties.selectivity;if(Array.isArray(selectivity)&&!selectivity.includes(key))continue;
+        const conductance=clamp(finite(typeof channel==='number'?channel:channel?.conductance,1)),permeability=clamp(finite(membrane.properties.permeability)),volumeFrom=Math.max(.001,finite(nutrient.properties.volume,1)),volumeTo=Math.max(.001,finite(cell.properties.volume,1)),target=this.energy.quantity(cell,key),gradient=available/volumeFrom-target/volumeTo;
+        if(gradient<=0||permeability<=0||conductance<=0)continue;
+        let root=this.store.get(membrane.parent);while(root?.parent)root=this.store.get(root.parent);const inside=new Set(root?[root.id,...this.store.descendants(root.id)]:[]);
+        if(root&&inside.has(nutrient.id)===inside.has(cell.id))continue;
+        candidates.push({membrane,from:nutrient,to:cell,key,available,target,volumeFrom,volumeTo,requested:uptakeAmount,permeability,conductance,enabled:true});
+        break;
+      }
+    }
+    return candidates;
   },
   transport(membraneId,fromId,toId,key,requested,options={}){
     const membrane=this.store.get(membraneId),from=this.store.get(fromId),to=this.store.get(toId);

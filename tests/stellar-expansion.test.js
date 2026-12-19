@@ -1,0 +1,187 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {StellarEvolution} from "../src/emergence/stellar.js";
+import {StellarExpansion} from "../src/emergence/stellar-expansion.js";
+
+test("stellar expansion partitions the galaxy into measurable gas and metallicity regions",()=>{
+  const sim=new StellarEvolution({count:120,seed:8});
+  const snap=sim.expansion.snapshot();
+  assert.equal(snap.regions,48);
+  assert.ok(snap.regionSummary.every(r=>r.gasMass>=0&&r.metalMass>=0&&r.metallicity>=0));
+  assert.equal(snap.audit.invalidPlanets,0);
+});
+
+test("star formation events create regional clusters with linked stellar ancestry",()=>{
+  const sim=new StellarEvolution({count:0});
+  const star={id:77,kind:"star",mass:30,initialMass:30,age:0,lifetime:100,x:300,y:400,vx:0,vy:0,composition:{H:20,He:10}};
+  sim.stars.push(star);
+  sim.events.push({type:"star-formation",id:77,mass:30,time:0});
+  sim.expansion.step(.25);
+  assert.equal(sim.expansion.clusters.length,1);
+  assert.equal(sim.expansion.clusters[0].members[0],77);
+  assert.equal(star.expansionClusterId,sim.expansion.clusters[0].id);
+});
+
+test("black-hole accretion consumes actual gas atoms without creating mass",()=>{
+  const sim=new StellarEvolution({count:0});
+  const hole={id:1,kind:"black-hole",mass:50,composition:{Fe:50},x:500,y:500,vx:0,vy:0};
+  sim.stars.push(hole);
+  sim.gas.push({id:2,kind:"atom",element:"H",mass:1,x:510,y:500,vx:0,vy:0});
+  sim.nextId=3;
+  const before=sim.totalMass;
+  sim.expansion.step(.5);
+  assert.equal(sim.gas.length,0);
+  assert.equal(hole.mass,51);
+  assert.equal(hole.composition.H,1);
+  assert.equal(sim.totalMass,before);
+});
+
+test("young enriched stars form disks, planets and later prebiotic windows",()=>{
+  const sim=new StellarEvolution({count:0,seed:22});
+  sim.stars.push({id:9,kind:"star",mass:40,initialMass:40,age:1,lifetime:100,x:500,y:500,vx:0,vy:0,composition:{H:30,He:8,C:2},lineage:{formationMetallicity:.1}});
+  for(let i=0;i<100;i++)sim.expansion.step(.25);
+  const snap=sim.expansion.snapshot();
+  assert.ok(snap.disks>=1);
+  assert.ok(snap.planets>=1);
+  assert.ok(snap.planetsByKind.ocean>=1);
+  assert.ok(snap.prebioticWorlds>=1);
+  assert.ok(snap.audit.invalidPlanets===0);
+});
+
+test("disk and planet formation conserve the simulation mass inventory",()=>{
+  const sim=new StellarEvolution({count:0,seed:22});
+  sim.stars.push({id:91,kind:"star",mass:40,initialMass:40,age:1,lifetime:100,x:500,y:500,vx:0,vy:0,composition:{H:30,He:8,C:2},lineage:{formationMetallicity:.1}});
+  const before=sim.totalMass;
+  for(let i=0;i<100;i++)sim.expansion.step(.25);
+  assert.ok(sim.expansion.planets.length>0);
+  assert.ok(Math.abs(sim.totalMass-before)<1e-8, `mass drift: ${sim.totalMass-before}`);
+  assert.ok(sim.expansion.history.diskMassAllocated>0);
+  assert.ok(sim.expansion.history.planetaryMassFormed>0);
+});
+
+test("planetary gravity perturbs interacting orbits while preserving finite states",()=>{
+  const sim=new StellarEvolution({count:0,G:4000});
+  const star={id:101,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0};
+  sim.stars.push(star);
+  const make=(id,mass,r)=>({id,starId:101,mass,kind:"rocky",orbitRadius:r,angle:0,orbitalX:r,orbitalY:0,orbitalVx:0,orbitalVy:Math.sqrt(sim.G*star.mass/r),orbitalSpeed:0,radius:2,temperature:1,atmosphereMass:.01,waterFraction:.1,metallicity:.1,age:0,chemistryStage:0,composition:{silicate:mass},habitability:0,impactCount:0});
+  sim.expansion.planets.push(make(1,12,120),make(2,8,145));
+  const initial=sim.expansion.planets.map(p=>p.orbitalVy);
+  for(let i=0;i<80;i++)sim.expansion.step(.25);
+  assert.ok(sim.expansion.history.planetaryEncounters>0);
+  assert.ok(sim.expansion.planets.every(p=>[p.orbitalX,p.orbitalY,p.orbitalVx,p.orbitalVy,p.orbitRadius].every(Number.isFinite)));
+  assert.ok(sim.expansion.planets.some((p,i)=>Math.abs(p.orbitalVy-initial[i])>1e-5));
+});
+
+test("planetary collision merges mass, composition and momentum without losing inventory",()=>{
+  const sim=new StellarEvolution({count:0,G:4000});
+  sim.stars.push({id:102,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+  const make=(id,mass,x,vx)=>({id,starId:102,mass,kind:"rocky",orbitRadius:100,angle:0,orbitalX:x,orbitalY:0,orbitalVx:vx,orbitalVy:0,orbitalSpeed:0,radius:5,temperature:1,atmosphereMass:mass*.01,waterFraction:.2,metallicity:.1,age:0,chemistryStage:0,composition:{silicate:mass*.6,metal:mass*.4},habitability:0,impactCount:0});
+  sim.expansion.planets.push(make(1,2,97,1),make(2,3,103,-1));
+  const before=sim.totalMass;
+  sim.expansion.step(.001);
+  assert.equal(sim.expansion.planets.length,1);
+  const survivor=sim.expansion.planets[0];
+  assert.ok(Math.abs(survivor.mass-5)<1e-8);
+  assert.ok(Math.abs(survivor.orbitalVx-(-.2))<.03);
+  assert.equal(survivor.composition.silicate,3);
+  assert.equal(survivor.composition.metal,2);
+  assert.ok(Math.abs(sim.totalMass-before)<1e-9);
+  assert.equal(sim.expansion.history.planetaryMergers,1);
+  assert.equal(sim.expansion.events.at(-1).type,"planetary-merger");
+});
+
+test("compact mergers record a gravitational-wave energy proxy",()=>{
+  const sim=new StellarEvolution({count:0});
+  sim.events.push({type:"black-hole-merger",progenitorMass:100,time:0});
+  sim.expansion.step(.25);
+  const snap=sim.expansion.snapshot();
+  assert.equal(snap.history.compactMergers,1);
+  assert.ok(snap.gravitationalWaveEnergy>0);
+  assert.equal(sim.expansion.events.at(-1).type,"gravitational-wave-transient");
+});
+
+test("expansion snapshots expose cumulative histories and finite planet state",()=>{
+  const sim=new StellarEvolution({count:50,seed:3});
+  const snap=sim.snapshot().expansion;
+  assert.ok(snap);
+  assert.ok(snap.regionSummary.length===48);
+  assert.ok(snap.audit.regionUpdates>=1);
+  assert.ok(snap.planetSummary.every(p=>Number.isFinite(p.temperature)&&p.mass>0));
+});
+
+test("primordial stellar disks do not manufacture solid planets without metals",()=>{
+  const sim=new StellarEvolution({count:0,seed:4});
+  sim.stars.push({id:41,kind:"star",mass:40,initialMass:40,age:1,lifetime:100,x:200,y:200,vx:0,vy:0,composition:{H:40},lineage:{formationMetallicity:0}});
+  for(let i=0;i<80;i++)sim.expansion.step(.25);
+  assert.equal(sim.expansion.snapshot().planets,0);
+});
+
+test("white-dwarf cooling exposes a bounded crystallisation fraction",()=>{
+  const sim=new StellarEvolution({count:0});
+  sim.stars.push({id:51,kind:"white-dwarf",mass:1,composition:{C:1},x:100,y:100,coolingAge:2500,coolingTime:5000});
+  sim.expansion.step(.25);
+  assert.equal(sim.stars[0].crystallizationFraction,.5);
+});
+
+test("impact debris accretes into moons while conserving total mass",()=>{
+ const sim=new StellarEvolution({count:0,G:4000});sim.stars.push({id:202,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const make=(id,mass,x,vx)=>({id,starId:202,mass,kind:"rocky",orbitRadius:100,angle:0,orbitalX:x,orbitalY:0,orbitalVx:vx,orbitalVy:0,orbitalSpeed:0,radius:5,temperature:1,atmosphereMass:0,waterFraction:.2,metallicity:.1,age:0,chemistryStage:0,composition:{silicate:mass},habitability:0,impactCount:0});
+ sim.expansion.planets.push(make(11,5,97,2),make(12,5,103,-2));const before=sim.totalMass;sim.expansion.step(.001);
+ assert.ok(sim.expansion.rings.some(r=>r.mass>0));for(let i=0;i<8;i++)sim.expansion.step(.25);
+ assert.ok(sim.expansion.moons.length>0);assert.ok(Math.abs(sim.totalMass-before)<1e-8);
+});
+test("Roche disruption transfers moon mass into a ring reservoir",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:203,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ sim.expansion.planets.push({id:21,starId:203,mass:10,kind:"rocky",orbitRadius:100,orbitalX:100,orbitalY:0,orbitalVx:0,orbitalVy:0,radius:2,temperature:1,atmosphereMass:0,waterFraction:.1,metallicity:.1,age:0,chemistryStage:0,composition:{silicate:10},habitability:0,impactCount:0});
+ sim.expansion.moons.push({id:1,planetId:21,starId:203,mass:1,radius:1,orbitalX:2,orbitalY:0,orbitalVx:0,orbitalVy:0,age:0});const before=sim.totalMass;sim.expansion.step(.001);
+ assert.equal(sim.expansion.moons.length,0);assert.ok(Math.abs(sim.totalMass-before)<1e-9);assert.ok(sim.expansion.rings.some(r=>r.mass===1));
+});
+test("near-commensurate planetary periods are recorded as resonance candidates",()=>{
+ const sim=new StellarEvolution({count:0});sim.stars.push({id:204,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ sim.expansion.planets.push({id:31,starId:204,mass:1,orbitRadius:100,orbitalX:100,orbitalY:0,orbitalVx:0,orbitalVy:1,radius:1},{id:32,starId:204,mass:1,orbitRadius:100*Math.pow(2,2/3),orbitalX:159,orbitalY:0,orbitalVx:0,orbitalVy:.8,radius:1});
+ sim.expansion._detectResonances();assert.equal(sim.expansion.history.resonancesDetected,1);
+});
+
+test("planetary climate, atmosphere escape and geology evolve without losing mass",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:301,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const p={id:41,starId:301,mass:10,kind:"ocean",orbitRadius:150,orbitalX:150,orbitalY:0,orbitalVx:0,orbitalVy:0,radius:3,temperature:1,atmosphereMass:.08,waterFraction:.45,metallicity:.1,age:10,chemistryStage:0,composition:{silicate:5,volatile:5},habitability:0,impactCount:0,internalHeat:1,geologicalActivity:.8};
+ sim.expansion.planets.push(p);const before=sim.totalMass;
+ sim.expansion._evolvePlanetEnvironments(500);
+ assert.ok(Number.isFinite(p.climateTemperature)&&p.climateTemperature>0);
+ assert.ok(p.atmosphereMass>=0&&p.atmospherePressure>=0);
+ assert.ok(p.geologicalActivity>=0&&p.geologicalActivity<=1);
+ assert.ok(p.habitability>=0&&p.habitability<=1);
+ assert.ok(Math.abs(sim.totalMass-before)<1e-8);
+ assert.ok(sim.expansion.escapedAtmosphereMass>=0);
+});
+test("atmosphere escape is transferred into the explicit escaped reservoir",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:302,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const p={id:42,starId:302,mass:10,kind:"rocky",orbitRadius:30,orbitalX:30,orbitalY:0,radius:2,temperature:1,atmosphereMass:.5,waterFraction:.1,metallicity:.1,age:10,composition:{silicate:9.5,volatile:.5},habitability:0,impactCount:0,internalHeat:.1,geologicalActivity:.1};
+ sim.expansion.planets.push(p);const before=sim.totalMass;sim.expansion._evolvePlanetEnvironments(1000);
+ assert.ok(p.atmosphereMass<.5);assert.ok(sim.expansion.escapedAtmosphereMass>0);
+ assert.ok(Math.abs(sim.totalMass-before)<1e-8);
+});
+
+
+test("planetary chemistry partitions atmospheric mass and evolves photochemistry and oceans",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:401,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const p={id:51,starId:401,mass:10,kind:"ocean",orbitRadius:150,orbitalX:150,orbitalY:0,orbitalVx:0,orbitalVy:0,radius:3,temperature:1,climateTemperature:288,atmosphereMass:.08,waterFraction:.45,oceanMass:2,metallicity:.1,age:40,composition:{silicate:5,metal:3,volatile:2},habitability:0,internalHeat:1,geologicalActivity:.8,greenhouseGas:.3};
+ sim.expansion.planets.push(p);const before=sim.totalMass;
+ sim.expansion._evolvePlanetEnvironments(500);
+ const species=Object.values(p.atmosphereComposition).reduce((a,b)=>a+b,0);
+ assert.ok(species<=p.atmosphereMass+1e-9);assert.ok(p.atmosphereComposition.H2>=0);
+ assert.ok(p.oceanChemistry.dissolvedMinerals>0);assert.ok(p.oceanChemistry.hydrothermalFlux>0);
+ assert.ok(p.chemistryHistory.photolysis>=0);assert.ok(Number.isFinite(p.oceanChemistry.pH));
+ assert.ok(Math.abs(sim.totalMass-before)<1e-8);
+});
+test("organic precursor synthesis consumes reactants and sterilisation can recover",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:402,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const p={id:52,starId:402,mass:10,kind:"ocean",orbitRadius:150,orbitalX:150,orbitalY:0,radius:3,temperature:1,climateTemperature:288,atmosphereMass:.5,waterFraction:.5,oceanMass:3,metallicity:.1,age:40,composition:{silicate:5,metal:3,volatile:2},habitability:0,internalHeat:1,geologicalActivity:.9,greenhouseGas:.3};
+ sim.expansion.planets.push(p);sim.expansion._initializePlanetChemistry(p);
+ p.atmosphereComposition.CH4=.2;p.atmosphereComposition.CO2=.2;p.oceanChemistry.nutrients=1;
+ sim.expansion._evolvePlanetChemistry(p,1000,2);
+ assert.ok(p.organicPrecursors>0);assert.ok(p.chemistryHistory.organicSynthesis>0);
+ p.climateTemperature=800;sim.expansion._evolvePlanetChemistry(p,1,20);assert.equal(p.chemistrySterilised,true);
+ p.climateTemperature=300;sim.expansion._evolvePlanetChemistry(p,1,1);assert.equal(p.chemistrySterilised,false);
+ assert.equal(sim.expansion.history.chemistrySterilisations,1);assert.equal(sim.expansion.history.chemistryRecoveries,1);
+});
