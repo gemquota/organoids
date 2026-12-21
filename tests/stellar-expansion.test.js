@@ -211,3 +211,50 @@ test("eccentric planetary orbits generate tidal heat and climate regimes transit
  assert.ok(sim.expansion.events.some(e=>e.type==="tidal-heating-onset"));
  assert.ok(sim.expansion.events.some(e=>e.type==="climate-regime-transition"));
 });
+
+
+test("magnetic dynamos shield atmospheres during stellar flare events",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:81,kind:"star",mass:40,age:10,lifetime:1000,x:0,y:0});
+ const p={id:81,starId:81,mass:10,kind:"rocky",orbitRadius:150,orbitalX:150,orbitalY:0,orbitalVx:0,orbitalVy:0,radius:3,temperature:1,climateTemperature:288,atmosphereMass:.5,waterFraction:.1,oceanMass:0,metallicity:.1,age:40,composition:{silicate:8,metal:2},habitability:0,internalHeat:10,geologicalActivity:.4,greenhouseGas:.2,rotationPeriod:.1};
+ sim.expansion.planets.push(p);sim.expansion.elapsed=1180;sim.expansion._evolvePlanetEnvironments(1);
+ assert.ok(p.magneticMoment>.9);assert.ok(p.magnetosphereShielding>.65);
+ assert.equal(sim.expansion.history.magnetosphereEvents,1);
+ assert.ok(sim.expansion.events.some(e=>e.type==="magnetosphere-established"));
+});
+test("axial tilt produces orbital-phase seasonal forcing",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:82,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const p={id:82,starId:82,mass:10,kind:"rocky",orbitRadius:150,orbitalX:0,orbitalY:150,orbitalVx:0,orbitalVy:0,radius:3,temperature:1,climateTemperature:288,atmosphereMass:.1,waterFraction:.1,oceanMass:0,metallicity:.1,age:40,composition:{silicate:8,metal:2},habitability:0,internalHeat:1,geologicalActivity:.4,greenhouseGas:.2,axialTilt:1.2};
+ sim.expansion.planets.push(p);sim.expansion._evolvePlanetEnvironments(1);
+ assert.ok(Math.abs(p.seasonalTemperatureOffset)>12);
+ assert.ok(Number.isFinite(p.climateTemperature));
+});
+test("hydrological cycling transfers water between oceans and atmosphere",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:83,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const p={id:83,starId:83,mass:10,kind:"ocean",orbitRadius:150,orbitalX:150,orbitalY:0,orbitalVx:0,orbitalVy:0,radius:3,temperature:1,climateTemperature:360,atmosphereMass:.2,waterFraction:.45,oceanMass:2,metallicity:.1,age:40,composition:{silicate:5,metal:3,volatile:2},habitability:0,internalHeat:1,geologicalActivity:.4,greenhouseGas:.2};
+ sim.expansion.planets.push(p);sim.expansion._evolvePlanetEnvironments(100);
+ assert.ok(sim.expansion.history.hydrologyTransfers>0);
+ assert.ok(p.atmosphereComposition.H2O>=0&&p.oceanMass>=0);
+ assert.ok(Number.isFinite(p.atmosphereMass));
+});
+test("carbon-silicate weathering draws atmospheric carbon into crustal reservoirs",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:84,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const p={id:84,starId:84,mass:10,kind:"ocean",orbitRadius:150,orbitalX:150,orbitalY:0,orbitalVx:0,orbitalVy:0,radius:3,temperature:1,climateTemperature:320,atmosphereMass:.8,waterFraction:.45,oceanMass:2,metallicity:.1,age:40,composition:{silicate:5,metal:3,volatile:2},habitability:0,internalHeat:1,geologicalActivity:.4,greenhouseGas:.2};
+ sim.expansion.planets.push(p);sim.expansion._initializePlanetChemistry(p);p.atmosphereComposition.CO2=.6;
+ const crust=p.crustCarbon;sim.expansion._evolvePlanetEnvironments(100);
+ assert.ok(p.crustCarbon>crust);assert.ok(sim.expansion.history.weatheringMass>0);
+});
+test("major impacts create atmospheric loss and chemistry shocks without mass injection",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:85,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const p={id:85,starId:85,mass:10,kind:"rocky",orbitRadius:150,orbitalX:150,orbitalY:0,orbitalVx:0,orbitalVy:0,radius:3,temperature:1,climateTemperature:288,atmosphereMass:.5,waterFraction:.1,oceanMass:0,metallicity:.1,age:40,composition:{silicate:8,metal:2},habitability:0,internalHeat:1,geologicalActivity:.4,greenhouseGas:.2,organicPrecursors:.1,lastMajorImpactCycle:0};
+ sim.expansion.planets.push(p);sim.expansion.elapsed=2400;const before=sim.totalMass;sim.expansion._evolvePlanetEnvironments(1);
+ assert.equal(sim.expansion.history.majorImpacts,1);assert.equal(p.chemistrySterilised,true);
+ assert.ok(p.impactEnergy>0);assert.ok(sim.expansion.escapedAtmosphereMass>0);
+ assert.ok(Math.abs(sim.totalMass-before)<1e-8);
+});
+test("tidal heating melts subsurface ice and triggers cryovolcanic events",()=>{
+ const sim=new StellarEvolution({count:0,G:1});sim.stars.push({id:86,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const p={id:86,starId:86,mass:10,kind:"ice",orbitRadius:100,orbitalX:100,orbitalY:0,orbitalVx:.4,orbitalVy:0,radius:3,temperature:1,climateTemperature:260,atmosphereMass:.1,waterFraction:.2,oceanMass:.1,metallicity:.1,age:40,composition:{silicate:8,metal:2},habitability:0,internalHeat:1,geologicalActivity:.4,greenhouseGas:.2,iceReservoir:.5,tidalHeatingActive:true,tidalHeatingEnergy:10};
+ sim.expansion.planets.push(p);sim.expansion._evolvePlanetEnvironments(1000);
+ assert.ok(p.iceReservoir<.5);assert.ok(p.oceanMass>.1);assert.ok(sim.expansion.history.cryovolcanicEvents>0);
+ assert.ok(sim.expansion.events.some(e=>e.type==="cryovolcanic-eruption"));
+});
