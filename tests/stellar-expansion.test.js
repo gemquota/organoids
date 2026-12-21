@@ -190,7 +190,7 @@ test("stellar flares erode atmospheres and expose worlds to episodic photochemis
  const sim=new StellarEvolution({count:0,G:1});
  sim.stars.push({id:1,kind:"star",mass:40,age:10,lifetime:1000,x:0,y:0});
  const p={id:71,starId:1,mass:10,kind:"ocean",orbitRadius:150,orbitalX:150,orbitalY:0,orbitalVx:0,orbitalVy:0,radius:3,temperature:1,climateTemperature:288,atmosphereMass:.5,waterFraction:.45,oceanMass:2,metallicity:.1,age:40,composition:{silicate:5,metal:3,volatile:2},habitability:0,internalHeat:1,geologicalActivity:.8,greenhouseGas:.3};
- sim.expansion.planets.push(p);const before=p.atmosphereMass;
+ sim.expansion.planets.push(p);sim.expansion.elapsed=1180;const before=p.atmosphereMass;
  sim.expansion._evolvePlanetEnvironments(1);
  assert.equal(p.stellarFlareExposure,1);
  assert.equal(sim.expansion.history.stellarFlareImpacts,1);
