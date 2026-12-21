@@ -182,10 +182,10 @@ export class StellarExpansion {
       const radialVelocity=((p.orbitalX??orbit)*finite(p.orbitalVx)+(p.orbitalY??0)*finite(p.orbitalVy))/orbit;
       const circularVelocity=Math.sqrt(Math.max(.0001,this.sim.G*Math.max(.01,star.mass)/orbit));
       const eccentricity=clamp(Math.abs(radialVelocity)/Math.max(.0001,circularVelocity),0,.8);
-      const tidalHeating=p.mass*eccentricity*eccentricity*.00008*dt;
+      const tidalHeating=p.mass*eccentricity*eccentricity*.001*dt;
       if(tidalHeating>0){p.internalHeat+=tidalHeating;p.tidalHeatingEnergy=(p.tidalHeatingEnergy||0)+tidalHeating;}
       const tidalActive=eccentricity>.12;
-      if(Boolean(p.tidalHeatingActive)!==tidalActive){p.tidalHeatingActive=tidalActive;if(tidalActive){this.history.tidalHeatingEvents++;this._record("tidal-heating-onset",{planetId:p.id,eccentricity,heatingRate:p.mass*eccentricity*eccentricity*.00008});}else this._record("tidal-heating-decline",{planetId:p.id,eccentricity});}
+      if(Boolean(p.tidalHeatingActive)!==tidalActive){p.tidalHeatingActive=tidalActive;if(tidalActive){this.history.tidalHeatingEvents++;this._record("tidal-heating-onset",{planetId:p.id,eccentricity,heatingRate:p.mass*eccentricity*eccentricity*.001});}else this._record("tidal-heating-decline",{planetId:p.id,eccentricity});}
       const pressure=Math.max(0,finite(p.atmosphereMass))/Math.max(.01,p.mass)*180;
       p.atmospherePressure=pressure;
       const greenhouse=clamp(Math.log1p(pressure*p.greenhouseGas)*22,0,115);
@@ -209,7 +209,7 @@ export class StellarExpansion {
       p.volcanicActivity=clamp(p.tectonicActivity*(p.greenhouseGas+.1),0,1);
       this._evolvePlanetChemistry(p,dt,stellarFlux*(flareActive?3:1));
       const climateRegime=p.climateTemperature>420?"runaway-greenhouse":p.climateTemperature<235?"global-ice":p.waterFraction<.025?"desiccated":p.climateTemperature>340?"hot-arid":p.climateTemperature>=250&&p.climateTemperature<=330&&p.waterFraction>.08?"temperate":"transitional";
-      if(p.climateRegime!==climateRegime){const previous=p.climateRegime||"unclassified";p.climateRegime=climateRegime;this.history.climateTransitions++;this._record("climate-regime-transition",{planetId:p.id,from:previous,to:climateRegime,temperature:p.climateTemperature,waterFraction:p.waterFraction});}
+      if(p.climateRegime!==climateRegime){const previous=p.climateRegime;p.climateRegime=climateRegime;if(previous){this.history.climateTransitions++;this._record("climate-regime-transition",{planetId:p.id,from:previous,to:climateRegime,temperature:p.climateTemperature,waterFraction:p.waterFraction});}}
       if(![p.mass,p.atmosphereMass,p.climateTemperature,p.habitability,p.climateStability,p.oceanMass].every(Number.isFinite))this.audit.invalidPlanets++;
     }
   }
