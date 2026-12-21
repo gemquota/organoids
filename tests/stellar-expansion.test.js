@@ -185,3 +185,29 @@ test("organic precursor synthesis consumes reactants and sterilisation can recov
  p.climateTemperature=300;sim.expansion._evolvePlanetChemistry(p,1,1);assert.equal(p.chemistrySterilised,false);
  assert.equal(sim.expansion.history.chemistrySterilisations,1);assert.equal(sim.expansion.history.chemistryRecoveries,1);
 });
+
+test("stellar flares erode atmospheres and expose worlds to episodic photochemistry",()=>{
+ const sim=new StellarEvolution({count:0,G:1});
+ sim.stars.push({id:1,kind:"star",mass:40,age:10,lifetime:1000,x:0,y:0});
+ const p={id:71,starId:1,mass:10,kind:"ocean",orbitRadius:150,orbitalX:150,orbitalY:0,orbitalVx:0,orbitalVy:0,radius:3,temperature:1,climateTemperature:288,atmosphereMass:.5,waterFraction:.45,oceanMass:2,metallicity:.1,age:40,composition:{silicate:5,metal:3,volatile:2},habitability:0,internalHeat:1,geologicalActivity:.8,greenhouseGas:.3};
+ sim.expansion.planets.push(p);const before=p.atmosphereMass;
+ sim.expansion._evolvePlanetEnvironments(1);
+ assert.equal(p.stellarFlareExposure,1);
+ assert.equal(sim.expansion.history.stellarFlareImpacts,1);
+ assert.ok(p.atmosphereMass<before);
+ assert.ok(sim.expansion.events.some(e=>e.type==="stellar-flare-impact"));
+});
+test("eccentric planetary orbits generate tidal heat and climate regimes transition explicitly",()=>{
+ const sim=new StellarEvolution({count:0,G:1});
+ sim.stars.push({id:2,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
+ const p={id:72,starId:2,mass:10,kind:"rocky",orbitRadius:100,orbitalX:100,orbitalY:0,orbitalVx:.4,orbitalVy:0,radius:3,temperature:1,climateTemperature:288,atmosphereMass:.1,waterFraction:.1,oceanMass:0,metallicity:.1,age:40,composition:{silicate:8,metal:2},habitability:0,internalHeat:1,geologicalActivity:.4,greenhouseGas:.2};
+ sim.expansion.planets.push(p);const heat=p.internalHeat;
+ sim.expansion._evolvePlanetEnvironments(10);
+ assert.ok(p.internalHeat>heat);
+ assert.ok(p.tidalHeatingEnergy>0);
+ assert.equal(p.tidalHeatingActive,true);
+ assert.ok(sim.expansion.history.tidalHeatingEvents>=1);
+ assert.ok(["runaway-greenhouse","global-ice","desiccated","hot-arid","temperate","transitional"].includes(p.climateRegime));
+ assert.ok(sim.expansion.events.some(e=>e.type==="tidal-heating-onset"));
+ assert.ok(sim.expansion.events.some(e=>e.type==="climate-regime-transition"));
+});
