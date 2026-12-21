@@ -27,8 +27,9 @@ test("Barnes-Hut gravity accelerates two atoms toward one another",()=>{
 
 test("dense gas waits through cloud collapse before forming a protostar",()=>{
   const sim=new StellarEvolution({count:0,G:.01});
-  sim.gas=Array.from({length:48},(_,i)=>({id:i+1,kind:"atom",element:i%5===0?"He":"H",mass:i%5===0?4:1,x:500+Math.cos(i*Math.PI/24)*5,y:350+Math.sin(i*Math.PI/12)*5,vx:0,vy:0}));
-  sim.nextId=49;
+  assert.equal(sim.collapseThresholdScale,2,"the default collapse threshold is doubled");
+  sim.gas=Array.from({length:96},(_,i)=>({id:i+1,kind:"atom",element:i%5===0?"He":"H",mass:i%5===0?4:1,x:500+Math.cos(i*Math.PI/24)*5,y:350+Math.sin(i*Math.PI/12)*5,vx:0,vy:0}));
+  sim.nextId=97;
   const before=sim.totalMass;
   sim._updateClouds(1);
   assert.equal(sim.clouds.length,0,"clouds must remain hidden during the persistence window");
