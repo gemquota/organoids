@@ -157,7 +157,7 @@ export class StellarExpansion {
     const energy=clamp(uv*.65+geo*.35,0,1),precursorPotential=(a.CH4+a.CO2*.18)*Math.min(1,ocean/Math.max(.01,p.mass)*12);
     const synthesis=Math.min(precursorPotential,dt*precursorPotential*.000025*energy*clamp(o.nutrients/Math.max(.001,p.mass*.00005),0,2));
     if(synthesis>0){const methaneUse=Math.min(a.CH4,synthesis*.65),carbonUse=Math.min(a.CO2,synthesis-methaneUse);a.CH4-=methaneUse;a.CO2-=carbonUse;p.organicPrecursors+=methaneUse+carbonUse;p.chemistryHistory.organicSynthesis+=methaneUse+carbonUse;}
-    const severe=temperature>650||stellarFlux>18;
+    const severe=temperature>650||stellarFlux>18||(p.majorImpactSterilisedUntil||0)>this.elapsed;
     if(severe&&!p.chemistrySterilised){p.chemistrySterilised=true;p.organicPrecursors*=.08;p.chemistryHistory.sterilisation++;p.chemistryHistory.lastEventTime=this.elapsed;this.history.chemistrySterilisations++;this._record("planetary-chemistry-sterilisation",{planetId:p.id,temperature,stellarFlux});}
     else if(!severe&&p.chemistrySterilised&&temperature<420&&stellarFlux<10){p.chemistrySterilised=false;p.chemistryHistory.recovery++;p.chemistryHistory.lastEventTime=this.elapsed;this.history.chemistryRecoveries++;this._record("planetary-chemistry-recovery",{planetId:p.id,temperature,stellarFlux});}
     if(p.organicPrecursors>0&&temperature>420)p.organicPrecursors*=Math.exp(-dt*.0008);
@@ -194,7 +194,7 @@ export class StellarExpansion {
       if(Math.abs(seasonalAmplitude)>12&&p.lastSeasonPhase!==Math.floor((orbitalPhase+Math.PI)/(Math.PI/2))){p.lastSeasonPhase=Math.floor((orbitalPhase+Math.PI)/(Math.PI*2));this.history.seasonalCycles++;}
       // Large impacts are episodic, deterministic and destructive, not free mass injections.
       const impactCycle=Math.floor((this.elapsed+(p.id||0)*31)/2400);
-      if(p.lastMajorImpactCycle!==undefined&&impactCycle>p.lastMajorImpactCycle){const energy=p.mass*.002,stripped=Math.min(p.atmosphereMass||0,(p.atmosphereMass||0)*.025);p.impactEnergy=(p.impactEnergy||0)+energy;p.atmosphereMass-=stripped;p.mass=Math.max(.001,p.mass-stripped);this.escapedAtmosphereMass+=stripped;p.escapedAtmosphere=(p.escapedAtmosphere||0)+stripped;p.impactCount=(p.impactCount||0)+1;p.organicPrecursors=(p.organicPrecursors||0)*.35;p.chemistrySterilised=true;this.history.majorImpacts++;this._record("major-impact-event",{planetId:p.id,cycle:impactCycle,energyProxy:energy,atmosphereEjected:stripped,chemistryShock:true});}
+      if(p.lastMajorImpactCycle!==undefined&&impactCycle>p.lastMajorImpactCycle){const energy=p.mass*.002,stripped=Math.min(p.atmosphereMass||0,(p.atmosphereMass||0)*.025);p.impactEnergy=(p.impactEnergy||0)+energy;p.atmosphereMass-=stripped;p.mass=Math.max(.001,p.mass-stripped);this.escapedAtmosphereMass+=stripped;p.escapedAtmosphere=(p.escapedAtmosphere||0)+stripped;p.impactCount=(p.impactCount||0)+1;p.organicPrecursors=(p.organicPrecursors||0)*.35;p.chemistrySterilised=true;p.majorImpactSterilisedUntil=this.elapsed+200;this.history.majorImpacts++;this._record("major-impact-event",{planetId:p.id,cycle:impactCycle,energyProxy:energy,atmosphereEjected:stripped,chemistryShock:true});}
       p.lastMajorImpactCycle=impactCycle;
       // Eccentric orbits dissipate orbital energy as internal heat, feeding tectonics and volcanism.
       const radialVelocity=((p.orbitalX??orbit)*finite(p.orbitalVx)+(p.orbitalY??0)*finite(p.orbitalVy))/orbit;
