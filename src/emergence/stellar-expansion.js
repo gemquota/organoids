@@ -10,7 +10,7 @@ export class StellarExpansion {
     this.sim=sim;this.seed=((sim.seed??1)^0x9e3779b9)>>>0;this.random=()=>{this.seed=(this.seed+0x6D2B79F5)>>>0;let t=this.seed;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296};this.cols=options.regionCols||8;this.rows=options.regionRows||6;
     this.regions=[];this.clusters=[];this.disks=[];this.planets=[];this.moons=[];this.rings=[];this.events=[];this.escapedAtmosphereMass=0;
     this.nextPlanetId=1;this.nextMoonId=1;this.nextRingId=1;this.nextDiskId=1;this.elapsed=0;this.eventCursor=0;this.audit={massLedgerErrors:0,invalidPlanets:0,regionUpdates:0,feedbackEvents:0,compactUpdates:0,planetFormations:0,chemistryEvents:0};
-    this.history={clustersFormed:0,clustersDispersed:0,gasConsumed:0,gasReturned:0,metalsTransported:0,compactAccretion:0,compactMergers:0,gravitationalWaveEnergy:0,disksFormed:0,disksDispersed:0,diskMassAllocated:0,diskMassReturned:0,planetaryMassFormed:0,planetsFormed:0,planetaryImpacts:0,planetaryEncounters:0,planetaryMergers:0,planetaryScattering:0,planetaryDebris:0,moonsFormed:0,moonDisruptions:0,resonancesDetected:0,atmospheresFormed:0,prebioticTransitions:0,chemistrySterilisations:0,chemistryRecoveries:0};
+    this.history={clustersFormed:0,clustersDispersed:0,gasConsumed:0,gasReturned:0,metalsTransported:0,compactAccretion:0,compactMergers:0,gravitationalWaveEnergy:0,disksFormed:0,disksDispersed:0,diskMassAllocated:0,diskMassReturned:0,planetaryMassFormed:0,planetsFormed:0,planetaryImpacts:0,planetaryEncounters:0,planetaryMergers:0,planetaryScattering:0,planetaryDebris:0,moonsFormed:0,moonDisruptions:0,resonancesDetected:0,atmospheresFormed:0,prebioticTransitions:0,chemistrySterilisations:0,chemistryRecoveries:0,stellarFlareImpacts:0,tidalHeatingEvents:0,climateTransitions:0};
     for(let y=0;y<this.rows;y++)for(let x=0;x<this.cols;x++)this.regions.push({id:y*this.cols+x,x,y,gasMass:0,metalMass:0,temperature:0.08,starFormationRate:0,feedback:0,age:0,generation:1,clusterIds:[],history:{starsBorn:0,supernovae:0,metalsReceived:0,gasLost:0}});
     this._refreshRegions(true);
   }
@@ -174,6 +174,18 @@ export class StellarExpansion {
       p.geologicalActivity=clamp(finite(p.geologicalActivity??.5)*Math.exp(-dt*.0008)+p.internalHeat/Math.max(.1,p.mass)*.0004,0,1);
       const orbit=Math.max(1,Math.hypot(p.orbitalX??p.orbitRadius, p.orbitalY??0));
       const stellarFlux=Math.max(.0001,Math.pow(Math.max(.1,star.mass/40),2.2)*Math.pow(150/orbit,2));
+      // Young main-sequence stars produce recurring flare windows. Flares accelerate atmospheric erosion
+      // and photochemistry without injecting or deleting matter from the model.
+      const activityClock=this.elapsed+(star.id||0)*37,flareCycle=Math.floor(activityClock/1200),flareActive=star.kind==="star"&&(activityClock%1200)<18;
+      if(flareActive&&p.lastFlareCycle!==flareCycle){p.lastFlareCycle=flareCycle;p.stellarFlareExposure=(p.stellarFlareExposure||0)+1;this.history.stellarFlareImpacts++;this._record("stellar-flare-impact",{starId:star.id,planetId:p.id,cycle:flareCycle,orbitRadius:orbit});}
+      // Eccentric orbits dissipate orbital energy as internal heat, feeding tectonics and volcanism.
+      const radialVelocity=((p.orbitalX??orbit)*finite(p.orbitalVx)+(p.orbitalY??0)*finite(p.orbitalVy))/orbit;
+      const circularVelocity=Math.sqrt(Math.max(.0001,this.sim.G*Math.max(.01,star.mass)/orbit));
+      const eccentricity=clamp(Math.abs(radialVelocity)/Math.max(.0001,circularVelocity),0,.8);
+      const tidalHeating=p.mass*eccentricity*eccentricity*.00008*dt;
+      if(tidalHeating>0){p.internalHeat+=tidalHeating;p.tidalHeatingEnergy=(p.tidalHeatingEnergy||0)+tidalHeating;}
+      const tidalActive=eccentricity>.12;
+      if(Boolean(p.tidalHeatingActive)!==tidalActive){p.tidalHeatingActive=tidalActive;if(tidalActive){this.history.tidalHeatingEvents++;this._record("tidal-heating-onset",{planetId:p.id,eccentricity,heatingRate:p.mass*eccentricity*eccentricity*.00008});}else this._record("tidal-heating-decline",{planetId:p.id,eccentricity});}
       const pressure=Math.max(0,finite(p.atmosphereMass))/Math.max(.01,p.mass)*180;
       p.atmospherePressure=pressure;
       const greenhouse=clamp(Math.log1p(pressure*p.greenhouseGas)*22,0,115);
@@ -182,7 +194,7 @@ export class StellarExpansion {
       p.climateTemperature=clamp(prior+(equilibrium+greenhouse-prior)*Math.min(1,dt*.18),3,1800);
       p.temperature=p.climateTemperature/288;
       const retention=clamp(Math.sqrt(Math.max(.01,p.mass)/Math.max(.1,p.radius))*.25,.03,1);
-      const escapeRate=(p.atmosphereMass||0)*dt*.000012*(1+stellarFlux*2)*(1-retention);
+      const escapeRate=(p.atmosphereMass||0)*dt*.000012*(1+stellarFlux*2)*(1-retention)*(flareActive?12:1);
       const lost=Math.min(Math.max(0,p.atmosphereMass||0),escapeRate);
       if(lost>0){p.atmosphereMass-=lost;p.mass=Math.max(.001,p.mass-lost);p.escapedAtmosphere=(p.escapedAtmosphere||0)+lost;this.escapedAtmosphereMass+=lost;}
       if(p.geologicalActivity>.2&&p.atmosphereMass>0){const outgas=Math.min(p.mass*.000002*dt,p.mass*.00001,p.atmosphereMass*.001);p.greenhouseGas=clamp(p.greenhouseGas+outgas/Math.max(.01,p.mass)*12,0,1);}
@@ -195,7 +207,9 @@ export class StellarExpansion {
       else if(p.climateTemperature>245&&p.climateTemperature<330&&p.waterFraction>.08&&p.oceanMass<p.mass*.3){const condensed=Math.min(p.mass*.3-p.oceanMass,dt*p.mass*.00002);p.oceanMass+=condensed;}
       p.tectonicActivity=p.geologicalActivity*(p.kind==="rocky"||p.kind==="ocean"?1:.25);
       p.volcanicActivity=clamp(p.tectonicActivity*(p.greenhouseGas+.1),0,1);
-      this._evolvePlanetChemistry(p,dt,stellarFlux);
+      this._evolvePlanetChemistry(p,dt,stellarFlux*(flareActive?3:1));
+      const climateRegime=p.climateTemperature>420?"runaway-greenhouse":p.climateTemperature<235?"global-ice":p.waterFraction<.025?"desiccated":p.climateTemperature>340?"hot-arid":p.climateTemperature>=250&&p.climateTemperature<=330&&p.waterFraction>.08?"temperate":"transitional";
+      if(p.climateRegime!==climateRegime){const previous=p.climateRegime||"unclassified";p.climateRegime=climateRegime;this.history.climateTransitions++;this._record("climate-regime-transition",{planetId:p.id,from:previous,to:climateRegime,temperature:p.climateTemperature,waterFraction:p.waterFraction});}
       if(![p.mass,p.atmosphereMass,p.climateTemperature,p.habitability,p.climateStability,p.oceanMass].every(Number.isFinite))this.audit.invalidPlanets++;
     }
   }
