@@ -200,7 +200,7 @@ test("stellar flares erode atmospheres and expose worlds to episodic photochemis
 test("eccentric planetary orbits generate tidal heat and climate regimes transition explicitly",()=>{
  const sim=new StellarEvolution({count:0,G:1});
  sim.stars.push({id:2,kind:"star",mass:40,age:100,lifetime:1000,x:0,y:0});
- const p={id:72,starId:2,mass:10,kind:"rocky",orbitRadius:100,orbitalX:100,orbitalY:0,orbitalVx:.4,orbitalVy:0,radius:3,temperature:1,climateTemperature:288,atmosphereMass:.1,waterFraction:.1,oceanMass:0,metallicity:.1,age:40,composition:{silicate:8,metal:2},habitability:0,internalHeat:1,geologicalActivity:.4,greenhouseGas:.2};
+ const p={id:72,starId:2,mass:10,kind:"rocky",orbitRadius:100,orbitalX:100,orbitalY:0,orbitalVx:.4,orbitalVy:0,radius:3,temperature:1,climateTemperature:288,atmosphereMass:.1,waterFraction:.1,oceanMass:0,metallicity:.1,age:40,composition:{silicate:8,metal:2},habitability:0,internalHeat:1,geologicalActivity:.4,greenhouseGas:.2,climateRegime:"global-ice"};
  sim.expansion.planets.push(p);const heat=p.internalHeat;
  sim.expansion._evolvePlanetEnvironments(10);
  assert.ok(p.internalHeat>heat);
