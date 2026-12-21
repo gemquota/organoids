@@ -69,7 +69,7 @@ test("supernova ejects heavier atoms into the gas and leaves a remnant",()=>{
 });
 
 test("seeded gas forms stars and returns fusion products within two simulated minutes",()=>{
-  const sim=new StellarEvolution({count:640,seed:20261215,G:180,width:1000,height:700});
+  const sim=new StellarEvolution({count:640,seed:20261215,G:180,width:1000,height:700,collapseThresholdScale:1});
   const initialMass=sim.totalMass;for(let t=0;t<120;t++)sim.step(1);
   assert.ok(sim.formedProtostars>0,"gravity should first condense gas into protostars");
   assert.ok(sim.formedStars>0,"continued accretion should eventually ignite stars");
