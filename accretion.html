@@ -34,9 +34,14 @@ html,body{width:100%;height:100%;overscroll-behavior:none;touch-action:pan-x pan
 .slider-drawer-help{margin:10px 0 0;color:#72918d;font-size:9px;line-height:1.45}
 #debugConsole{position:fixed;left:12px;bottom:12px;width:min(520px,calc(100vw - 24px));height:190px;display:flex;flex-direction:column;overflow:hidden;cursor:pointer;box-shadow:0 5px 24px #0009;user-select:text}
 #debugConsole[hidden]{display:none}
-#debugHeader{padding:6px 9px;background:#10272b;border-bottom:1px solid #35615d;display:flex;justify-content:space-between;pointer-events:none}
+#debugHeader{padding:6px 7px 6px 9px;background:#10272b;border-bottom:1px solid #35615d;display:flex;align-items:center;justify-content:space-between;gap:10px}
+#debugHeaderTitle{pointer-events:none}
+#debugHeaderActions{display:flex;align-items:center;gap:9px}
 #debugLog{padding:7px 9px;overflow:auto;white-space:pre-wrap;line-height:1.45;flex:1;color:#a9c8c3;pointer-events:none}
 #debugHint{color:#6caaa0}
+#debugClear{width:22px;height:22px;padding:0;border:1px solid #54736e;border-radius:4px;background:#18363a;color:#c8ded9;font:16px/18px ui-monospace,monospace;cursor:pointer;display:grid;place-items:center}
+#debugClear:active{background:#31504d}
+#debugClear:focus-visible{outline:2px solid #8bcfc1;outline-offset:2px}
 
 #entityToggle{padding:7px 10px;cursor:pointer;font:11px ui-monospace,monospace;color:#b8d8d5;background:rgba(5,18,22,.92);border:1px solid #35615d;border-radius:5px}
 #entityPanel{position:fixed;right:12px;top:52px;bottom:12px;z-index:8;width:min(390px,calc(100vw - 24px));display:none;grid-template-rows:auto auto minmax(110px,1fr) auto;background:#081619f5;border:1px solid #35615d;border-radius:7px;box-shadow:0 12px 40px #000b;backdrop-filter:blur(14px);overflow:hidden}
@@ -164,7 +169,7 @@ html,body{width:100%;height:100%;overscroll-behavior:none;touch-action:pan-x pan
 <div class="range-control"><label for="fusionThroughput">Fusion channel throughput</label><output id="fusionThroughputValue">1</output><input id="fusionThroughput" type="range" min="0" max="3" step="0.05" value="1"></div>
 <p class="slider-drawer-help">Field settings, stimulus and spatial construction settings apply after WORLD RESET. Damping and energy maintenance apply live.</p>
 </div>
-<small style="display:block;color:#72918d;margin-top:10px">Changes apply live. RESET ALL restores parameter defaults; WORLD RESET restarts the simulation. Tap the console to copy its complete log.</small></section><section id="debugConsole" role="button" tabindex="0" aria-label="Copy debug console log"><div id="debugHeader"><span>DEBUG CONSOLE · LIVE</span><span id="debugHint">TAP TO COPY</span></div><pre id="debugLog"></pre></section>
+<small style="display:block;color:#72918d;margin-top:10px">Changes apply live. RESET ALL restores parameter defaults; WORLD RESET restarts the simulation. Tap the console to copy its complete log.</small></section><section id="debugConsole" role="button" tabindex="0" aria-label="Tap to copy debug console log"><div id="debugHeader"><span id="debugHeaderTitle">DEBUG CONSOLE · LIVE</span><div id="debugHeaderActions"><span id="debugHint">TAP TO COPY</span><button id="debugClear" type="button" aria-label="Clear and close debug console" title="Clear and close">×</button></div></div><pre id="debugLog"></pre></section>
 <script type="module" src="./src/ui/simulation-slider-drawer.js"></script><script type="module">
 function measureSolventClusters(entities,{radius=18,minTargetMass=18,impactSpeedThreshold=.2,previousAttachments=new Map()}={}){
  const waters=entities.filter(e=>e.type==='water'&&!e.parent&&e.properties),targets=entities.filter(e=>!e.parent&&e.type!=='water'&&e.properties&&Number(e.properties.mass)>=minTargetMass),nextAttachments=new Map(),clusters=new Map();
@@ -351,8 +356,9 @@ function buildRunSummary(){
   ''
  ].join('\n');
 }
-function copyDebug(){const payload=buildRunSummary()+debugLines.join('\n');const copied=()=>{debugHint.textContent='COPIED ✓';setTimeout(()=>{debugHint.textContent='TAP TO COPY'},1600)};const fallback=()=>{const field=document.createElement('textarea');field.value=payload;field.setAttribute('readonly','');field.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';document.body.appendChild(field);field.select();field.setSelectionRange(0,field.value.length);let ok=false;try{ok=document.execCommand('copy')}catch{}field.remove();if(ok)copied();else debugHint.textContent='COPY FAILED · SELECT LOG'};if(navigator.clipboard?.writeText){navigator.clipboard.writeText(payload).then(copied).catch(fallback)}else fallback()}
-debugPanel.addEventListener('click',copyDebug);debugOutput.addEventListener('click',copyDebug);debugPanel.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();copyDebug()}});
+function copyDebug(){const payload=buildRunSummary()+debugLines.join('\\n');const copied=()=>{debugHint.textContent='COPIED ✓';setTimeout(()=>{if(!debugPanel.hidden)debugHint.textContent='TAP TO COPY'},1600)};const fallback=()=>{const field=document.createElement('textarea');field.value=payload;field.setAttribute('readonly','');field.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';document.body.appendChild(field);field.select();field.setSelectionRange(0,field.value.length);let ok=false;try{ok=document.execCommand('copy')}catch{}field.remove();if(ok)copied();else debugHint.textContent='COPY FAILED · SELECT LOG'};if(navigator.clipboard?.writeText){navigator.clipboard.writeText(payload).then(copied).catch(fallback)}else fallback()}
+function clearDebug(){debugLines.length=0;debugGroups.clear();debugOutput.textContent='';debugPanel.hidden=true;debugToggle.checked=false;debugEnabled=false;try{localStorage.setItem('organoids.debugConsole','off')}catch{}}
+debugPanel.addEventListener('click',copyDebug);debugPanel.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();copyDebug()}});document.querySelector('#debugClear').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();clearDebug()});
 addEventListener('error',e=>log('error',e.message||'Window error',{file:e.filename,line:e.lineno}));
 addEventListener('unhandledrejection',e=>log('error','Unhandled promise rejection',String(e.reason)));
 log('info','Debug console initialised',{defaultVisible:true,capacity:400});
