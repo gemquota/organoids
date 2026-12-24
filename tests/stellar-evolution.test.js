@@ -74,7 +74,7 @@ test("seeded gas forms stars and returns fusion products within two simulated mi
   const initialMass=sim.totalMass;for(let t=0;t<120;t++)sim.step(1);
   assert.ok(sim.formedProtostars>0,"gravity should first condense gas into protostars");
   assert.ok(sim.formedStars>0,"continued accretion should eventually ignite stars");
-  assert.ok(sim.supernovae>0,"at least one short-lived star should reach supernova");
+  assert.ok(sim.supernovae>0,"at least one short-lived star should reach supernova: "+JSON.stringify({formed:sim.formedStars,stars:sim.stars.map(x=>({kind:x.kind,mass:x.mass,initialMass:x.initialMass,age:x.age,lifetime:x.lifetime,fate:x.fate?.type})),events:sim.events.map(x=>x.type)}));
   assert.ok(sim.events.some(e=>e.type==="supernova"&&Object.keys(e.elements).some(k=>["C","O","Ne","Mg","Si","Fe"].includes(k))),"supernovae should eject synthesised heavy elements");
   assert.ok(Math.abs(sim.totalMass+sim.fusionEnergy-sim.inflowMass-initialMass)<5,JSON.stringify({totalMass:sim.totalMass,fusionEnergy:sim.fusionEnergy,inflowMass:sim.inflowMass,initialMass}));
 });
