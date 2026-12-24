@@ -351,8 +351,8 @@ function buildRunSummary(){
   ''
  ].join('\n');
 }
-function copyDebug(){const payload=buildRunSummary()+debugLines.join('\n');if(navigator.clipboard?.writeText){navigator.clipboard.writeText(payload).then(()=>{debugHint.textContent='COPIED ✓';setTimeout(()=>debugHint.textContent='TAP TO COPY',1400)}).catch(()=>{debugHint.textContent='COPY FAILED'})}else{debugHint.textContent='CLIPBOARD UNAVAILABLE'}}
-debugPanel.addEventListener('click',copyDebug);debugPanel.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();copyDebug()}});
+function copyDebug(){const payload=buildRunSummary()+debugLines.join('\n');const copied=()=>{debugHint.textContent='COPIED ✓';setTimeout(()=>{debugHint.textContent='TAP TO COPY'},1600)};const fallback=()=>{const field=document.createElement('textarea');field.value=payload;field.setAttribute('readonly','');field.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';document.body.appendChild(field);field.select();field.setSelectionRange(0,field.value.length);let ok=false;try{ok=document.execCommand('copy')}catch{}field.remove();if(ok)copied();else debugHint.textContent='COPY FAILED · SELECT LOG'};if(navigator.clipboard?.writeText){navigator.clipboard.writeText(payload).then(copied).catch(fallback)}else fallback()}
+debugPanel.addEventListener('click',copyDebug);debugOutput.addEventListener('click',copyDebug);debugPanel.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();copyDebug()}});
 addEventListener('error',e=>log('error',e.message||'Window error',{file:e.filename,line:e.lineno}));
 addEventListener('unhandledrejection',e=>log('error','Unhandled promise rejection',String(e.reason)));
 log('info','Debug console initialised',{defaultVisible:true,capacity:400});
