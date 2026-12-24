@@ -1,4 +1,5 @@
-import {StellarExpansion} from "./stellar-expansion.js";
+import {StellarExpansion,STELLAR_EXPANSION_PARAMETERS} from "./stellar-expansion.js";
+export {STELLAR_EXPANSION_PARAMETERS };
 const ELEMENTS=Object.freeze({H:{mass:1,color:"#d8efff"},He:{mass:4,color:"#ffe4a1"},Li:{mass:7,color:"#d9a7ff"},C:{mass:12,color:"#8fd3c8"},N:{mass:14,color:"#a8e6a1"},O:{mass:16,color:"#8fc4ff"},Ne:{mass:20,color:"#b6a5ff"},Na:{mass:23,color:"#d8b56c"},Mg:{mass:24,color:"#d6b6a0"},Al:{mass:27,color:"#c6c6d8"},Si:{mass:28,color:"#e8a77c"},S:{mass:32,color:"#e9df74"},Ca:{mass:40,color:"#e9c9a8"},Ti:{mass:48,color:"#b4b9c8"},Cr:{mass:52,color:"#9fc4a9"},Mn:{mass:55,color:"#c7a2a2"},Fe:{mass:56,color:"#ff806d"},Co:{mass:59,color:"#8ea9c8"},Ni:{mass:58,color:"#b8c4d8"},Cu:{mass:63,color:"#d68b62"},Zn:{mass:64,color:"#b2c4a0"},Sr:{mass:88,color:"#a8c8ff"},Ba:{mass:137,color:"#c3a6ed"},Au:{mass:197,color:"#f5cf55"},Pb:{mass:208,color:"#8e9aaf"},U:{mass:238,color:"#83d3a5"}});
 const ORDER=Object.keys(ELEMENTS),isMetal=e=>e!=="H"&&e!=="He"&&e!=="Li",clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),key=(x,y,s)=>Math.floor(x/s)+","+Math.floor(y/s);
 class Quad{
