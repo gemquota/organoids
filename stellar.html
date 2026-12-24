@@ -439,10 +439,10 @@ $('velocityDamping')?.addEventListener('input',()=>{const v=Number($('velocityDa
   }
   root.append(cat);
  }
- const overview=document.getElementById('planetaryDetail');if(overview)overview.after(root);else panel.append(root);
+ const assigned=new Set(groups.flatMap(category=>category.subs.flatMap(sub=>sub.ids)));const unassigned=[...oldControls.keys()].filter(id=>id&&!assigned.has(id));if(unassigned.length){const extra=document.createElement('details');extra.className='hierarchy-category';extra.innerHTML='<summary>13 · Additional parameters ('+unassigned.length+')</summary>';const body=document.createElement('div');body.className='hierarchy-controls';for(const id of unassigned){const node=oldControls.get(id);if(node&&!moved.has(id)){body.append(node);moved.add(id)}}extra.append(body);root.append(extra)}\n const overview=document.getElementById('planetaryDetail');if(overview)overview.after(root);else panel.append(root);
  const shortcut=document.createElement('button');shortcut.id='stellarParameterShortcut';shortcut.type='button';shortcut.textContent='216 PARAMETERS ↓';shortcut.setAttribute('aria-label','Jump to all 216 simulation parameters');
  shortcut.style.cssText='display:block;position:sticky;top:0;z-index:5;width:100%;margin:8px 0;padding:11px 12px;border:1px solid #4b7899;border-radius:9px;background:#12314a;color:#e8f6ff;font:700 10px ui-monospace,monospace;letter-spacing:.08em;text-align:left;box-shadow:0 4px 16px #0008;cursor:pointer';
- shortcut.addEventListener('click',()=>{root.scrollIntoView({behavior:'smooth',block:'start'});const first=root.querySelector('.hierarchy-category');if(first)first.open=true;});
+ shortcut.addEventListener('click',()=>{root.querySelectorAll('details').forEach(detail=>{detail.open=true});root.style.display='block';root.scrollIntoView({behavior:'auto',block:'start'});const panelTop=panel.getBoundingClientRect().top;const rootTop=root.getBoundingClientRect().top;panel.scrollTop+=rootTop-panelTop-12;});
  const sub=document.getElementById('sub');if(sub&&sub.parentNode===panel)sub.after(shortcut);else panel.prepend(shortcut);
  window.__stellarAdvancedTargets=targets;
 })();
