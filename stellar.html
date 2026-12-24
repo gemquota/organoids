@@ -439,6 +439,11 @@ $('velocityDamping')?.addEventListener('input',()=>{const v=Number($('velocityDa
   }
   root.append(cat);
  }
- const overview=document.getElementById('planetaryDetail');if(overview)overview.after(root);else panel.append(root);window.__stellarAdvancedTargets=targets;
+ const overview=document.getElementById('planetaryDetail');if(overview)overview.after(root);else panel.append(root);
+ const shortcut=document.createElement('button');shortcut.id='stellarParameterShortcut';shortcut.type='button';shortcut.textContent='216 PARAMETERS ↓';shortcut.setAttribute('aria-label','Jump to all 216 simulation parameters');
+ shortcut.style.cssText='display:block;position:sticky;top:0;z-index:5;width:100%;margin:8px 0;padding:11px 12px;border:1px solid #4b7899;border-radius:9px;background:#12314a;color:#e8f6ff;font:700 10px ui-monospace,monospace;letter-spacing:.08em;text-align:left;box-shadow:0 4px 16px #0008;cursor:pointer';
+ shortcut.addEventListener('click',()=>{root.scrollIntoView({behavior:'smooth',block:'start'});const first=root.querySelector('.hierarchy-category');if(first)first.open=true;});
+ const sub=document.getElementById('sub');if(sub&&sub.parentNode===panel)sub.after(shortcut);else panel.prepend(shortcut);
+ window.__stellarAdvancedTargets=targets;
 })();
 </script></body></html>
