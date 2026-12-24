@@ -12,7 +12,8 @@ test("startup is atom-resolved hydrogen and helium gas with no earlier particles
   assert.equal(sim.snapshot().clouds,0);
   assert.ok(sim.gas.every(a=>a.kind==="atom"&&(a.element==="H"||a.element==="He"||a.element==="Li")));
   const helium=sim.gas.filter(a=>a.element==="He").length;
-  assert.ok(helium>20&&helium<80);\n  assert.equal(sim.gas.filter(a=>a.element==="Li").length,1);
+  assert.ok(helium>20&&helium<80);
+  assert.equal(sim.gas.filter(a=>a.element==="Li").length,1);
 });
 
 test("Barnes-Hut gravity accelerates two atoms toward one another",()=>{
