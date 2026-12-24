@@ -10,9 +10,9 @@ test("startup is atom-resolved hydrogen and helium gas with no earlier particles
   assert.equal(sim.stars.length,0);
   assert.equal(sim.snapshot().protostars,0);
   assert.equal(sim.snapshot().clouds,0);
-  assert.ok(sim.gas.every(a=>a.kind==="atom"&&(a.element==="H"||a.element==="He")));
+  assert.ok(sim.gas.every(a=>a.kind==="atom"&&(a.element==="H"||a.element==="He"||a.element==="Li")));
   const helium=sim.gas.filter(a=>a.element==="He").length;
-  assert.ok(helium>20&&helium<80);
+  assert.ok(helium>20&&helium<80);\n  assert.equal(sim.gas.filter(a=>a.element==="Li").length,1);
 });
 
 test("Barnes-Hut gravity accelerates two atoms toward one another",()=>{
@@ -109,8 +109,8 @@ test("snapshot separates current inventories from cumulative histories",()=>{
   const snap=sim.snapshot();
   assert.equal(snap.gasAtoms,80);
   assert.equal(snap.historicalEntities.protostarsFormed,0);
-  assert.equal(snap.historicalElements.H+snap.historicalElements.He,80);
-  assert.ok(snap.currentElements.H+snap.currentElements.He>=80);
+  assert.equal(snap.historicalElements.H+snap.historicalElements.He+snap.historicalElements.Li,80);
+  assert.ok(snap.currentElements.H+snap.currentElements.He+snap.currentElements.Li>=80);
 });
 
 test("cloud indicators require sustained dense clusters and resist flicker",()=>{
