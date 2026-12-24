@@ -17,7 +17,7 @@ export class StellarExpansion {
   _region(x,y){const ix=clamp(Math.floor(x/this.sim.width*this.cols),0,this.cols-1),iy=clamp(Math.floor(y/this.sim.height*this.rows),0,this.rows-1);return this.regions[iy*this.cols+ix]}
   _refreshRegions(initial=false){
     for(const r of this.regions){r.gasMass=0;r.metalMass=0;r.starFormationRate=0;}
-    for(const atom of this.sim.gas){const r=this._region(atom.x,atom.y);r.gasMass+=atom.mass;if(atom.element!=="H"&&atom.element!=="He")r.metalMass+=atom.mass;}
+    for(const atom of this.sim.gas){const r=this._region(atom.x,atom.y);r.gasMass+=atom.mass;if(atom.element!=="H"&&atom.element!=="He"&&atom.element!=="Li")r.metalMass+=atom.mass;}
     for(const star of this.sim.stars){const r=this._region(star.x,star.y);r.starFormationRate+=star.kind==="star"?star.mass*.001:0;}
     for(const r of this.regions){r.metallicity=r.gasMass?r.metalMass/r.gasMass:0;r.generation=r.metallicity>=.03?4:r.metallicity>=.01?3:r.metallicity>=.001?2:1;if(!initial)r.age+=1;}
     this.audit.regionUpdates++;
