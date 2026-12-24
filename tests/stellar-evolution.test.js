@@ -110,8 +110,8 @@ test("snapshot separates current inventories from cumulative histories",()=>{
   const snap=sim.snapshot();
   assert.equal(snap.gasAtoms,80);
   assert.equal(snap.historicalEntities.protostarsFormed,0);
-  assert.equal(snap.historicalElements.H+snap.historicalElements.He+snap.historicalElements.Li,80);
-  assert.ok(snap.currentElements.H+snap.currentElements.He+snap.currentElements.Li>=80);
+  assert.equal(snap.historicalElements.H+snap.historicalElements.He+(snap.historicalElements.Li||0),80);
+  assert.ok(snap.currentElements.H+snap.currentElements.He+(snap.currentElements.Li||0)>=80);
 });
 
 test("cloud indicators require sustained dense clusters and resist flicker",()=>{
