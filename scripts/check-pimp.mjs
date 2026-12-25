@@ -20,7 +20,9 @@ assert.deepEqual(seed.statuses, ["proposed","accepted","placeholder","minimal","
 assert.ok(seed.advanced.every(p => p.label && p.description && p.category && p.subcategory && p.section && p.subsection && p.status && p.evidence), "Every Advanced record has hierarchy, description, status and evidence");
 assert.ok(seed.simple.every(p => p.description && p.dependencies?.length), "Simple macro controls document their linked parameters");
 assert.ok(seed.categoryDescriptions && Object.keys(seed.categoryDescriptions).length >= 12, "Category descriptions exist");
-assert.equal(seed.advanced.filter(p => p.status === "proposed").length, 100, "100 expansion candidates remain explicitly proposed");
+assert.equal(seed.advanced.filter(p => p.status === "proposed").length, 72, "72 unimplemented expansion candidates remain explicitly proposed");
+assert.equal(seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS")).length, 28, "28 registered expansion coefficients are represented");
+assert.ok(seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS")).every(p => p.status === "functional" && Number.isFinite(p.defaultValue) && Number.isFinite(p.min) && Number.isFinite(p.max) && p.min <= p.defaultValue && p.defaultValue <= p.max), "Expansion registry coefficients carry valid live bounds and defaults");
 assert.ok(seed.advanced.filter(p => p.id.startsWith("proposal_")).every(p => p.notes.includes("not a live slider")), "Proposals are not misrepresented as implemented controls");
 for (const term of ["category","subcategory","sectionFilter","subsectionFilter","statusFilter"]) assert.ok(html.includes('id="' + term + '"'), "Missing filter: " + term);
 for (const term of ["fundamental","complexity","cost","dateSort","pimp-progress.json","localStorage","tier-name","influenceTypes"]) assert.ok(match[1].includes(term), "Missing app capability: " + term);
