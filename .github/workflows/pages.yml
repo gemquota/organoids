@@ -9,6 +9,7 @@ on:
       - 'gpu-profiler.html'
       - 'profiler.html'
       - 'hitchhikers-guide.html'
+      - 'pimp/**'
       - 'assets/**'
       - 'src/**'
       - 'tests/stellar-evolution.test.js'
@@ -50,12 +51,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p _site/src _site/assets
+          mkdir -p _site/src _site/assets _site/pimp
           cp stellar.html _site/index.html
           cp accretion.html _site/accretion.html
           cp gpu-profiler.html _site/gpu-profiler.html
           cp profiler.html _site/profiler.html
           cp hitchhikers-guide.html _site/hitchhikers-guide.html
+          cp -R pimp/. _site/pimp/
           cp -R src/. _site/src/
           cp -R assets/atlas _site/assets/
           touch _site/.nojekyll
@@ -63,6 +65,7 @@ jobs:
           test -s _site/gpu-profiler.html
           test -s _site/profiler.html
           test -s _site/hitchhikers-guide.html
+          test -s _site/pimp/index.html
           test -s _site/assets/atlas/entities.svg
           test ! -e _site/emergent-life-atlas.html
           test ! -e _site/experiments
