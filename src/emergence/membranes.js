@@ -99,7 +99,7 @@ export const methods = {
     const vesicle=this.store.get(result.refs.vesicle);this._record('vesicle-formation',{parents:[membrane.id],children:[vesicle.id]});return vesicle;
   },
   formVesiclesFromMembranes() {
-    const membranes=[...this.store.entities.values()].filter(e=>(e.type==='membrane'||e.type==='vesicle')&&e.state==='active'&&!e.parent&&e.properties.closed);let formed=0;
+    const membranes=[...this.store.entities.values()].filter(e=>e.type==='membrane'&&e.state==='active'&&!e.parent&&e.properties.closed);let formed=0;
     for(const membrane of membranes){this.wrapVesicle(membrane.id);formed++}
     return formed;
   },
@@ -126,20 +126,49 @@ export const methods = {
     return cell;
   },
   formProtocellsFromAssemblies(options={}) {
-    const membranes=[...this.store.entities.values()].filter(e=>(e.type==='membrane'||e.type==='vesicle')&&e.state==='active'&&!e.parent&&e.properties.closed);
-    const polymers=[...this.store.entities.values()].filter(e=>e.type==='polymer'&&e.state==='active'&&!e.parent&&e.properties.translationEligible!==false);
+    const compartments=[...this.store.entities.values()].filter(e=>(e.type==='membrane'||e.type==='vesicle')&&e.state==='active'&&!e.parent&&e.properties.closed);
+    const polymers=[...this.store.entities.values()].filter(e=>e.type==='polymer'&&e.state==='active'&&!e.parent&&e.properties.translationEligible!==false&&Array.isArray(e.properties.sequence)&&e.properties.sequence.length>=3);
     const networks=[...this.store.entities.values()].filter(e=>e.type==='autocatalytic-network'&&e.state==='active'&&!e.parent);
-    let formed=0;
-    for(const membrane of membranes) {
-      const radius=Math.max(2,finite(options.radius,finite(membrane.properties.radius,10)*.95));
-      const near=e=>Math.hypot(finite(e.properties.x)-finite(membrane.properties.x),finite(e.properties.y)-finite(membrane.properties.y))<=radius;
-      const polymer=polymers.find(e=>near(e)&&Array.isArray(e.properties.sequence)&&e.properties.sequence.length>=3);
-      const network=networks.find(near);
-      if(!polymer||!network)continue;
-      const cell=this.encapsulateProtocell(membrane.id,[polymer.id,network.id],options);
-      if(cell)formed++;
+    const formed=[];
+    const distance=(a,b)=>Math.hypot(finite(a.properties.x)-finite(b.properties.x),finite(a.properties.y)-finite(b.properties.y));
+    for(const compartment of compartments) {
+      const membrane=compartment.type==='membrane'?compartment:this.store.descendants(compartment.id).map(id=>this.store.get(id)).find(e=>e?.type==='membrane');
+      if(!membrane)continue;
+      const radius=Math.max(2,finite(options.radius,finite(membrane.properties.radius,10)));
+      const captureRadius=Math.max(radius,finite(options.captureRadius,radius*3));
+      const cargoRadius=Math.max(2,finite(options.cargoRadius,radius*1.5));
+      let best=null,bestScore=Infinity;
+      for(const polymer of polymers) {
+        if(polymer.parent)continue;
+        for(const network of networks) {
+          if(network.parent||network.id===polymer.id)continue;
+          const cargoDistance=distance(polymer,network);
+          if(cargoDistance>cargoRadius)continue;
+          const cx=(finite(polymer.properties.x)+finite(network.properties.x))*.5;
+          const cy=(finite(polymer.properties.y)+finite(network.properties.y))*.5;
+          const centerDistance=Math.hypot(cx-finite(compartment.properties.x),cy-finite(compartment.properties.y));
+          if(centerDistance>captureRadius)continue;
+          const score=centerDistance+cargoDistance*.5;
+          if(score<bestScore){bestScore=score;best={polymer,network,x:cx,y:cy};}
+        }
+      }
+      if(!best)continue;
+      // A closed vesicle can capture a nearby compatible cargo pair. Translate
+      // the intact compartment and its lipid descendants as one rigid assembly.
+      const dx=best.x-finite(compartment.properties.x),dy=best.y-finite(compartment.properties.y);
+      if(Math.hypot(dx,dy)>1e-9) {
+        const assembly=[compartment,...this.store.descendants(compartment.id).map(id=>this.store.get(id)).filter(Boolean)];
+        const actions=[];
+        for(const entity of assembly) {
+          if(Number.isFinite(entity.properties?.x))actions.push({op:'set',id:entity.id,key:'x',value:finite(entity.properties.x)+dx});
+          if(Number.isFinite(entity.properties?.y))actions.push({op:'set',id:entity.id,key:'y',value:finite(entity.properties.y)+dy});
+        }
+        if(actions.length){const moved=this.store.transact(actions);if(!moved.ok)throw moved.error;}
+      }
+      const cell=this.encapsulateProtocell(compartment.id,[best.polymer.id,best.network.id],options);
+      if(cell){formed.push(cell);polymers.splice(polymers.indexOf(best.polymer),1);networks.splice(networks.indexOf(best.network),1);}
     }
-    return formed;
+    return formed.length;
   },
   formProtocell(options={}){const genome=copy(options.genome||{sequence:"ACGT",traits:{replicationRate:.05,mutationRate:.001,adhesion:.5}});if(typeof genome.sequence!=="string"||!genome.sequence.length)throw Error("Protocell genome requires a sequence");const properties=this.contracts.defaults("protocell",{x:finite(options.x),y:finite(options.y),genome,age:0,biomass:finite(options.biomass,1),permeability:clamp(finite(options.permeability,.2)),lifeStage:"nascent",lineageId:options.lineageId||"root",catalogueId:'protocells',name:'Protocell',categoryId:'life',catalogueColor:'#8ec6a6'});this.contracts.assert("protocell",properties);const plan=this._membranePlan({x:properties.x,y:properties.y,radius:finite(options.radius,12),count:options.lipidCount||12,permeability:properties.permeability}),actions=[{op:"create",type:"protocell",properties,energy:Math.max(0,finite(options.energy,5)),as:"cell"},...plan.actions,{op:"compose",parent:{ref:"cell"},child:{ref:plan.prefix}},...(options.contents||[]).map(id=>({op:"compose",parent:{ref:"cell"},child:id}))],result=this.store.transact(actions,{energy:this.energy,fields:this.energy.fields});if(!result.ok)throw result.error;const cell=this.store.get(result.refs.cell);this._recordMembrane(plan,result.refs);this._record("protocell-formation",{parents:options.contents||[],children:[cell.id],genome:genome.sequence});return cell}
 };
