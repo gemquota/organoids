@@ -3,11 +3,11 @@ import vm from "node:vm";
 import assert from "node:assert/strict";
 
 const html = await readFile(new URL("../pimp/index.html", import.meta.url), "utf8");
-const match = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+const match = html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(match, "P.I.M.P. application script exists");
 new vm.Script(match[1], { filename: "pimp/index.html" });
 
-const seedMatch = match[1].match(/const SEED=(\\{[\\s\\S]*?\\}),\\$=id/);
+const seedMatch = match[1].match(/const SEED=(\{[\s\S]*?\}),\$=id/);
 assert.ok(seedMatch, "Embedded parameter inventory exists");
 const seed = JSON.parse(seedMatch[1]);
 
