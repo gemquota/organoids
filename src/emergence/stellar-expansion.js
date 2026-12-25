@@ -139,29 +139,29 @@ export class StellarExpansion {
     const atmosphere=Math.max(0,p.atmosphereMass),ocean=Math.max(0,p.oceanMass||0);
     const uv=clamp(stellarFlux*.08,0,1),geo=activity;
     // Atmospheric and oceanic species are sub-reservoirs: every reaction transfers mass, never creates it.
-    const dissolve=Math.min(a.CO2,dt*a.CO2*.00008*clamp(ocean/Math.max(.01,p.mass)*20,0,1));
+    const dissolve=Math.min(a.CO2,dt*a.CO2*this.tuning.co2DissolutionRate*clamp(ocean/Math.max(.01,p.mass)*20,0,1));
     a.CO2-=dissolve;o.dissolvedCarbon+=dissolve;
-    const outgas=Math.min(p.mantleCarbon,dt*p.mantleCarbon*.000012*geo);
+    const outgas=Math.min(p.mantleCarbon,dt*p.mantleCarbon*this.tuning.mantleOutgassingRate*geo);
     p.mantleCarbon-=outgas;a.CO2+=outgas;
-    const burial=Math.min(o.dissolvedCarbon,dt*o.dissolvedCarbon*.000018*clamp(o.nutrients/Math.max(.001,p.mass*.0001),0,2));
+    const burial=Math.min(o.dissolvedCarbon,dt*o.dissolvedCarbon*this.tuning.carbonBurialRate*clamp(o.nutrients/Math.max(.001,p.mass*.0001),0,2));
     o.dissolvedCarbon-=burial;p.crustCarbon+=burial;
-    const subduction=Math.min(p.crustCarbon,dt*p.crustCarbon*.000004*geo);
+    const subduction=Math.min(p.crustCarbon,dt*p.crustCarbon*this.tuning.crustSubductionRate*geo);
     p.crustCarbon-=subduction;p.mantleCarbon+=subduction;
-    const photolysis=Math.min(a.CH4,dt*a.CH4*.00009*uv);
+    const photolysis=Math.min(a.CH4,dt*a.CH4*this.tuning.methanePhotolysisRate*uv);
     a.CH4-=photolysis;a.H2+=photolysis*.25;a.O2+=photolysis*.75;p.chemistryHistory.photolysis+=photolysis;
-    const oxidation=Math.min(a.CH4,a.oxidants,dt*Math.min(a.CH4,a.oxidants)*.0003);
+    const oxidation=Math.min(a.CH4,a.oxidants,dt*Math.min(a.CH4,a.oxidants)*this.tuning.methaneOxidationRate);
     a.CH4-=oxidation;a.oxidants-=oxidation;a.CO2+=oxidation*.5;a.H2O+=oxidation*.5;
-    const hydrothermal=dt*geo*p.mass*.0000008;
+    const hydrothermal=dt*geo*p.mass*this.tuning.hydrothermalFluxScale;
     o.hydrothermalFlux=hydrothermal;o.dissolvedMinerals=Math.max(0,o.dissolvedMinerals+hydrothermal*.2-dt*o.dissolvedMinerals*.00001);
     o.nutrients=Math.max(0,o.nutrients+hydrothermal*.08-dt*o.nutrients*.000006);
     o.pH=clamp(7.2-Math.log1p(o.dissolvedCarbon/Math.max(.001,p.mass*.0001))*.55+activity*.12,3,10);
     const energy=clamp(uv*.65+geo*.35,0,1),precursorPotential=(a.CH4+a.CO2*.18)*Math.min(1,ocean/Math.max(.01,p.mass)*12);
-    const synthesis=Math.min(precursorPotential,dt*precursorPotential*.000025*energy*clamp(o.nutrients/Math.max(.001,p.mass*.00005),0,2));
+    const synthesis=Math.min(precursorPotential,dt*precursorPotential*this.tuning.organicSynthesisRate*energy*clamp(o.nutrients/Math.max(.001,p.mass*.00005),0,2));
     if(synthesis>0){const methaneUse=Math.min(a.CH4,synthesis*.65),carbonUse=Math.min(a.CO2,synthesis-methaneUse);a.CH4-=methaneUse;a.CO2-=carbonUse;p.organicPrecursors+=methaneUse+carbonUse;p.chemistryHistory.organicSynthesis+=methaneUse+carbonUse;}
     const severe=temperature>650||stellarFlux>18||(p.majorImpactSterilisedUntil||0)>this.elapsed;
     if(severe&&!p.chemistrySterilised){p.chemistrySterilised=true;p.organicPrecursors*=.08;p.chemistryHistory.sterilisation++;p.chemistryHistory.lastEventTime=this.elapsed;this.history.chemistrySterilisations++;this._record("planetary-chemistry-sterilisation",{planetId:p.id,temperature,stellarFlux});}
     else if(!severe&&p.chemistrySterilised&&temperature<420&&stellarFlux<10){p.chemistrySterilised=false;p.chemistryHistory.recovery++;p.chemistryHistory.lastEventTime=this.elapsed;this.history.chemistryRecoveries++;this._record("planetary-chemistry-recovery",{planetId:p.id,temperature,stellarFlux});}
-    if(p.organicPrecursors>0&&temperature>420)p.organicPrecursors*=Math.exp(-dt*.0008);
+    if(p.organicPrecursors>0&&temperature>420)p.organicPrecursors*=Math.exp(-dt*this.tuning.organicThermalDecayRate);
     p.chemistryStage=p.organicPrecursors>p.mass*.000001?2:p.chemistryStage>0?1:0;
     const speciesTotal=Object.values(a).reduce((s,v)=>s+Math.max(0,finite(v)),0);
     if(speciesTotal>atmosphere+1e-8){const f=atmosphere/speciesTotal;for(const k of Object.keys(a))a[k]*=f;}
@@ -213,7 +213,7 @@ export class StellarExpansion {
       p.climateTemperature=clamp(prior+(equilibrium+greenhouse-prior)*Math.min(1,dt*.18),3,1800);
       p.temperature=p.climateTemperature/288;
       const retention=clamp(Math.sqrt(Math.max(.01,p.mass)/Math.max(.1,p.radius))*.25,.03,1);
-      const escapeRate=(p.atmosphereMass||0)*dt*.000012*(1+stellarFlux*2)*(1-retention)*(flareActive?1+flareStrength*8*(1-p.magnetosphereShielding):1);
+      const escapeRate=(p.atmosphereMass||0)*dt*this.tuning.atmosphereEscapeRate*(1+stellarFlux*2)*(1-retention)*(flareActive?1+flareStrength*8*(1-p.magnetosphereShielding):1);
       const lost=Math.min(Math.max(0,p.atmosphereMass||0),escapeRate);
       if(lost>0){p.atmosphereMass-=lost;p.mass=Math.max(.001,p.mass-lost);p.escapedAtmosphere=(p.escapedAtmosphere||0)+lost;this.escapedAtmosphereMass+=lost;}
       if(p.geologicalActivity>.2&&p.atmosphereMass>0){const outgas=Math.min(p.mass*.000002*dt,p.mass*.00001,p.atmosphereMass*.001);p.greenhouseGas=clamp(p.greenhouseGas+outgas/Math.max(.01,p.mass)*12,0,1);}
