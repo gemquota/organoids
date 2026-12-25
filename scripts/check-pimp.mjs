@@ -3,6 +3,7 @@ import vm from "node:vm";
 import assert from "node:assert/strict";
 
 const html = await readFile(new URL("../pimp/index.html", import.meta.url), "utf8");
+const expansionSource = await readFile(new URL("../src/emergence/stellar-expansion.js", import.meta.url), "utf8");
 const match = html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(match, "P.I.M.P. application script exists");
 new vm.Script(match[1], { filename: "pimp/index.html" });
@@ -23,6 +24,10 @@ assert.ok(seed.categoryDescriptions && Object.keys(seed.categoryDescriptions).le
 assert.equal(seed.advanced.filter(p => p.status === "proposed").length, 72, "72 unimplemented expansion candidates remain explicitly proposed");
 assert.equal(seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS")).length, 28, "28 registered expansion coefficients are represented");
 assert.ok(seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS")).every(p => p.status === "functional" && Number.isFinite(p.defaultValue) && Number.isFinite(p.min) && Number.isFinite(p.max) && p.min <= p.defaultValue && p.defaultValue <= p.max), "Expansion registry coefficients carry valid live bounds and defaults");
+for (const p of seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS"))) {
+  const key = p.evidence.split("this.tuning.")[1];
+  assert.ok(key && expansionSource.includes("this.tuning." + key), "Registered coefficient is consumed by runtime: " + p.id);
+}
 assert.ok(seed.advanced.filter(p => p.id.startsWith("proposal_")).every(p => p.notes.includes("not a live slider")), "Proposals are not misrepresented as implemented controls");
 for (const term of ["category","subcategory","sectionFilter","subsectionFilter","statusFilter"]) assert.ok(html.includes('id="' + term + '"'), "Missing filter: " + term);
 for (const term of ["fundamental","complexity","cost","dateSort","pimp-progress.json","localStorage","tier-name","influenceTypes"]) assert.ok(match[1].includes(term), "Missing app capability: " + term);
