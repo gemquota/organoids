@@ -10,6 +10,7 @@ on:
       - 'profiler.html'
       - 'hitchhikers-guide.html'
       - 'pimp/**'
+      - 'scripts/check-pimp.mjs'
       - 'assets/**'
       - 'src/**'
       - 'tests/stellar-evolution.test.js'
