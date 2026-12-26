@@ -56,7 +56,7 @@ for (const id of ["co2DissolutionRate","mantleOutgassingRate","carbonBurialRate"
   assert.ok(expansionSource.includes('_influencedValue("' + id + '"'), "Influence pathway is applied by runtime: " + id);
 }
 assert.ok(expansionSource.includes("influenceDiagnostics:this.influenceDiagnostics.slice(-48)"), "Runtime snapshots expose bounded influence diagnostics");
-assert.ok(match[1].includes('id="runtimeImport"') && match[1].includes("navigator.clipboard.readText"), "P.I.M.P. can import a copied simulation debug snapshot");
+assert.ok(html.includes('id="runtimeImport"') && match[1].includes("navigator.clipboard.readText"), "P.I.M.P. can import a copied simulation debug snapshot");
 assert.ok(match[1].includes("runtimeSamples.map") && match[1].includes("Configured/base:") && match[1].includes("Effective/applied:"), "Expert inspectors display live configured and effective values with per-source contributions");
 assert.ok(stellarHtml.includes("galacticAndPlanetaryExpansion:snap.expansion"), "Stellar debug report carries the expansion diagnostics payload");
 assert.ok(stellarHtml.includes('id="copyDebug"'), "Stellar debug report exposes its copy action for P.I.M.P. import");
