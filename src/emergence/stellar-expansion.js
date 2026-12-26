@@ -148,24 +148,28 @@ export class StellarExpansion {
     const atmosphere=Math.max(0,p.atmosphereMass),ocean=Math.max(0,p.oceanMass||0);
     const uv=clamp(stellarFlux*.08,0,1),geo=activity;
     // Atmospheric and oceanic species are sub-reservoirs: every reaction transfers mass, never creates it.
-    const oceanFraction=ocean/Math.max(.01,p.mass);\n    const dissolve=Math.min(a.CO2,dt*a.CO2*this._influencedValue("co2DissolutionRate",{oceanMass:oceanFraction},p.id));
+    const oceanFraction=ocean/Math.max(.01,p.mass);
+    const dissolve=Math.min(a.CO2,dt*a.CO2*this._influencedValue("co2DissolutionRate",{oceanMass:oceanFraction},p.id));
     a.CO2-=dissolve;o.dissolvedCarbon+=dissolve;
     const outgas=Math.min(p.mantleCarbon,dt*p.mantleCarbon*this._influencedValue("mantleOutgassingRate",{geologicalActivity:geo},p.id));
     p.mantleCarbon-=outgas;a.CO2+=outgas;
-    const burialNutrients=clamp(o.nutrients/Math.max(.001,p.mass*.0001),0,2);\n    const burial=Math.min(o.dissolvedCarbon,dt*o.dissolvedCarbon*this._influencedValue("carbonBurialRate",{nutrients:burialNutrients},p.id));
+    const burialNutrients=clamp(o.nutrients/Math.max(.001,p.mass*.0001),0,2);
+    const burial=Math.min(o.dissolvedCarbon,dt*o.dissolvedCarbon*this._influencedValue("carbonBurialRate",{nutrients:burialNutrients},p.id));
     o.dissolvedCarbon-=burial;p.crustCarbon+=burial;
     const subduction=Math.min(p.crustCarbon,dt*p.crustCarbon*this._influencedValue("crustSubductionRate",{geologicalActivity:geo},p.id));
     p.crustCarbon-=subduction;p.mantleCarbon+=subduction;
     const photolysis=Math.min(a.CH4,dt*a.CH4*this._influencedValue("methanePhotolysisRate",{stellarUV:uv},p.id));
     a.CH4-=photolysis;a.H2+=photolysis*.25;a.O2+=photolysis*.75;p.chemistryHistory.photolysis+=photolysis;
-    const oxidantAvailability=clamp(Math.min(a.CH4,a.oxidants)/Math.max(a.CH4,1e-12),0,1);\n    const oxidation=Math.min(a.CH4,a.oxidants,dt*a.CH4*this._influencedValue("methaneOxidationRate",{oxidantAvailability},p.id));
+    const oxidantAvailability=clamp(Math.min(a.CH4,a.oxidants)/Math.max(a.CH4,1e-12),0,1);
+    const oxidation=Math.min(a.CH4,a.oxidants,dt*a.CH4*this._influencedValue("methaneOxidationRate",{oxidantAvailability},p.id));
     a.CH4-=oxidation;a.oxidants-=oxidation;a.CO2+=oxidation*.5;a.H2O+=oxidation*.5;
     const hydrothermal=dt*p.mass*this._influencedValue("hydrothermalFluxScale",{geologicalActivity:geo},p.id);
     o.hydrothermalFlux=hydrothermal;o.dissolvedMinerals=Math.max(0,o.dissolvedMinerals+hydrothermal*.2-dt*o.dissolvedMinerals*.00001);
     o.nutrients=Math.max(0,o.nutrients+hydrothermal*.08-dt*o.nutrients*.000006);
     o.pH=clamp(7.2-Math.log1p(o.dissolvedCarbon/Math.max(.001,p.mass*.0001))*.55+activity*.12,3,10);
     const energy=clamp(uv*.65+geo*.35,0,1),precursorPotential=(a.CH4+a.CO2*.18)*Math.min(1,ocean/Math.max(.01,p.mass)*12);
-    const nutrientAvailability=clamp(o.nutrients/Math.max(.001,p.mass*.00005),0,2);\n    const synthesis=Math.min(precursorPotential,dt*precursorPotential*this._influencedValue("organicSynthesisRate",{synthesisEnergy:energy,nutrientAvailability},p.id));
+    const nutrientAvailability=clamp(o.nutrients/Math.max(.001,p.mass*.00005),0,2);
+    const synthesis=Math.min(precursorPotential,dt*precursorPotential*this._influencedValue("organicSynthesisRate",{synthesisEnergy:energy,nutrientAvailability},p.id));
     if(synthesis>0){const methaneUse=Math.min(a.CH4,synthesis*.65),carbonUse=Math.min(a.CO2,synthesis-methaneUse);a.CH4-=methaneUse;a.CO2-=carbonUse;p.organicPrecursors+=methaneUse+carbonUse;p.chemistryHistory.organicSynthesis+=methaneUse+carbonUse;}
     const severe=temperature>650||stellarFlux>18||(p.majorImpactSterilisedUntil||0)>this.elapsed;
     if(severe&&!p.chemistrySterilised){p.chemistrySterilised=true;p.organicPrecursors*=.08;p.chemistryHistory.sterilisation++;p.chemistryHistory.lastEventTime=this.elapsed;this.history.chemistrySterilisations++;this._record("planetary-chemistry-sterilisation",{planetId:p.id,temperature,stellarFlux});}
