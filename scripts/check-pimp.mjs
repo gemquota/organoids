@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import assert from "node:assert/strict";
+import { PARAMETER_INFLUENCES, evaluateParameterInfluences } from "../src/emergence/parameter-influences.js";
 
 const html = await readFile(new URL("../pimp/index.html", import.meta.url), "utf8");
 const expansionSource = await readFile(new URL("../src/emergence/stellar-expansion.js", import.meta.url), "utf8");
@@ -32,4 +33,28 @@ assert.ok(seed.advanced.filter(p => p.id.startsWith("proposal_")).every(p => p.n
 for (const term of ["category","subcategory","sectionFilter","subsectionFilter","statusFilter"]) assert.ok(html.includes('id="' + term + '"'), "Missing filter: " + term);
 for (const term of ["fundamental","complexity","cost","dateSort","pimp-progress.json","localStorage","tier-name","influenceTypes"]) assert.ok(match[1].includes(term), "Missing app capability: " + term);
 assert.ok(match[1].includes("SEED.expert=SEED.advanced.map"), "Expert inspectors are generated one per Advanced parameter");
+assert.equal(new Set(PARAMETER_INFLUENCES.map(x => x.id)).size, PARAMETER_INFLUENCES.length, "Influence registration IDs are unique");
+assert.ok(PARAMETER_INFLUENCES.every(x => x.id && x.parameterId && x.sourceId && x.sourcePath && x.type && Number.isFinite(x.coefficient) && x.transform && x.direction && Number.isFinite(x.min) && Number.isFinite(x.max) && x.min <= x.max && x.activation && x.description), "Every influence has a complete source, transform, direction and bounds contract");
+const expertInfluenceBlock = match[1].match(/const EXPERT_INFLUENCES=(\{[\s\S]*?\});SEED\.influenceTypes/);
+assert.ok(expertInfluenceBlock, "Expert influence registrations are embedded in the P.I.M.P. inspector");
+const expertInfluences = JSON.parse(expertInfluenceBlock[1]);
+for (const p of seed.advanced) {
+  const actual = PARAMETER_INFLUENCES.filter(x => x.parameterId === p.id);
+  const displayed = expertInfluences[p.id] || [];
+  assert.equal(displayed.length, actual.length, "Expert inspector registration count matches runtime: " + p.id);
+  assert.deepEqual(displayed.map(x => x.id).sort(), actual.map(x => x.id).sort(), "Expert inspector IDs match runtime registrations: " + p.id);
+}
+assert.equal(PARAMETER_INFLUENCES.length, 13, "Only 13 evidenced influence pathways are registered");
+assert.equal(new Set(PARAMETER_INFLUENCES.map(x => x.parameterId)).size, 10, "10 Advanced parameters have live influence pathways");
+const escapeCheck = evaluateParameterInfluences("atmosphereEscapeRate", 0.000012, { stellarFlux: 2, retention: 0.5, flareForcing: 1 });
+assert.ok(Math.abs(escapeCheck.effectiveValue - 0.00003) < 1e-12, "Atmospheric escape composes stellar forcing, retention and flare contributions");
+const synthesisCheck = evaluateParameterInfluences("organicSynthesisRate", 0.000025, { synthesisEnergy: 0.5, nutrientAvailability: 2 });
+assert.ok(Math.abs(synthesisCheck.effectiveValue - 0.000025) < 1e-12, "Organic synthesis composes energy and nutrient influences");
+assert.ok(expansionSource.includes('import { evaluateParameterInfluences } from "./parameter-influences.js"'), "Stellar expansion consumes the shared influence evaluator");
+for (const id of ["co2DissolutionRate","mantleOutgassingRate","carbonBurialRate","crustSubductionRate","methanePhotolysisRate","methaneOxidationRate","hydrothermalFluxScale","organicSynthesisRate","organicThermalDecayRate","atmosphereEscapeRate"]) {
+  assert.ok(expansionSource.includes('_influencedValue("' + id + '"'), "Influence pathway is applied by runtime: " + id);
+}
+assert.ok(expansionSource.includes("influenceDiagnostics:this.influenceDiagnostics.slice(-48)"), "Runtime snapshots expose bounded influence diagnostics");
+assert.equal(seed.advanced.filter(p => p.status === "proposed").length, 100, "Proposed inventory remains unchanged by Expert influence work");
+
 console.log("P.I.M.P. validation passed: 6 Simple, 48 Standard, 200 Advanced, 200 Expert inspectors; 100 live-source records plus 100 explicitly proposed candidates.");
