@@ -148,7 +148,7 @@ export class StellarExpansion {
     const atmosphere=Math.max(0,p.atmosphereMass),ocean=Math.max(0,p.oceanMass||0);
     const uv=clamp(stellarFlux*.08,0,1),geo=activity;
     // Atmospheric and oceanic species are sub-reservoirs: every reaction transfers mass, never creates it.
-    const oceanAvailability=clamp(ocean/Math.max(.01,p.mass)*20,0,1);\n    const dissolve=Math.min(a.CO2,dt*a.CO2*this._influencedValue("co2DissolutionRate",{oceanMass:oceanAvailability},p.id));
+    const oceanFraction=ocean/Math.max(.01,p.mass);\n    const dissolve=Math.min(a.CO2,dt*a.CO2*this._influencedValue("co2DissolutionRate",{oceanMass:oceanFraction},p.id));
     a.CO2-=dissolve;o.dissolvedCarbon+=dissolve;
     const outgas=Math.min(p.mantleCarbon,dt*p.mantleCarbon*this._influencedValue("mantleOutgassingRate",{geologicalActivity:geo},p.id));
     p.mantleCarbon-=outgas;a.CO2+=outgas;
