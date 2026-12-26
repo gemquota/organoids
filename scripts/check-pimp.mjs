@@ -27,7 +27,7 @@ assert.equal(seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PA
 assert.ok(seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS")).every(p => ["functional","partial"].includes(p.status) && Number.isFinite(p.defaultValue) && Number.isFinite(p.min) && Number.isFinite(p.max) && p.min <= p.defaultValue && p.defaultValue <= p.max), "Expansion registry coefficients carry valid live bounds and defaults");
 for (const p of seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS"))) {
   const key = p.evidence.split("this.tuning.")[1];
-  assert.ok(key && expansionSource.includes("this.tuning." + key), "Registered coefficient is consumed by runtime: " + p.id);
+  assert.ok(key && (expansionSource.includes("this.tuning." + key) || expansionSource.includes('_influencedValue("' + key + '"')), "Registered coefficient is consumed by runtime: " + p.id);
 }
 assert.ok(seed.advanced.filter(p => p.id.startsWith("proposal_")).every(p => p.notes.includes("not a live slider")), "Proposals are not misrepresented as implemented controls");
 for (const term of ["category","subcategory","sectionFilter","subsectionFilter","statusFilter"]) assert.ok(html.includes('id="' + term + '"'), "Missing filter: " + term);
