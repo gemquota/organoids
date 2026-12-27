@@ -51,6 +51,14 @@ const escapeCheck = evaluateParameterInfluences("atmosphereEscapeRate", 0.000012
 assert.ok(Math.abs(escapeCheck.effectiveValue - 0.00003) < 1e-12, "Atmospheric escape composes stellar forcing, retention and flare contributions");
 const synthesisCheck = evaluateParameterInfluences("organicSynthesisRate", 0.000025, { synthesisEnergy: 0.5, nutrientAvailability: 2 });
 assert.ok(Math.abs(synthesisCheck.effectiveValue - 0.000025) < 1e-12, "Organic synthesis composes energy and nutrient influences");
+const missingContextCheck = evaluateParameterInfluences("atmosphereEscapeRate", 0.000012, {});
+assert.ok(Math.abs(missingContextCheck.effectiveValue - 0.000012) < 1e-12, "Missing influence sources preserve the base coefficient");
+assert.ok(missingContextCheck.influences.every(x => !x.active && !x.sourcePresent && x.rawValue === null && x.contribution === 1), "Missing sources are explicitly inactive and neutral in diagnostics");
+const zeroSourceCheck = evaluateParameterInfluences("co2DissolutionRate", 0.00002, { oceanMass: 0 });
+assert.ok(zeroSourceCheck.influences[0].active && zeroSourceCheck.influences[0].sourcePresent && zeroSourceCheck.influences[0].contribution === 0, "A real zero source remains active and correctly gates its pathway");
+const falseGateCheck = evaluateParameterInfluences("organicThermalDecayRate", 0.00003, { thermalDecayActive: false });
+assert.ok(!falseGateCheck.influences[0].active && falseGateCheck.influences[0].contribution === 1, "An explicitly false gate is inactive and neutral");
+
 assert.ok(expansionSource.includes('import { evaluateParameterInfluences } from "./parameter-influences.js"'), "Stellar expansion consumes the shared influence evaluator");
 for (const id of ["co2DissolutionRate","mantleOutgassingRate","carbonBurialRate","crustSubductionRate","methanePhotolysisRate","methaneOxidationRate","hydrothermalFluxScale","organicSynthesisRate","organicThermalDecayRate","atmosphereEscapeRate"]) {
   assert.ok(expansionSource.includes('_influencedValue("' + id + '"'), "Influence pathway is applied by runtime: " + id);
