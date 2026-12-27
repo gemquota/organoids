@@ -5,6 +5,7 @@ import { PARAMETER_INFLUENCES, evaluateParameterInfluences } from "../src/emerge
 
 const html = await readFile(new URL("../pimp/index.html", import.meta.url), "utf8");
 const expansionSource = await readFile(new URL("../src/emergence/stellar-expansion.js", import.meta.url), "utf8");
+const stellarSource = await readFile(new URL("../src/emergence/stellar.js", import.meta.url), "utf8");
 const stellarHtml = await readFile(new URL("../stellar.html", import.meta.url), "utf8");
 const match = html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(match, "P.I.M.P. application script exists");
@@ -45,8 +46,8 @@ for (const p of seed.advanced) {
   assert.equal(displayed.length, actual.length, "Expert inspector registration count matches runtime: " + p.id);
   assert.deepEqual(displayed.map(x => x.id).sort(), actual.map(x => x.id).sort(), "Expert inspector IDs match runtime registrations: " + p.id);
 }
-assert.equal(PARAMETER_INFLUENCES.length, 13, "Only 13 evidenced influence pathways are registered");
-assert.equal(new Set(PARAMETER_INFLUENCES.map(x => x.parameterId)).size, 10, "10 Advanced parameters have live influence pathways");
+assert.equal(PARAMETER_INFLUENCES.length, 16, "Only 16 evidenced influence pathways are registered");
+assert.equal(new Set(PARAMETER_INFLUENCES.map(x => x.parameterId)).size, 13, "13 Advanced parameters have live influence pathways");
 const escapeCheck = evaluateParameterInfluences("atmosphereEscapeRate", 0.000012, { stellarFlux: 2, retention: 0.5, flareForcing: 1 });
 assert.ok(Math.abs(escapeCheck.effectiveValue - 0.00003) < 1e-12, "Atmospheric escape composes stellar forcing, retention and flare contributions");
 const synthesisCheck = evaluateParameterInfluences("organicSynthesisRate", 0.000025, { synthesisEnergy: 0.5, nutrientAvailability: 2 });
@@ -66,9 +67,11 @@ for (const id of ["co2DissolutionRate","mantleOutgassingRate","carbonBurialRate"
 assert.ok(expansionSource.includes("influenceDiagnostics:this.influenceDiagnostics.slice(-48)"), "Runtime snapshots expose bounded influence diagnostics");
 assert.ok(html.includes('id="runtimeImport"') && match[1].includes("navigator.clipboard.readText"), "P.I.M.P. can import a copied simulation debug snapshot");
 assert.ok(match[1].includes("runtimeSamples.map") && match[1].includes("Configured/base:") && match[1].includes("Effective/applied:"), "Expert inspectors display live configured and effective values with per-source contributions");
+assert.ok(stellarSource.includes("influenceDiagnostics:this.influenceDiagnostics.slice(-64)"), "Stellar runtime snapshot exposes formation, accretion and disc influence diagnostics");
+assert.ok(stellarSource.includes('evaluateParameterInfluences("formationDelay"') && stellarSource.includes('evaluateParameterInfluences("accretionScale"') && stellarSource.includes('evaluateParameterInfluences("discBlend"'), "Stellar runtime applies formation, accretion and disc influences");
 assert.ok(stellarHtml.includes("galacticAndPlanetaryExpansion:snap.expansion"), "Stellar debug report carries the expansion diagnostics payload");
 assert.ok(stellarHtml.includes('id="copyDebug"'), "Stellar debug report exposes its copy action for P.I.M.P. import");
-assert.equal(Object.keys(expertInfluences).filter(id => expertInfluences[id].length).length, 10, "Exactly 10 Expert inspectors expose live influence pathways");
+assert.equal(Object.keys(expertInfluences).filter(id => expertInfluences[id].length).length, 13, "Exactly 13 Expert inspectors expose live influence pathways");
 
 assert.equal(seed.advanced.filter(p => p.status === "proposed").length, 100, "Proposed inventory remains unchanged by Expert influence work");
 
