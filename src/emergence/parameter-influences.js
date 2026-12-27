@@ -36,9 +36,13 @@ export function getInfluencesForParameter(parameterId){
 }
 export function evaluateParameterInfluences(parameterId,baseValue,context={}){
   const entries=getInfluencesForParameter(parameterId).map(def=>{
-    const raw=context[def.sourceId]??0;
-    const transformed=transformInfluence(def,raw);
-    return {id:def.id,parameterId,sourceId:def.sourceId,sourcePath:def.sourcePath,type:def.type,coefficient:def.coefficient,rawValue:finite(raw),contribution:transformed,direction:def.direction,activation:def.activation,active:def.transform==="boolean-gate"?Boolean(raw):raw!==undefined,description:def.description};
+    const sourcePresent=Object.prototype.hasOwnProperty.call(context,def.sourceId)&&context[def.sourceId]!==undefined&&context[def.sourceId]!==null;
+    const raw=sourcePresent?context[def.sourceId]:null;
+    const active=sourcePresent&&(def.transform==="boolean-gate"?Boolean(raw):true);
+    // Missing context is not a physical zero. Keep the neutral multiplier and expose
+    // the absent source in diagnostics rather than silently disabling the process.
+    const transformed=active?transformInfluence(def,raw):1;
+    return {id:def.id,parameterId,sourceId:def.sourceId,sourcePath:def.sourcePath,type:def.type,coefficient:def.coefficient,rawValue:sourcePresent?finite(raw):null,contribution:transformed,direction:def.direction,activation:def.activation,active,sourcePresent,description:def.description};
   });
   const effectiveValue=finite(baseValue)*entries.reduce((v,x)=>v*x.contribution,1);
   return {parameterId,baseValue:finite(baseValue),effectiveValue,influences:entries};
