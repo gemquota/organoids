@@ -9,8 +9,28 @@ const stellarSource = await readFile(new URL("../src/emergence/stellar.js", impo
 const stellarHtml = await readFile(new URL("../stellar.html", import.meta.url), "utf8");
 const match = html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(match, "P.I.M.P. application script exists");
-assert.match(match[1], /let overrides\s*=\s*load\(\)/, "P.I.M.P. initializes persisted overrides before the first render");
+assert.match(match[1], /let mode\s*=\s*"advanced"\s*,\s*overrides\s*=\s*load\(\)/, "P.I.M.P. initializes its default inventory mode and persisted overrides before the first render");
 new vm.Script(match[1], { filename: "pimp/index.html" });
+const elements = new Map();
+const element = id => {
+  if (!elements.has(id)) elements.set(id, {
+    value: "",
+    innerHTML: "",
+    textContent: "",
+    classList: { add() {}, remove() {} },
+    addEventListener() {},
+    querySelectorAll() { return []; }
+  });
+  return elements.get(id);
+};
+const browserStub = {
+  document: { getElementById: element },
+  localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+  setTimeout() { return 0; }
+};
+vm.runInNewContext(match[1], browserStub, { filename: "pimp/index.html", timeout: 1500 });
+assert.match(element("tree").innerHTML, /gravity/i, "P.I.M.P. completes initial render and populates the Advanced inventory");
+assert.match(element("modes").innerHTML, /data-mode="expert"/, "P.I.M.P. renders all four inventory mode controls");
 const seedMatch = match[1].match(/const SEED=(\{[\s\S]*?\}),\$=id/);
 assert.ok(seedMatch, "Embedded parameter inventory exists");
 const seed = JSON.parse(seedMatch[1]);
