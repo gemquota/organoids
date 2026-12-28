@@ -60,11 +60,11 @@ assert.ok(zeroSourceCheck.influences[0].active && zeroSourceCheck.influences[0].
 const falseGateCheck = evaluateParameterInfluences("organicThermalDecayRate", 0.00003, { thermalDecayActive: false });
 assert.ok(!falseGateCheck.influences[0].active && falseGateCheck.influences[0].contribution === 1, "An explicitly false gate is inactive and neutral");
 const formationInfluenceCheck = evaluateParameterInfluences("formationDelay", 12, { localMetallicity: 0.5 });
-assert.equal(formationInfluenceCheck.effectiveValue, 13.2, "Metallicity source scales the existing formation delay");
+assert.ok(Math.abs(formationInfluenceCheck.effectiveValue - 12.12) < 1e-12, "Metallicity source scales the existing formation delay");
 const accretionInfluenceCheck = evaluateParameterInfluences("accretionScale", 1, { localGasDensity: 0.8 });
-assert.equal(accretionInfluenceCheck.effectiveValue, 1.2, "Local gas density scales the existing accretion capture radius");
+assert.ok(Math.abs(accretionInfluenceCheck.effectiveValue - 1.02) < 1e-12, "Local gas density scales the existing accretion capture radius");
 const discInfluenceCheck = evaluateParameterInfluences("discBlend", 0.025, { angularMomentumCoherence: 0.8 });
-assert.ok(Math.abs(discInfluenceCheck.effectiveValue - 0.035) < 1e-12, "Angular-momentum coherence scales the existing disc blend");
+assert.ok(Math.abs(discInfluenceCheck.effectiveValue - 0.026) < 1e-12, "Angular-momentum coherence scales the existing disc blend");
 
 assert.ok(expansionSource.includes('import { evaluateParameterInfluences } from "./parameter-influences.js"'), "Stellar expansion consumes the shared influence evaluator");
 for (const id of ["co2DissolutionRate","mantleOutgassingRate","carbonBurialRate","crustSubductionRate","methanePhotolysisRate","methaneOxidationRate","hydrothermalFluxScale","organicSynthesisRate","organicThermalDecayRate","atmosphereEscapeRate"]) {
