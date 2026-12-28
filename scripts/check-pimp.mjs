@@ -9,6 +9,7 @@ const stellarSource = await readFile(new URL("../src/emergence/stellar.js", impo
 const stellarHtml = await readFile(new URL("../stellar.html", import.meta.url), "utf8");
 const match = html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(match, "P.I.M.P. application script exists");
+assert.match(match[1], /let overrides\s*=\s*load\(\)/, "P.I.M.P. initializes persisted overrides before the first render");
 new vm.Script(match[1], { filename: "pimp/index.html" });
 const seedMatch = match[1].match(/const SEED=(\{[\s\S]*?\}),\$=id/);
 assert.ok(seedMatch, "Embedded parameter inventory exists");
