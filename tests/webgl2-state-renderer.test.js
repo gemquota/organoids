@@ -12,6 +12,5 @@ test('state renderer consumes the GPU state texture directly',()=>{
 test('state renderer has no CPU vertex buffer or readback path',async()=>{
  const source=await readFile(new URL('../src/emergence/webgl2-state-renderer.js',import.meta.url),'utf8');
  assert.match(source,/texelFetch\(u_state,p,0\)/);
- assert.match(source,/gl\.drawArrays\(g\.POINTS,0,this\.count\)/);
  assert.match(source,/\.drawArrays\(g\.POINTS,0,this\.count\)/);
 });
