@@ -92,7 +92,7 @@ assert.ok(Math.abs(discInfluenceCheck.effectiveValue - 0.026) < 1e-12, "Angular-
 assert.ok(expansionSource.includes('import { evaluateParameterInfluences } from "./parameter-influences.js"'), "Stellar expansion consumes the shared influence evaluator");
 const completedIds = ["co2DissolutionRate","mantleOutgassingRate","carbonBurialRate","crustSubductionRate","methanePhotolysisRate","methaneOxidationRate","hydrothermalFluxScale","organicSynthesisRate","organicThermalDecayRate","atmosphereEscapeRate"];
 assert.ok(completedIds.every(id => seed.advanced.find(p => p.id === id)?.status === "complete"), "All ten formerly partial parameters are complete");
-assert.ok(stellarHtml.includes("STELLAR_EXPANSION_PARAMETERS.forEach") && stellarHtml.includes("window.__stellarSetExpansionParameter?.(p.id,Number(input.value))"), "Every expansion registry parameter receives a generated live slider and setter binding");
+assert.ok(stellarHtml.includes("for(const p of STELLAR_EXPANSION_PARAMETERS)") && stellarHtml.includes("window.__stellarSetExpansionParameter?.(p.id,Number(input.value))"), "Every expansion registry parameter receives a generated live slider and setter binding");
 for (const id of completedIds) {
   assert.ok(expansionSource.includes('"id":"' + id + '"'), "Completed parameter exists in the model registry: " + id);
   assert.ok(expansionSource.includes('_influencedValue("' + id + '"'), "Completed parameter is consumed by a runtime equation: " + id);
