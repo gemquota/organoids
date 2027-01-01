@@ -47,7 +47,8 @@ assert.ok(seed.simple.every(p => p.description && p.dependencies?.length), "Simp
 assert.ok(seed.categoryDescriptions && Object.keys(seed.categoryDescriptions).length >= 12, "Category descriptions exist");
 assert.equal(seed.advanced.filter(p => p.status === "proposed").length, 100, "100 unimplemented expansion candidates remain explicitly proposed");
 assert.equal(seed.advanced.filter(p => p.status === "partial").length, 0, "No Advanced parameter remains partially wired after completion pass");
-assert.equal(seed.advanced.filter(p => p.status === "functional").length, 100, "All 100 existing Advanced runtime parameters are functional");
+assert.equal(seed.advanced.filter(p => p.status === "functional").length, 90, "90 existing Advanced parameters remain functional");
+assert.equal(seed.advanced.filter(p => p.status === "complete").length, 10, "10 formerly partial Advanced parameters pass complete-level verification");
 assert.equal(seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS")).length, 28, "28 registered expansion coefficients are represented");
 assert.ok(seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS")).every(p => ["functional","complete"].includes(p.status) && Number.isFinite(p.defaultValue) && Number.isFinite(p.min) && Number.isFinite(p.max) && p.min <= p.defaultValue && p.defaultValue <= p.max), "Expansion registry coefficients carry valid live bounds and defaults");
 for (const p of seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS"))) {
@@ -118,4 +119,4 @@ assert.equal(Object.keys(expertInfluences).filter(id => expertInfluences[id].len
 
 assert.equal(seed.advanced.filter(p => p.status === "proposed").length, 100, "Proposed inventory remains unchanged by Expert influence work");
 
-console.log("P.I.M.P. validation passed: 6 Simple, 48 Standard, 200 Advanced, 200 Expert inspectors; 100 functional Advanced records plus 100 explicitly proposed candidates.");
+console.log("P.I.M.P. validation passed: 6 Simple, 48 Standard, 200 Advanced, 200 Expert inspectors; 90 functional + 10 complete Advanced records plus 100 explicitly proposed candidates.");
