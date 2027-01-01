@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "experiment:primordial": "node scripts/primordial-run.mjs"
+    "experiment:primordial": "node scripts/primordial-run.mjs",
+    "build": "node scripts/build-site.mjs"
   },
   "dependencies": {}
 }

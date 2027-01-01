@@ -1,0 +1,30 @@
+name: Build standalone Organoids
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - webgl2/totality-50
+
+permissions:
+  contents: read
+
+jobs:
+  standalone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install bundler
+        run: npm install --no-save esbuild@0.25.12
+      - name: Build standalone HTML
+        run: node scripts/build-single-file.mjs
+      - name: Verify standalone artifact
+        run: node scripts/verify-single-file.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: organoids-single-file
+          path: dist/organoids-single.html
+          if-no-files-found: error
+          retention-days: 30

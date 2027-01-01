@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Organoids · WebGL2 GPU Profiler</title>
+<style>
+:root{color-scheme:dark;font:15px system-ui,sans-serif;background:#080d12;color:#e4edf2}*{box-sizing:border-box}body{margin:0;padding:18px;max-width:900px;margin-inline:auto}h1{font-size:1.35rem;margin:0 0 6px}p{color:#9eb0bb;line-height:1.5}.panel{background:#111b23;border:1px solid #263844;border-radius:12px;padding:14px;margin:12px 0}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}label{display:grid;gap:6px;color:#b8c8d1;flex:1;min-width:125px}select,input,button{font:inherit;color:inherit;background:#172630;border:1px solid #38505f;border-radius:8px;padding:10px}button{background:#1c5a66;border-color:#287f8c;font-weight:650}button:disabled{opacity:.45}pre,textarea{white-space:pre-wrap;overflow-wrap:anywhere;color:#b9d5c8;font:12px ui-monospace,monospace;line-height:1.5;max-height:55vh;overflow:auto}textarea{display:block;width:100%;min-height:340px;resize:vertical;background:#080f14;border:1px solid #263844;border-radius:8px;padding:12px}.muted{color:#8296a2;font-size:.88rem}.good{color:#83dfae}.bad{color:#ff9b91}canvas{width:100%;height:180px;background:#05090c;border-radius:8px;display:block;margin-top:10px}
+</style>
+</head>
+<body>
+<h1>Organoids · WebGL2 resident GPU profiler</h1>
+<p>Runs the actual resident runtime shaders on this device, including cohesion, atom condensation and short-range exclusion. It records shader initialization, CPU frame cost, asynchronous GPU timer-query timings, renderer information and WebGL errors. Start small. The resident path uses a GPU spatial grid. Capacity tests above 2,048 refuse the quadratic pair-mask fallback if grid initialization fails.</p>
+<section class="panel">
+ <div class="row">
+  <label>Particle count<select id="count"><option>256</option><option>512</option><option>1024</option><option>2048</option><option>4096</option><option>5600</option><option>6144</option><option>6790</option><option>7168</option><option>8192</option></select></label>
+  <label>Spatial sort<select id="sortMode"><option value="merge">Merge sort (current)</option><option value="bitonic">Bitonic network (experimental)</option></select></label>
+  <label>Measured frames<select id="frames"><option>120</option><option selected>240</option><option>480</option></select></label>
+  <label>World size<input id="world" type="number" value="1000" min="100" max="100000"></label>
+ </div>
+ <div class="row" style="margin-top:12px"><button id="run">Run selected size</button><button id="batch">Population scaling · 6 runs</button><button id="stop" disabled>Stop</button><button id="copy" disabled>Copy all results</button><button id="export" disabled>Export JSON</button></div>
+ <p id="status" class="muted">Waiting. Use Chrome on the target Android device for Adreno measurements.</p>
+ <canvas id="view" width="900" height="180"></canvas>
+</section>
+<section class="panel"><strong>Combined device benchmark results</strong><textarea id="report" readonly spellcheck="false">No benchmark has run.</textarea><p class="muted">Scaling batch: merge sort at 2,048, 4,096, 5,600, 6,144, 6,790 and 8,192 particles. Every run uses the same deterministic seed, world size, warm-up and measured-frame count. This isolates population scaling on the same device; it is not a full Organoids biology benchmark.</p></section>
+<script type="module">
+import {WebGL2ResidentRuntime} from './src/emergence/webgl2-gpu-runtime.js';
+import {stepResidentReference} from './src/emergence/webgl2-gpu-reference.js';
+const $=id=>document.getElementById(id),canvas=$('view'),status=$('status'),report=$('report'),gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
+let runtime=null,running=false,stopRequested=false,lastReport=null,raf=0,batchReports=[],batchActive=false;
+const median=a=>{if(!a.length)return null;const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]};
+const percentile=(a,p)=>{if(!a.length)return null;const b=[...a].sort((x,y)=>x-y);return b[Math.min(b.length-1,Math.floor((b.length-1)*p))]};
+function deviceInfo(){if(!gl)return{webgl2:false};const ext=gl.getExtension('WEBGL_debug_renderer_info');return{webgl2:true,vendor:gl.getParameter(gl.VENDOR),renderer:gl.getParameter(gl.RENDERER),unmaskedVendor:ext?gl.getParameter(ext.UNMASKED_VENDOR_WEBGL):'unavailable',unmaskedRenderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'unavailable',version:gl.getParameter(gl.VERSION),glsl:gl.getParameter(gl.SHADING_LANGUAGE_VERSION),maxTextureSize:gl.getParameter(gl.MAX_TEXTURE_SIZE),maxFragmentUniformVectors:gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS),floatColorBuffer:!!gl.getExtension('EXT_color_buffer_float'),gpuTimerQueries:!!gl.getExtension('EXT_disjoint_timer_query_webgl2')}}
+function seed(count,world){let x=0x6d2b79f5;const rand=()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return(x>>>0)/4294967296};const state=new Float32Array(count*4),meta=new Float32Array(count*4);for(let i=0;i<count;i++){const k=i*4;state[k]=rand()*world;state[k+1]=rand()*world;state[k+2]=(rand()-.5)*.4;state[k+3]=(rand()-.5)*.4;meta[k]=(i%3===0?1:i%3===1?-1:0);meta[k+1]=.5+rand()*2;meta[k+2]=i%9===0?2:i%3===0?1:0}return{state,meta}}
+async function verifyParity(world,options,sortMode='merge'){
+ const count=32,created=WebGL2ResidentRuntime.createWithDiagnostics(gl,{maxParticles:count,spatialSortMode:sortMode});
+ if(!created.runtime)return{status:'unavailable',reason:created.error};
+ const probe=created.runtime,data=seed(count,world),expected=stepResidentReference(data.state,data.meta,count,options);
+ const entities=Array.from({length:count},(_,i)=>{const k=i*4;return{properties:{x:data.state[k],y:data.state[k+1],vx:data.state[k+2],vy:data.state[k+3]}}});
+ try{
+  if(!probe.readback)return{status:'skipped',reason:'PBO/fence readback unavailable'};
+  if(!probe.upload(data.state,data.meta,count,entities))return{status:'failed',reason:'GPU state upload failed'};
+  if(!probe.step(options))return{status:'failed',reason:'GPU parity dispatch failed'};
+  let syncFrame=8;probe.syncEntities(entities,syncFrame++,8);
+  for(let i=0;i<120&&probe.pendingEntities;i++){await new Promise(resolve=>requestAnimationFrame(resolve));probe.syncEntities(entities,syncFrame++,8)}
+  if(probe.readback.getDiagnostics().completedCount===0)return{status:'unavailable',reason:'Asynchronous GPU readback did not complete'};
+  const actual=new Float32Array(count*4);for(let i=0;i<count;i++){const p=entities[i].properties,k=i*4;actual[k]=p.x;actual[k+1]=p.y;actual[k+2]=p.vx;actual[k+3]=p.vy}
+  let maxAbsoluteError=0,totalAbsoluteError=0;for(let i=0;i<actual.length;i++){const error=Math.abs(actual[i]-expected[i]);maxAbsoluteError=Math.max(maxAbsoluteError,error);totalAbsoluteError+=error}
+  return{status:maxAbsoluteError<=.02?'pass':'mismatch',particles:count,maxAbsoluteError:+maxAbsoluteError.toExponential(4),meanAbsoluteError:+(totalAbsoluteError/actual.length).toExponential(4),tolerance:.02,readback:probe.readback.getDiagnostics()};
+ }finally{probe.destroy()}
+}
+async function verifyInteractionForces(world,sortMode='merge'){
+ const count=2,probeCapacity=32,created=WebGL2ResidentRuntime.createWithDiagnostics(gl,{maxParticles:probeCapacity,spatialSortMode:sortMode});
+ if(!created.runtime)return{status:'unavailable',reason:created.error};
+ const probe=created.runtime,baseState=new Float32Array([world*.45,world*.5,0,0,world*.45+5,world*.5,0,0]),entities=Array.from({length:count},(_,i)=>{const k=i*4;return{properties:{x:baseState[k],y:baseState[k+1],vx:0,vy:0}}});
+ const scenarios=[
+  {name:'cohesion',category:0,options:{cohesionRadius:10,cohesionStrength:.1},direction:1},
+  {name:'exclusion',category:0,options:{exclusionRadius:10,exclusionStrength:.1},direction:-1},
+  {name:'atomic-condensation',category:2,options:{atomicCondensationRadius:10,atomicCondensationStrength:.1},direction:1}
+ ];
+ const results=[];let syncFrame=8;
+ try{
+  for(const scenario of scenarios){
+   const state=baseState.slice(),meta=new Float32Array([0,1,scenario.category,0,0,1,scenario.category,0]);
+   for(const entity of entities){entity.properties.vx=0;entity.properties.vy=0}
+   const options={dt:1,worldWidth:world,worldHeight:world,electrostaticRadius:0,nuclearRadius:0,strength:0,softening:1,maxAcceleration:1,nuclearStrength:0,nuclearRange:0,nuclearMaxForce:0,cohesionRadius:0,cohesionStrength:0,atomicCondensationRadius:0,atomicCondensationStrength:0,exclusionRadius:0,exclusionStrength:0,collisionRadius:0,restitution:0,maxCorrection:0,boundaryBounce:0,velocityDamping:1,...scenario.options};
+   if(!probe.upload(state,meta,count,entities)||!probe.step(options)){results.push({name:scenario.name,status:'dispatch-failed'});continue}
+   probe.syncEntities(entities,syncFrame++,1);
+   for(let i=0;i<120&&probe.pendingEntities;i++){await new Promise(resolve=>requestAnimationFrame(resolve));probe.syncEntities(entities,syncFrame++,1)}
+   const left=entities[0].properties.vx,right=entities[1].properties.vx;
+   const passed=Number.isFinite(left)&&Number.isFinite(right)&&left*scenario.direction>0&&right*scenario.direction<0;
+   results.push({name:scenario.name,status:passed?'pass':'mismatch',leftVx:+left.toFixed(6),rightVx:+right.toFixed(6)});
+  }
+  return{status:results.length===3&&results.every(x=>x.status==='pass')?'pass':'failed',probeCapacity,activeParticles:count,scenarios:results};
+ }finally{probe.destroy()}
+}
+function summarize(){return runtime?.getDiagnostics()||null}
+function draw(){if(!gl)return;gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(.02,.035,.05,1);gl.clear(gl.COLOR_BUFFER_BIT)}
+async function runSingle(){if(!gl){status.textContent='WebGL2 unavailable on this browser.';return}if(running)return;running=true;stopRequested=false;$('run').disabled=true;$('sortMode').disabled=true;$('stop').disabled=false;$('export').disabled=true;$('copy').disabled=true;status.textContent='Allocating textures and compiling GLSL ES 3.00 shaders…';report.value='';const started=performance.now(),count=Number($('count').value),sortMode=$('sortMode').value,frames=Number($('frames').value),world=Math.max(100,Number($('world').value)||1000),info=deviceInfo();let cpu=[],failures=[],frame=0,warmup=30,startedAt=0;
+try{const creation=WebGL2ResidentRuntime.createWithDiagnostics(gl,{maxParticles:count,spatialSortMode:sortMode});runtime=creation.runtime;if(!runtime)throw Error('Resident runtime initialization failed: '+creation.error);const data=seed(count,world);if(!runtime.upload(data.state,data.meta,count,Array.from({length:count},(_,i)=>i)))throw Error('Initial GPU state upload failed.');status.textContent='Running '+count.toLocaleString()+' particles. Keep this tab foregrounded.';const options={dt:1/60,worldWidth:world,worldHeight:world,electrostaticRadius:36,nuclearRadius:18,strength:1,softening:2,maxAcceleration:3,nuclearStrength:.4,nuclearRange:12,nuclearMaxForce:2,cohesionRadius:48,cohesionStrength:.025,atomicCondensationRadius:180,atomicCondensationStrength:.02,exclusionRadius:12,exclusionStrength:.22,collisionRadius:.35,restitution:.12,maxCorrection:1.25,boundaryBounce:.8,velocityDamping:.999};status.textContent='Running deterministic CPU/GPU parity check…';const parity=await verifyParity(world,options,sortMode);const interactionResponse=await verifyInteractionForces(world,sortMode);status.textContent='Running '+count.toLocaleString()+' particle benchmark. Keep this tab foregrounded.';startedAt=performance.now();await new Promise(resolve=>{const tick=()=>{if(stopRequested||frame>=frames+warmup){resolve();return}const t=performance.now();try{if(!runtime.step(options))throw Error('GPU physics dispatch returned false');runtime.draw({resolution:[canvas.width,canvas.height],camera:[0,0,canvas.width/world,1],pixelRatio:1});}catch(e){failures.push(String(e));resolve();return}const elapsed=performance.now()-t;if(frame>=warmup)cpu.push(elapsed);frame++;if(frame%30===0)status.textContent='Frame '+Math.max(0,frame-warmup)+' / '+frames+' · CPU '+elapsed.toFixed(2)+' ms';raf=requestAnimationFrame(tick)};raf=requestAnimationFrame(tick)});
+const measuredWallMs=performance.now()-startedAt;for(let i=0;i<4;i++)await new Promise(resolve=>requestAnimationFrame(resolve));const elapsed=measuredWallMs,diag=runtime.pollGpuTimings(),gpu=diag?.gpuTimings||{},result={timestamp:new Date().toISOString(),device:info,configuration:{particleCount:count,capacity:count,spatialSortMode:sortMode,measuredFrames:cpu.length,warmupFrames:Math.min(warmup,frame),worldSize:world,seed:'xorshift32-0x6d2b79f5',forceControls:{cohesionRadius:options.cohesionRadius,cohesionStrength:options.cohesionStrength,atomicCondensationRadius:options.atomicCondensationRadius,atomicCondensationStrength:options.atomicCondensationStrength,exclusionRadius:options.exclusionRadius,exclusionStrength:options.exclusionStrength}},result:{parity,interactionResponse,wallMs:+elapsed.toFixed(2),observedFps:+(cpu.length/(elapsed/1000)).toFixed(2),cpuFrameMs:{median:+(median(cpu)||0).toFixed(3),p95:+(percentile(cpu,.95)||0).toFixed(3),max:+(Math.max(0,...cpu)).toFixed(3)},gpuStageMs:gpu,diagnostics:diag,webglError:gl.getError(),failures},notes:['GPU timer query values are asynchronous and may be unavailable on this device.','CPU frame time includes JavaScript dispatch overhead and is not GPU execution time. Resident capacity is 8,192; larger runs are rejected instead of silently truncating or falling back.','This benchmark exercises the resident broadphase, physics and point renderer, not CPU-owned chemistry, fields, topology or lifecycle.','The interaction response probe separately verifies GPU-side cohesion, exclusion and atom-category condensation using controlled two-particle scenes.','The preferred broadphase is a GPU merge-sorted spatial index with local cell searches. Above 2,048 particles, grid initialization failure is a hard error rather than an O(N²) pair-mask allocation.','Parity compares one GPU physics step against a deterministic CPU reference using asynchronous state readback and a 0.02 absolute-error tolerance. The test includes cohesion, atom-category condensation and short-range exclusion.']};lastReport=result;report.value=JSON.stringify(result,null,2);$('export').disabled=false;$('copy').disabled=false;status.textContent=failures.length?'Benchmark stopped with errors.':'Benchmark complete. Export the JSON and attach it to the Organoids profiling conversation.'}
+catch(e){lastReport={timestamp:new Date().toISOString(),device:info,error:String(e),webglError:gl.getError()};report.value=JSON.stringify(lastReport,null,2);$('copy').disabled=false;status.textContent='Benchmark failed: '+e.message}
+finally{cancelAnimationFrame(raf);runtime?.destroy();runtime=null;running=false;$('run').disabled=batchActive;if(!batchActive)$('sortMode').disabled=false;$('stop').disabled=true}}
+
+async function runBatch(){
+ if(running)return;
+ batchReports=[];batchActive=true;stopRequested=false;$('batch').disabled=true;$('run').disabled=true;$('sortMode').disabled=true;$('copy').disabled=true;$('export').disabled=true;
+ const sizes=[2048,4096,5600,6144,6790,8192],sortModes=['merge'];
+ report.value=JSON.stringify({batch:{sizes,sortModes,status:'starting',controlledVariables:{worldSize:Number($('world').value)||1000,measuredFrames:Number($('frames').value),warmupFrames:30,seed:'xorshift32-0x6d2b79f5'}},results:[]},null,2);
+ const originalCount=$('count').value,originalSortMode=$('sortMode').value;
+ let failed=false;
+ try{
+  $('sortMode').value='merge';
+  for(const count of sizes){
+   if(stopRequested||failed)break;
+   $('count').value=String(count);
+   status.textContent='Population scaling: merge sort · '+count.toLocaleString()+' particles…';
+   await runSingle();
+   if(lastReport)batchReports.push(lastReport);
+   report.value=JSON.stringify({batch:{sizes,sortModes,completed:batchReports.length,stopped:stopRequested,failed,controlledVariables:{worldSize:Number($('world').value)||1000,measuredFrames:Number($('frames').value),warmupFrames:30,seed:'xorshift32-0x6d2b79f5'}},results:batchReports},null,2);
+   $('copy').disabled=batchReports.length===0;$('export').disabled=batchReports.length===0;
+   if(lastReport?.error||lastReport?.result?.failures?.length)failed=true;
+  }
+ }finally{
+  $('count').value=originalCount;$('sortMode').value=originalSortMode;batchActive=false;$('sortMode').disabled=false;$('run').disabled=false;$('batch').disabled=false;
+  if(batchReports.length){report.value=JSON.stringify({batch:{sizes,sortModes,completed:batchReports.length,stopped:stopRequested,failed,controlledVariables:{worldSize:Number($('world').value)||1000,measuredFrames:Number($('frames').value),warmupFrames:30,seed:'xorshift32-0x6d2b79f5'}},results:batchReports},null,2);status.textContent='Scaling batch finished: '+batchReports.length+' of '+sizes.length+' population sizes recorded.';$('copy').disabled=false;$('export').disabled=false}
+  else status.textContent=stopRequested?'Batch stopped before a result was recorded.':'Batch produced no results.';
+ }
+}
+$('run').addEventListener('click',()=>{batchReports=[];runSingle()});
+$('batch').addEventListener('click',runBatch);
+$('copy').addEventListener('click',async()=>{const value=report.value;if(!value)return;try{await navigator.clipboard.writeText(value);status.textContent='All benchmark results copied to clipboard.'}catch(e){report.focus();report.select();status.textContent='Clipboard access was blocked. Results are selected; use your browser copy command.'}});
+$('stop').addEventListener('click',()=>{stopRequested=true;status.textContent='Stopping after current GPU dispatch…'});$('export').addEventListener('click',()=>{const payload=batchReports.length?{batch:{sizes:[2048,4096,5600,6144,6790,8192],sortModes:['merge'],completed:batchReports.length},results:batchReports}:lastReport;if(!payload)return;const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='organoids-webgl2-device-profile-'+Date.now()+'.json';a.click();URL.revokeObjectURL(url)});
+if(!gl){status.textContent='WebGL2 is not available. This page requires a WebGL2-capable browser.';report.value='No WebGL2 context.'}else report.value=JSON.stringify(deviceInfo(),null,2);
+</script>
+</body>
+</html>

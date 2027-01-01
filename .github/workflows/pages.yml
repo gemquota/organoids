@@ -2,12 +2,19 @@ name: Deploy Organoids to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, webgl2/totality-50]
     paths:
+      - 'stellar.html'
       - 'accretion.html'
+      - 'gpu-profiler.html'
+      - 'profiler.html'
       - 'hitchhikers-guide.html'
+      - 'pimp/**'
+      - 'scripts/check-pimp.mjs'
       - 'assets/**'
       - 'src/**'
+      - 'tests/stellar-evolution.test.js'
+      - 'tests/stellar-expansion.test.js'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -18,7 +25,7 @@ permissions:
 
 concurrency:
   group: github-pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -37,6 +44,7 @@ jobs:
         run: |
           npm test
           node scripts/check-inline.mjs
+          node scripts/check-pimp.mjs
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
@@ -45,14 +53,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p _site/src _site/assets
-          cp accretion.html _site/index.html
+          mkdir -p _site/src _site/assets _site/pimp
+          cp stellar.html _site/index.html
+          cp accretion.html _site/accretion.html
+          cp gpu-profiler.html _site/gpu-profiler.html
+          cp profiler.html _site/profiler.html
           cp hitchhikers-guide.html _site/hitchhikers-guide.html
+          cp -R pimp/. _site/pimp/
           cp -R src/. _site/src/
           cp -R assets/atlas _site/assets/
           touch _site/.nojekyll
           test -s _site/index.html
+          test -s _site/gpu-profiler.html
+          test -s _site/profiler.html
           test -s _site/hitchhikers-guide.html
+          test -s _site/pimp/index.html
           test -s _site/assets/atlas/entities.svg
           test ! -e _site/emergent-life-atlas.html
           test ! -e _site/experiments
