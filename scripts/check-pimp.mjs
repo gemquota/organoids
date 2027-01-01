@@ -46,6 +46,8 @@ assert.ok(seed.advanced.every(p => p.label && p.description && p.category && p.s
 assert.ok(seed.simple.every(p => p.description && p.dependencies?.length), "Simple macro controls document their linked parameters");
 assert.ok(seed.categoryDescriptions && Object.keys(seed.categoryDescriptions).length >= 12, "Category descriptions exist");
 assert.equal(seed.advanced.filter(p => p.status === "proposed").length, 100, "100 unimplemented expansion candidates remain explicitly proposed");
+assert.equal(seed.advanced.filter(p => p.status === "partial").length, 0, "No Advanced parameter remains partially wired after completion pass");
+assert.equal(seed.advanced.filter(p => p.status === "functional").length, 100, "All 100 existing Advanced runtime parameters are functional");
 assert.equal(seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS")).length, 28, "28 registered expansion coefficients are represented");
 assert.ok(seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS")).every(p => ["functional","partial"].includes(p.status) && Number.isFinite(p.defaultValue) && Number.isFinite(p.min) && Number.isFinite(p.max) && p.min <= p.defaultValue && p.defaultValue <= p.max), "Expansion registry coefficients carry valid live bounds and defaults");
 for (const p of seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS"))) {
@@ -96,10 +98,13 @@ assert.ok(html.includes('id="runtimeImport"') && match[1].includes("navigator.cl
 assert.ok(match[1].includes("runtimeSamples.map") && match[1].includes("Configured/base:") && match[1].includes("Effective/applied:"), "Expert inspectors display live configured and effective values with per-source contributions");
 assert.ok(stellarSource.includes("influenceDiagnostics:this.influenceDiagnostics.slice(-64)"), "Stellar runtime snapshot exposes formation, accretion and disc influence diagnostics");
 assert.ok(stellarSource.includes('evaluateParameterInfluences("formationDelay"') && stellarSource.includes('evaluateParameterInfluences("accretionScale"') && stellarSource.includes('evaluateParameterInfluences("discBlend"'), "Stellar runtime applies formation, accretion and disc influences");
+const standardMatch = stellarHtml.match(/const standardIds=new Set\((\[[^;]*?\])\);/);
+assert.ok(standardMatch, "Runtime Standard tier mapping exists");
+assert.deepEqual(JSON.parse(standardMatch[1]), seed.standardIds, "All 48 P.I.M.P. Standard parameters are exposed in the runtime Standard tier");
 assert.ok(stellarHtml.includes("galacticAndPlanetaryExpansion:snap.expansion"), "Stellar debug report carries the expansion diagnostics payload");
 assert.ok(stellarHtml.includes('id="copyDebug"'), "Stellar debug report exposes its copy action for P.I.M.P. import");
 assert.equal(Object.keys(expertInfluences).filter(id => expertInfluences[id].length).length, 13, "Exactly 13 Expert inspectors expose live influence pathways");
 
 assert.equal(seed.advanced.filter(p => p.status === "proposed").length, 100, "Proposed inventory remains unchanged by Expert influence work");
 
-console.log("P.I.M.P. validation passed: 6 Simple, 48 Standard, 200 Advanced, 200 Expert inspectors; 100 live-source records plus 100 explicitly proposed candidates.");
+console.log("P.I.M.P. validation passed: 6 Simple, 48 Standard, 200 Advanced, 200 Expert inspectors; 100 functional Advanced records plus 100 explicitly proposed candidates.");
