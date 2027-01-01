@@ -49,7 +49,7 @@ assert.equal(seed.advanced.filter(p => p.status === "proposed").length, 100, "10
 assert.equal(seed.advanced.filter(p => p.status === "partial").length, 0, "No Advanced parameter remains partially wired after completion pass");
 assert.equal(seed.advanced.filter(p => p.status === "functional").length, 100, "All 100 existing Advanced runtime parameters are functional");
 assert.equal(seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS")).length, 28, "28 registered expansion coefficients are represented");
-assert.ok(seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS")).every(p => ["functional","partial"].includes(p.status) && Number.isFinite(p.defaultValue) && Number.isFinite(p.min) && Number.isFinite(p.max) && p.min <= p.defaultValue && p.defaultValue <= p.max), "Expansion registry coefficients carry valid live bounds and defaults");
+assert.ok(seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS")).every(p => ["functional","complete"].includes(p.status) && Number.isFinite(p.defaultValue) && Number.isFinite(p.min) && Number.isFinite(p.max) && p.min <= p.defaultValue && p.defaultValue <= p.max), "Expansion registry coefficients carry valid live bounds and defaults");
 for (const p of seed.advanced.filter(p => p.evidence.includes("STELLAR_EXPANSION_PARAMETERS"))) {
   const key = p.evidence.split("this.tuning.")[1];
   assert.ok(key && (expansionSource.includes("this.tuning." + key) || expansionSource.includes('_influencedValue("' + key + '"')), "Registered coefficient is consumed by runtime: " + p.id);
@@ -90,6 +90,13 @@ const discInfluenceCheck = evaluateParameterInfluences("discBlend", 0.025, { ang
 assert.ok(Math.abs(discInfluenceCheck.effectiveValue - 0.026) < 1e-12, "Angular-momentum coherence scales the existing disc blend");
 
 assert.ok(expansionSource.includes('import { evaluateParameterInfluences } from "./parameter-influences.js"'), "Stellar expansion consumes the shared influence evaluator");
+const completedIds = ["co2DissolutionRate","mantleOutgassingRate","carbonBurialRate","crustSubductionRate","methanePhotolysisRate","methaneOxidationRate","hydrothermalFluxScale","organicSynthesisRate","organicThermalDecayRate","atmosphereEscapeRate"];
+assert.ok(completedIds.every(id => seed.advanced.find(p => p.id === id)?.status === "complete"), "All ten formerly partial parameters are complete");
+assert.ok(stellarHtml.includes("STELLAR_EXPANSION_PARAMETERS.forEach") && stellarHtml.includes("window.__stellarSetExpansionParameter?.(p.id,Number(input.value))"), "Every expansion registry parameter receives a generated live slider and setter binding");
+for (const id of completedIds) {
+  assert.ok(expansionSource.includes('"id":"' + id + '"'), "Completed parameter exists in the model registry: " + id);
+  assert.ok(expansionSource.includes('_influencedValue("' + id + '"'), "Completed parameter is consumed by a runtime equation: " + id);
+}
 for (const id of ["co2DissolutionRate","mantleOutgassingRate","carbonBurialRate","crustSubductionRate","methanePhotolysisRate","methaneOxidationRate","hydrothermalFluxScale","organicSynthesisRate","organicThermalDecayRate","atmosphereEscapeRate"]) {
   assert.ok(expansionSource.includes('_influencedValue("' + id + '"'), "Influence pathway is applied by runtime: " + id);
 }
@@ -101,6 +108,10 @@ assert.ok(stellarSource.includes('evaluateParameterInfluences("formationDelay"')
 const standardMatch = stellarHtml.match(/const standardIds=new Set\((\[[^;]*?\])\);/);
 assert.ok(standardMatch, "Runtime Standard tier mapping exists");
 assert.deepEqual(JSON.parse(standardMatch[1]), seed.standardIds, "All 48 P.I.M.P. Standard parameters are exposed in the runtime Standard tier");
+const staticIds = new Set([...stellarHtml.matchAll(/id=["']([^"']+)["']/g)].map(m => m[1]));
+const registryIds = new Set([...expansionSource.matchAll(/"id":"([^"]+)"/g)].map(m => m[1]));
+assert.ok(seed.standardIds.every(id => staticIds.has(id) || registryIds.has(id)), "Every Standard parameter has a runtime slider or registered generated control");
+
 assert.ok(stellarHtml.includes("galacticAndPlanetaryExpansion:snap.expansion"), "Stellar debug report carries the expansion diagnostics payload");
 assert.ok(stellarHtml.includes('id="copyDebug"'), "Stellar debug report exposes its copy action for P.I.M.P. import");
 assert.equal(Object.keys(expertInfluences).filter(id => expertInfluences[id].length).length, 13, "Exactly 13 Expert inspectors expose live influence pathways");
